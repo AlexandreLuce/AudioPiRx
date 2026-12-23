@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Lecteur Sendspin : transitions sans clic (trou dans le flux : fondus de 2 ms ; trame ajoutée ou retirée : moyenne
+des voisines), volume en rampe. Sans réseau : aiohttp et aiosendspin sont remplacés par des modules vides.
+
+    python3 tests/test_sendspin.py
+"""
+import os, struct, sys, types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "sendspin"))
+sys.path.insert(0, os.path.join(ROOT, "engine"))
+
+
+class _Any(types.ModuleType):
+    def __getattr__(self, name):
+        return type(name, (), {})
+
+
+for m in ("aiohttp", "aiosendspin", "aiosendspin.client", "aiosendspin.models", "aiosendspin.models.core",
+          "aiosendspin.models.player", "aiosendspin.models.types", "aiosendspin.noise"):
+    sys.modules.setdefault(m, _Any(m))
+sys.modules["aiohttp"].web = _Any("aiohttp.web")
+
+import audiopirx_sendspin as ss  # noqa: E402
+
+fails = 0
+
+
+def check(ok, what):
+    global fails
+    print(("ok    " if ok else "ÉCHEC ") + what, flush=True)
+    fails += not ok
+
+
+class Bus:
+    def __init__(self):
+        self.data = bytearray()
+
+    def write(self, b):
+        self.data += b
+
+
+def frames(b):
+    v = struct.unpack(f"<{len(b) // 4}i", bytes(b))
+    return [(v[i], v[i + 1]) for i in range(0, len(v), 2)]
+
+
+p = object.__new__(ss.Player)
+p.rate, p.volume, p.muted, p.gain, p.last, p.fadein, p.bus = 48000, 100, False, 1.0, (0, 0), False, Bus()
+A = 400_000_000
+blk = bytearray(struct.pack("<2i", A, -A) * 480)
+
+p._put(bytearray(blk))
+check(frames(p.bus.data) == [(A, -A)] * 480 and p.last == (A, -A), "bloc à 100 % : intact au bit près")
+
+e = int(ss.EDGE_S * p.rate)
+gap = frames(p._gap(500))
+dec = [l for l, _ in gap[:e]]
+check(len(gap) == 500 and all(x > y for x, y in zip([A] + dec, dec)) and dec[-1] < A // e + 1
+      and all(f == (0, 0) for f in gap[e:]) and all(r == -l for l, r in gap),
+      f"trou dans le flux : descente de {e} trames depuis la dernière, puis silence")
+check(p.last == (0, 0), "après un trou : plus de dernière trame (un second trou est un silence pur)")
+
+p.fadein, p.bus = True, Bus()
+p._put(bytearray(blk))
+out = frames(p.bus.data)
+ramp = [l for l, _ in out[:e]]
+check(ramp[0] == 0 and all(x < y for x, y in zip(ramp, ramp[1:])) and out[e:] == [(A, -A)] * (480 - e) and not p.fadein,
+      f"reprise après un trou : montée de {e} trames, puis le bloc intact")
+
+two = bytearray(struct.pack("<8i", 0, 0, 100, 100, 300, 300, 400, 400))
+add = frames(ss.nudge(two, True))
+rem = frames(ss.nudge(two, False))
+check(len(add) == 5 and len(rem) == 3
+      and all(abs(b[0] - a[0]) <= 300 for a, b in zip(add, add[1:])) and all(abs(b[0] - a[0]) <= 300 for a, b in zip(rem, rem[1:])),
+      "trame ajoutée ou retirée : moyenne des voisines, pas de marche")
+
+p.volume, p.bus, p.gain = 50, Bus(), 1.0
+p._put(bytearray(blk))
+out = [l for l, _ in frames(p.bus.data)]
+check(out[0] <= A and all(x >= y for x, y in zip(out, out[1:])) and out[-1] >= A * p._target_gain() - 1
+      and out[0] - out[-1] > A * (1 - p._target_gain()) / 4,
+      "volume baissé : rampe (pas de marche), sans dépasser la valeur visée")
+
+print(f"\n{'Tout est bon' if not fails else 'À corriger'} : {fails} échec(s)")
+sys.exit(1 if fails else 0)

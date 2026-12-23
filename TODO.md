@@ -128,7 +128,8 @@ Fait : Pi 3 B, DAC USB 16 bits, une zone, Wi-Fi (voir « Où en est le projet »
 - passage d'une source à l'autre en Auto, zones imposées, deux à quatre zones en même temps, sources B et C
   mélangées ;
 - voyant BitPerfect : comparaison au bit près de la sortie (boucle numérique ou carte S/PDIF) ;
-- charge du processeur, matrice 8 voies en LR8 sur un Pi Zero 2 W ;
+- charge du processeur, matrice 8 voies en LR8 sur un Pi Zero 2 W (mesuré sur Pi 3 B, 23/12/2026 : moteur 4 % d'un
+  cœur au repos comme en lecture, lecteur Sendspin 0,9 % au repos au lieu de 5,9 %, Pi entier 2,5 à 3,2 %) ;
 - surface MIDI avec de vrais contrôleurs.
 
 ## 3. Réglage du rattrapage d'horloge et de la latence
@@ -160,11 +161,17 @@ Sous-voie 5 du Loopback ; paquet ou compilation de librespot, volume logiciel, n
 
 ## 7. Rééchantillonneur fin pour VBAN direct
 
-Aujourd'hui, l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé en retirant ou doublant une trame
-(inaudible sur la musique, audible sur un sinus pur). À faire : rééchantillonneur polyphasé à rapport variable, piloté
+Aujourd'hui, l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé en retirant ou doublant une trame, répartie
+sur la période par interpolation linéaire (fait : plus de marche sur un sinus pur ; reste une infime perte d'aigus
+pendant ces 5 ms). À faire : rééchantillonneur polyphasé à rapport variable, piloté
 par la réserve ; même chose pour VBAN à une autre fréquence que le moteur, sans passer par le Loopback.
 
 ## 8. DAC 8 voies et cartes USB multicanal
+
+Deux cartes à la fois (ex. carte I2S et carte USB du second Pi) : une zone par carte. Le moteur n'écrit aujourd'hui
+que dans un DAC ; il faudrait une seconde sortie ALSA avec son propre rattrapage d'horloge (deux quartz), comme pour
+la pré-écoute (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
+se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 
 HiFiBerry DAC8x (Pi 5), cartes USB 5.1 et 7.1 : ordre des voies, noms dans la matrice, réglage `RX_CHANNELS` depuis
 la page web.

@@ -79,6 +79,7 @@
 #define LEVEL_FILE  "/dev/shm/audiopirx-level"
 #define SOUND_DB    (-70.0)                            /* au-dessus : la source a du son */
 #define HOLD_MS     5000                               /* silence toléré avant de lâcher une source */
+#define EDGE_MS     2                                  /* son qui manque ou qui reprend : fondu de 2 ms, sans clic */
 #define SHIFT_MAX   200                                /* écart de vitesse max du Loopback, en 1/100000 */
 #define VBAN_SRC    0
 #define SENDSPIN_SRC 6
@@ -124,6 +125,8 @@ typedef struct {
     busr_t     br;
     uint32_t   rpos;
     skew_t     sk;
+    long       fin;               /* trames du fondu d'entrée déjà jouées (reprise après un manque) */
+    int32_t    last[2];           /* dernière trame jouée : point de départ du fondu de sortie si le son manque */
 } src_t;
 
 /* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
@@ -132,7 +135,7 @@ static const char *DIRECT_BUS[NSRC] = { [VBAN_SRC] = VBAN_BUS, [SENDSPIN_SRC] = 
 typedef struct {
     src_t   s[NSRC];
     unsigned rate;
-    long    period;
+    long    period, edge;         /* edge : trames d'un fondu de bord (EDGE_MS) */
     double  loop_min_ms, vban_min_ms;
     int     nz;                   /* zones en service */
     int     active[NZ], pref[NZ]; /* source écoutée par chaque zone (-1 : aucune) ; imposée (-1 : auto) */
@@ -514,6 +517,7 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
     target = s->res.cur;
     if (!s->primed && av >= target + period) {
         s->primed = 1;
+        s->fin = 0;                                          /* reprise : fondu d'entrée */
         s->fill_avg = (double)target;
         skew_reset(&s->sk, target);
     }
@@ -538,6 +542,14 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
             if (got > period)
                 got = period;
         }
+        if (got > 0 && s->fin < S->edge) {                  /* fondu d'entrée (début, reprise après un manque) */
+            long k;
+            for (k = 0; k < got && s->fin < S->edge; k++, s->fin++) {
+                double g = (double)(s->fin + 1) / (double)(S->edge + 1);
+                buf[2 * k] = (int32_t)lrint(buf[2 * k] * g);
+                buf[2 * k + 1] = (int32_t)lrint(buf[2 * k + 1] * g);
+            }
+        }
         if (got < period) {                                 /* manque de son : la réserve grandit */
             s->under++;
             s->primed = 0;
@@ -557,8 +569,21 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
         }
     }
 out:
-    if (got < period)
-        memset(buf + got * 2, 0, (size_t)(period - got) * 2 * sizeof(int32_t));
+    if (got > 0) {
+        s->last[0] = buf[2 * got - 2];
+        s->last[1] = buf[2 * got - 1];
+    }
+    if (got < period) {                                     /* le son manque : il descend en 2 ms, sans marche */
+        long k = 0, n = period - got;
+        if (s->last[0] || s->last[1])
+            for (; k < n && k < S->edge; k++) {
+                double g = 1.0 - (double)(k + 1) / (double)(S->edge + 1);
+                buf[2 * (got + k)] = (int32_t)lrint(s->last[0] * g);
+                buf[2 * (got + k) + 1] = (int32_t)lrint(s->last[1] * g);
+            }
+        memset(buf + (got + k) * 2, 0, (size_t)(n - k) * 2 * sizeof(int32_t));
+        s->last[0] = s->last[1] = 0;
+    }
 }
 
 /* ------------------------------------------------------------------ Réglages */
@@ -876,6 +901,7 @@ int main(int argc, char **argv)
     eqp_t eqp[NZ];
     eq_t eq_cur;
     mixz_t mg[NZ];
+    int afade[NZ] = { 0 };       /* source A qui part : fondue avant que la nouvelle entre */
     double mixk;
     dsp_cfg_t c0;
     eq_t e0;
@@ -966,6 +992,7 @@ int main(int argc, char **argv)
     mixk = mix_coef((long)period, rate);
     S.rate = rate;
     S.period = (long)period;
+    S.edge = (long)rate * EDGE_MS / 1000;
     S.loop_min_ms = target_ms;
     S.vban_min_ms = vban_ms;
     for (i = 0; i < NSRC; i++) {
@@ -1069,6 +1096,21 @@ int main(int argc, char **argv)
                     if (!used)
                         mnext[z][j] = m;                         /* gardée jusqu'au silence (gain à 0) */
                 }
+            for (z = 0; z < NZ; z++) {                           /* A changée en jouant : fondu de sortie d'abord */
+                int m = S.active[z], y, used = 0;
+                afade[z] = 0;
+                if (m < 0 || next[z] == m || mg[z].g[0] <= 0.0 || !src_live(&S.s[m]))
+                    continue;
+                for (y = 0; y < NZ; y++) {
+                    used |= y != z && next[y] == m;
+                    for (q = 0; q < NMX; q++)
+                        used |= mnext[y][q] == m;
+                }
+                if (!used) {
+                    next[z] = m;                                 /* gardée jusqu'au silence, la nouvelle entre après */
+                    afade[z] = 1;
+                }
+            }
             for (z = 0; z < NZ; z++) {
                 if (next[z] != S.active[z])
                     logmsg("Zone %d : %s", z + 1, next[z] >= 0 ? SRC_NAME[next[z]] : "aucune source");
@@ -1125,7 +1167,8 @@ int main(int argc, char **argv)
                 src_take(&S, S.active[z], zbuf[z], scratch, t);
             else
                 memset(zbuf[z], 0, period * 2 * sizeof(int32_t));
-            tg[0] = mix_lin(oc.lvl[z][0]);
+            /* source A qui part, ou pas encore prête (réserve en cours) : gain à 0, elle entrera en fondu (10 ms) */
+            tg[0] = afade[z] || (S.active[z] >= 0 && !S.s[S.active[z]].primed) ? 0.0 : mix_lin(oc.lvl[z][0]);
             for (j = 0; j < NMX; j++) {                          /* page Mixage : sources B et C */
                 mx[j] = NULL;
                 if (S.mixact[z][j] >= 0) {
@@ -1206,6 +1249,19 @@ int main(int argc, char **argv)
     if (bus_ok)
         bus_close(&bus);
     unlink(LEVEL_FILE);
+    if (!dac_lost) {            /* arrêt demandé : le son descend en 5 ms depuis la dernière trame, puis le DAC se vide */
+        long k, n = (long)rate * 5 / 1000 < (long)period ? (long)rate * 5 / 1000 : (long)period;
+        int32_t lastf[DSP_MAX_OUT];
+        int ch;
+        for (ch = 0; ch < (int)nch; ch++)
+            lastf[ch] = outb[((long)period - 1) * nch + ch];
+        for (k = 0; k < (long)period; k++)
+            for (ch = 0; ch < (int)nch; ch++)
+                outb[k * nch + ch] = k < n ? (int32_t)lrint(lastf[ch] * (1.0 - (double)(k + 1) / (double)(n + 1))) : 0;
+        to_dac(outb, dacbuf, period * nch, dac_fmt, &rng);
+        if (snd_pcm_writei(dac, dacbuf, period) == (snd_pcm_sframes_t)period)
+            snd_pcm_drain(dac);
+    }
     snd_pcm_drop(dac);
     snd_pcm_close(dac);
     dsp_free(&d);

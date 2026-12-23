@@ -82,6 +82,7 @@ input[type=range]{flex:1;min-width:80px;accent-color:var(--acc)}
 .val{min-width:70px;text-align:right;font:500 13px var(--mono);font-variant-numeric:tabular-nums}
 .seg{display:inline-flex;flex-wrap:wrap;padding:2px;gap:2px;border-radius:9px;background:var(--in);border:1px solid var(--line)}
 .seg button{border:0;background:none;color:var(--muted);padding:5px 10px;border-radius:7px;cursor:pointer;font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap}
+.dacsplit{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0}.dacsplit[hidden]{display:none}
 .seg button:hover{color:var(--text)}.seg button.on{background:rgba(255,255,255,.1);color:var(--text)}
 .b{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:rgba(255,255,255,.07);color:var(--muted)}
 .bmut{background:rgba(255,255,255,.07);color:var(--muted)}.bok{background:rgba(34,197,94,.14);color:#86efac}.bwarn{background:rgba(234,179,8,.15);color:#fde047}
@@ -559,6 +560,11 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="zbody">
         <table class="kv" id="dacKv"></table>
         <div class="upbox" id="dacNote" hidden></div>
+        <div class="dacsplit" id="dacSplit" hidden>
+          <span class="hint">Sorties en service</span>
+          <div class="seg" id="dacSplitSeg" role="group" aria-label="Sorties en service"></div>
+          <span class="hint" id="dacSplitSt"></span>
+        </div>
         <div class="upbox new" id="dacReboot" hidden>L'overlay de la carte a changé : il sera chargé au prochain démarrage. <button class="btn sm primary" type="button" data-power="reboot">Redémarrer le Pi</button></div>
         <div class="upbox new" id="dacI2s" hidden></div>
         <div class="zsec">Choisir la carte</div>
@@ -1370,8 +1376,9 @@ async function loadDac() {
     ...(c && c.formats.length ? [["Formats", esc(c.formats.join(", ") + " · " + c.rates.map(r => nf(r / 1000, r % 1000 ? 1 : 0)).join(" / ") + " kHz")]] : []),
     ["Périphérique", `<code>${esc(DAC.device)}</code>`]]));
   const note = c && c.outputs.includes("optical") && c.outputs.includes("analog")
-    ? `Cette carte a une sortie <b>analogique</b> et une sortie <b>optique</b> : ${c.chip ? "la sortie optique recopie la sortie analogique (même son, en numérique)" : "le même son part sur les deux"}. Branchez l'une, l'autre ou les deux ; le volume des zones agit sur les deux.` : "";
+    ? `Cette carte a une sortie <b>analogique</b> et une sortie <b>optique</b> : ${c.chip ? "la sortie optique recopie la sortie analogique (même son, en numérique) ; elles ne se séparent pas" : "le même son part sur les deux"}. ${DAC.split && DAC.split.outputs ? "Choisissez ci-dessous celles qui jouent (l'autre se tait, sans arrêter le son)." : "Branchez l'une, l'autre ou les deux."} Le volume des zones agit sur les deux.` : "";
   $("#dacNote").innerHTML = note; $("#dacNote").hidden = !note;
+  dacSplit();
   $("#dacReboot").hidden = !DAC.reboot;
   dacI2s();
   const sel = $("#dacProf");
@@ -1385,9 +1392,27 @@ async function loadDac() {
     dacForm();
   }
   $("#dacCards").innerHTML = DAC.cards.length ? `<table class="kv">${kvHtml(DAC.cards.map(k => [
-    `${esc(k.name)}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : ""}`,
+    `${esc(k.name)}${k.port ? ` <span class="b bmut">port USB ${esc(k.port)}</span>` : ""}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : ""}`,
     `${esc(KIND_TXT[k.kind] || k.kind)}${outs(k.outputs) !== (KIND_TXT[k.kind] || k.kind) ? " · " + esc(outs(k.outputs)) : ""} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
     : '<p class="hint">Aucune carte son détectée (une carte I2S n\'apparaît qu\'après le redémarrage qui charge son overlay).</p>';
+}
+/* sorties séparées (carte qui le permet) : analogique, optique ou les deux ; état de la puce analogique */
+const PCM_ST = { 0: "arrêtée", 5: "en lecture", 8: "en veille (pas d'horloge I2S)" };
+function dacSplit() {
+  const sp = DAC.split || {}, box = $("#dacSplit"), seg = $("#dacSplitSeg");
+  box.hidden = !(sp.outputs && sp.outputs.length);
+  if (box.hidden) return;
+  const on = new Set(sp.on || []), all = sp.outputs;
+  const opts = [[all, all.map(o => DAC.out_txt[o]).join(" + ")], ...all.map(o => [[o], DAC.out_txt[o] + " seule"])];
+  seg.innerHTML = opts.map(([v, t]) => `<button type="button" data-o="${esc(v.join(","))}" class="${v.length === on.size && v.every(o => on.has(o)) ? "on" : ""}">${esc(t)}</button>`).join("");
+  const a = sp.analog;
+  $("#dacSplitSt").textContent = a ? `PCM5122 : ${a.muted ? "en sourdine" : PCM_ST[a.state] || "état " + a.state}` : "";
+  seg.querySelectorAll("button").forEach(b => b.onclick = async () => {
+    seg.querySelectorAll("button").forEach(x => x.disabled = true);
+    try { DAC = await api("/api/dac", { action: "outputs", outputs: b.dataset.o.split(",") }); toast("Sorties", b.textContent, "ok"); }
+    catch (e) { toast("Sorties", e.message, "err"); }
+    loadDac();
+  });
 }
 /* carte I2S posée sur le connecteur : puces repérées sur le bus I2C, carte courante proposée */
 function dacI2s() {

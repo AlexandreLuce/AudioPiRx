@@ -33,6 +33,8 @@ jobs:
         run: python3 web/audiopirx_update.py --check-manifest
       - name: Anneau partagé écrit en Python (lecteur Sendspin)
         run: python3 tests/test_bus.py
+      - name: Lecteur Sendspin (transitions sans clic, volume en rampe)
+        run: python3 tests/test_sendspin.py
       - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)
         run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py sendspin/*.py
       - name: Manifestes des plugins

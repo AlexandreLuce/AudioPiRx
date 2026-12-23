@@ -14,6 +14,10 @@
 - Carte à deux puces PCM5122 (0x4c) + WM8804 : overlay du WM8804 (hifiberry-digi, il fournit les horloges) et
   PCM5122 réveillé au démarrage du moteur (wake_pcm512x : sortie de veille, PLL sur BCK) : sorties analogique et
   optique ensemble. Ligne de commande (root, ExecStartPre du moteur) : audiopirx_dac.py --wake
+- Sorties séparées (set_outputs, DAC_OUTPUTS) sur une carte qui le permet : PCM5122 en sourdine douce (registre 3),
+  WM8804 dont l'émetteur S/PDIF lit son récepteur vide au lieu du flux I2S (« Tx Source ») ; les horloges I2S ne
+  changent pas, le moteur continue. Carte USB PCM2704… : les deux sorties sont câblées ensemble, pas de séparation.
+- Détection gardée en mémoire tant que la liste des cartes ne change pas ; bus I2C relu seulement sur demande.
 
 Bibliothèque standard uniquement.
 """
@@ -51,7 +55,7 @@ PROFILES = [
      "card": "BossDAC", "outputs": ["analog"], "channels": 2},
     {"id": "pcm5122-wm8804", "name": "Carte I2S analogique + optique : PCM5122 (0x4c) et WM8804, les deux sorties ensemble",
      "kind": "spdif", "overlay": "hifiberry-digi", "card": "sndrpihifiberry", "outputs": ["analog", "optical"],
-     "channels": 2, "pcm512x": "0x4c",
+     "channels": 2, "pcm512x": "0x4c", "split": ["analog", "optical"],
      "note": "Le WM8804 (optique) fournit les horloges ; le PCM5122 (analogique) est réveillé à chaque démarrage du moteur"},
     {"id": "justboom-both", "name": "JustBoom DAC + Digi : PCM5122 (0x4d) et WM8804, les deux sorties ensemble",
      "kind": "spdif", "overlay": "justboom-both", "card": "sndrpijustboomb", "outputs": ["analog", "optical", "coaxial"],
@@ -95,31 +99,58 @@ def _usb_streams(n):
     return {"formats": fmts, "channels": max(chans) if chans else 2, "rates": sorted(rates)}
 
 
-def _has_iec958(n):
+_IEC = {}                                        # (index, id, nom long) -> commandes IEC958 présentes
+_DET = {"key": None, "cards": None}
+_I2C = {"chips": None, "done": False}
+
+
+def _has_iec958(n, key=None):
+    if key is not None and key in _IEC:
+        return _IEC[key]
     try:
         r = subprocess.run(["amixer", "-c", str(n), "scontrols"], capture_output=True, text=True, timeout=5)
-        return "IEC958" in r.stdout
+        ok = "IEC958" in r.stdout
     except (OSError, subprocess.SubprocessError):
         return False
+    if key is not None:
+        _IEC[key] = ok
+    return ok
+
+
+def _usb_port(longname):
+    """Port USB d'une carte (« usb-3f980000.usb-1.4 » -> « 1.4 ») : deux cartes identiques restent distinctes."""
+    m = re.search(r" at usb-[^,]*?-(\d+(?:\.\d+)*),", longname + ",")
+    return m.group(1) if m else ""
 
 
 def detect(conf=None):
-    """Cartes de lecture présentes : [{index, id, name, kind, outputs, channels, formats, rates, usbid, chip}]."""
+    """Cartes de lecture présentes : [{index, id, name, kind, outputs, channels, formats, rates, usbid, chip, port,
+    fits}] ; gardées en mémoire tant que /proc/asound/cards et la carte choisie ne changent pas."""
     conf = conf or {}
+    txt = _read(f"{ASOUND}/cards")
+    key = (txt, conf.get("DAC_PROFILE", ""), ASOUND)
+    if _DET["key"] != key:
+        _DET["cards"], _DET["key"] = _detect(txt, conf), key
+    return [dict(c) for c in _DET["cards"]]
+
+
+def _detect(txt, conf):
     chosen = BY_ID.get(conf.get("DAC_PROFILE", ""))
     out = []
-    for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)\n\s*(.*)$", _read(f"{ASOUND}/cards"), re.M):
+    for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)\n\s*(.*)$", txt, re.M):
         n, cid, drv, name, longname = int(m.group(1)), m.group(2), m.group(3), m.group(4).strip(), m.group(5).strip()
         if cid in BUILTIN or not os.path.exists(f"{ASOUND}/card{n}/pcm0p"):
             continue
         c = {"index": n, "id": cid, "name": name, "long": longname, "driver": drv, "outputs": ["analog"],
-             "channels": 2, "formats": [], "rates": [], "usbid": "", "chip": ""}
+             "channels": 2, "formats": [], "rates": [], "usbid": "", "chip": "", "port": ""}
+        ikey = (n, cid, longname)
         if drv == "USB-Audio":
             c["kind"] = "usb"
             c.update(_usb_streams(n))
             c["usbid"] = _read(f"{ASOUND}/card{n}/usbid").strip()
             c["chip"] = USB_SPDIF.get(c["usbid"], "")
-            if c["chip"] or _has_iec958(n):
+            c["port"] = _usb_port(longname)
+            if c["chip"] or _has_iec958(n, ikey):
                 c["outputs"] = ["analog", "optical"]
         elif cid.startswith("vc4hdmi") or "hdmi" in drv.lower():
             c.update(kind="hdmi", outputs=["hdmi"], channels=8)
@@ -131,8 +162,9 @@ def detect(conf=None):
                 c["kind"], c["outputs"] = chosen["kind"], list(chosen["outputs"])
             elif "wm8804" in (drv + name).lower() or "digi" in name.lower():
                 c["kind"], c["outputs"] = "spdif", ["optical", "coaxial"]
-            elif _has_iec958(n):
+            elif _has_iec958(n, ikey):
                 c["outputs"] = ["analog", "optical"]
+        c["fits"] = [p["id"] for p in PROFILES if p["kind"] == c["kind"] and (p["card"] == cid or p["kind"] == "usb")]
         out.append(c)
     return out
 
@@ -156,7 +188,14 @@ def _i2c_read(fd, fcntl, addr, reg):
     return os.read(fd, 1)[0]
 
 
-def scan_i2c():
+def scan_i2c(force=False):
+    """Puces repérées, gardées en mémoire (une carte I2S ne se branche pas à chaud) ; force : bus relu."""
+    if force or not _I2C["done"]:
+        _I2C["chips"], _I2C["done"] = _scan_i2c(), True
+    return None if _I2C["chips"] is None else [dict(c) for c in _I2C["chips"]]
+
+
+def _scan_i2c():
     """Puces audio sur le bus I2C du connecteur : [{addr, chip, bound}] ; None si le bus est éteint. Une puce déjà
     tenue par un pilote (overlay chargé) est lue dans /sys ; les autres sont seulement lues (jamais écrites)."""
     found = []
@@ -237,13 +276,75 @@ def wake_pcm512x(addr):
         os.close(fd)
 
 
+def pcm512x_state(addr):
+    """État du PCM512x (registre 118 : 5 lecture, 8 veille faute d'horloges…) et sourdine ; None si illisible."""
+    try:
+        fd, fcntl = _i2c_open()
+    except (OSError, ImportError):
+        return None
+    try:
+        fcntl.ioctl(fd, 0x0703, addr)
+        os.write(fd, bytes([0, 0]))
+        return {"state": _i2c_read(fd, fcntl, addr, 118) & 0x0F, "muted": _i2c_read(fd, fcntl, addr, 3) & 0x11 == 0x11}
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def outputs_on(conf):
+    """Sorties en service de la carte choisie (DAC_OUTPUTS vide : toutes)."""
+    p = BY_ID.get(conf.get("DAC_PROFILE", ""), {})
+    split = p.get("split", [])
+    on = [o for o in (conf.get("DAC_OUTPUTS") or "").split(",") if o in split]
+    return on or list(split)
+
+
+def set_outputs(conf):
+    """Sorties séparées appliquées à la carte (root) : PCM5122 en sourdine douce ou non, émetteur S/PDIF du WM8804
+    sur le flux I2S (AIF) ou sur son récepteur vide. Renvoie la liste des erreurs."""
+    p = BY_ID.get(conf.get("DAC_PROFILE", ""), {})
+    if not p.get("split"):
+        return []
+    on, err = outputs_on(conf), []
+    a = conf.get("DAC_PCM512X") or p.get("pcm512x", "")
+    if a and "analog" in p["split"]:
+        try:
+            fd, fcntl = _i2c_open()
+            try:
+                fcntl.ioctl(fd, 0x0703, int(a, 16))
+                os.write(fd, bytes([0, 0]))
+                os.write(fd, bytes([3, 0x00 if "analog" in on else 0x11]))
+            finally:
+                os.close(fd)
+        except (OSError, ImportError, ValueError) as e:
+            err.append(f"analogique : {e}")
+    card = conf.get("SPDIF_CARD") or p.get("card", "")
+    if card and "optical" in p["split"]:
+        try:
+            r = subprocess.run(["amixer", "-q", "-c", card, "sset", "Tx Source", "AIF" if "optical" in on else "S/PDIF RX"],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode:
+                err.append(f"optique : {(r.stderr or r.stdout).strip()[:120]}")
+        except (OSError, subprocess.SubprocessError) as e:
+            err.append(f"optique : {e}")
+    return err
+
+
 def summary(conf):
     """Réglage actuel, cartes présentes, cartes courantes, carte I2S repérée sur le bus I2C."""
     cards = detect(conf)
     cur = card_of(conf.get("DAC_DEVICE", ""))
     present = next((c for c in cards if c["id"] == cur), None)
     prof = conf.get("DAC_PROFILE") or _guess_profile(conf, present)
-    return {"profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
+    p = BY_ID.get(prof, {})
+    split = {}
+    if p.get("split") and present:
+        split = {"outputs": p["split"], "on": outputs_on(conf)}
+        a = conf.get("DAC_PCM512X") or p.get("pcm512x", "")
+        if a:
+            split["analog"] = pcm512x_state(int(a, 16))
+    return {"split": split, "profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
             "overlay": conf.get("DAC_OVERLAY", ""), "channels": conf.get("RX_CHANNELS", "2"), "card": cur,
             "present": bool(present), "current": present, "cards": cards,
             "profiles": [{k: v for k, v in p.items()} for p in PROFILES], "out_txt": OUT_TXT,
@@ -307,6 +408,8 @@ def plan(conf, profile, card=None, channels=None):
     reboot = p["kind"] in ("i2s", "spdif") and p["card"] not in cards
     keys["DAC_JACK"] = "1" if p["kind"] == "jack" else "0"
     keys["DAC_PCM512X"] = p.get("pcm512x", "")
+    if conf.get("DAC_PROFILE") != p["id"]:
+        keys["DAC_OUTPUTS"] = ""                              # autre carte : toutes ses sorties
     return keys, reboot
 
 
@@ -355,9 +458,18 @@ if __name__ == "__main__":
                       "il jouera dès que les horloges I2S démarrent" if st == 8 else f"état {st}"))
             except (OSError, ValueError) as e:
                 print(f"PCM512x {a} : {e}")
+        conf = {}
+        for line in _read(CONF).splitlines():
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                conf[k.strip()] = v.strip().strip('"')
+        for e in set_outputs(conf):
+            print(f"Sorties séparées : {e}")
+        if BY_ID.get(conf.get("DAC_PROFILE", ""), {}).get("split"):
+            print("Sorties en service : " + ", ".join(OUT_TXT[o] for o in outputs_on(conf)))
     elif sys.argv[1:] == ["--scan"]:
         i2c_enable()
-        ch = scan_i2c()
+        ch = scan_i2c(force=True)
         print(ch, hat_eeprom(), suggest(ch))
     else:
         print(__doc__)

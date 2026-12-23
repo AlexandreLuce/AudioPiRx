@@ -54,6 +54,8 @@ STATUS = "/dev/shm/audiopirx-sendspin.json"
 CMD = os.path.join(os.environ.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web"), "sendspin-cmd")
 
 TICK_S = 0.004                  # dépôt des trames toutes les 4 ms
+EDGE_S = 0.002                  # trou dans le flux : fondus de 2 ms de part et d'autre du silence, sans clic
+IDLE_S = 0.2                    # rien à jouer : réveil au premier bloc reçu, sinon pour le signe de vie du bus
 RESYNC_US = 20000               # écart au-delà duquel la ligne du temps est remise à l'heure
 NUDGE_US = 250                  # écart rattrapé d'une trame par bloc
 DEFAULT_LEAD_MS = 25.0 + 8.0    # retard du moteur si son relevé manque (réserve Sendspin + tampon de la carte)
@@ -164,6 +166,7 @@ def apply_gain(pcm, g0, g1):
 
 
 _FR = struct.Struct("<4i")
+_FR2 = struct.Struct("<2i")
 
 
 def nudge(pcm, add):
@@ -184,7 +187,10 @@ class Player:
         self.client = None
         self.bus = None
         self.queue = collections.deque()  # (heure de sortie, µs horloge locale ; trames int32 stéréo)
+        self.wake = asyncio.Event()       # bloc reçu : le dépôt reprend son pas de 4 ms
         self.wt = None                    # heure de sortie de la prochaine trame déposée (ligne du temps)
+        self.last = (0, 0)                # dernière trame déposée : départ du fondu si un trou suit
+        self.fadein = False               # prochain bloc après un trou : fondu d'entrée
         self.state = self._load_state()
         self.volume, self.muted = int(self.state.get("volume", 100)), bool(self.state.get("muted", False))
         self.gain = self._target_gain()
@@ -327,6 +333,7 @@ class Player:
             self.stats["mismatch"] += 1
             return
         self.queue.append((self.client.compute_play_time(server_ts), pcm))
+        self.wake.set()
         self.stats["chunks"] += 1
 
     def _on_command(self, payload):
@@ -366,7 +373,21 @@ class Player:
                     return int(1000 * (float(s.get("reserve_ms", 25.0)) + float(lv.get("latency_ms", 8.0))))
         return int(1000 * DEFAULT_LEAD_MS)
 
+    def _gap(self, n):
+        """n trames de silence, dont les premières descendent depuis la dernière trame déposée (pas de marche)."""
+        e = min(n, max(1, int(EDGE_S * self.rate)))
+        l0, r0 = self.last
+        head = b"".join(_FR2.pack(int(l0 * (1 - (k + 1) / (e + 1))), int(r0 * (1 - (k + 1) / (e + 1)))) for k in range(e))
+        self.last = (0, 0)
+        return head + bytes((n - e) * 8)
+
     def _put(self, pcm):
+        if self.fadein and len(pcm) >= 8:         # reprise après un trou : fondu d'entrée de 2 ms
+            self.fadein = False
+            k = min(len(pcm) // 8, max(1, int(EDGE_S * self.rate))) * 8
+            h = bytearray(pcm[:k])
+            apply_gain(h, 0.0, 1.0)
+            pcm[:k] = h
         g = self._target_gain()
         if g != 1.0 or self.gain != 1.0:          # volume : rampe vers la nouvelle valeur ; 100 % : intact
             g0 = self.gain
@@ -374,13 +395,22 @@ class Player:
             g1 = g if abs(g - g0) < 1e-6 else g0 + (g - g0) * min(1.0, n / (RAMP_S * self.rate))
             apply_gain(pcm, g0, g1)
             self.gain = g1 if abs(g1 - g) > 1e-6 else g
+        if len(pcm) >= 8:
+            self.last = _FR2.unpack_from(pcm, len(pcm) - 8)
         self.bus.write(pcm)
 
     async def _writer(self):
         lead, t_lead, t_hb = int(1000 * DEFAULT_LEAD_MS), 0.0, 0.0
         fr_us = 1e6 / self.rate
         while True:
-            await asyncio.sleep(TICK_S)
+            if self.queue:
+                await asyncio.sleep(TICK_S)
+            else:                                   # au repos : pas de réveil toutes les 4 ms (charge du Pi)
+                self.wake.clear()
+                try:
+                    await asyncio.wait_for(self.wake.wait(), IDLE_S)
+                except asyncio.TimeoutError:
+                    pass
             mono = time.monotonic()
             if mono - t_lead > 0.5:
                 lead, t_lead = self._lead_us(), mono
@@ -401,8 +431,9 @@ class Player:
                 if err is None or abs(err) > RESYNC_US:
                     if err is not None:
                         self.stats["resyncs"] += 1
-                        if err > 0 and err < 500000:              # trou : silence jusqu'au bloc
-                            self.bus.write(bytes(int(err / fr_us) * 8))
+                        if err > 0 and err < 500000:              # trou : silence jusqu'au bloc, fondus autour
+                            self.bus.write(self._gap(int(err / fr_us)))
+                            self.fadein = True
                 elif abs(err) > NUDGE_US and n > 4:               # une trame de plus (bloc en retard) ou de moins
                     pcm = nudge(pcm, err > 0)
                     self.stats["nudges"] += 1

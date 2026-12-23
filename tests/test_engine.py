@@ -151,36 +151,44 @@ def tail(secs):
     return [(v[i] >> 8, v[i + 1] >> 8) for i in range(0, len(v), 2)], [(v[i], v[i + 1]) for i in range(0, len(v), 2)]
 
 
-def longest_count_run(fr):
-    """Plus longue suite de trames où la gauche avance de 1 et la droite est son opposé (compteur intact)."""
+def longest_count_run(fr, cut=()):
+    """Plus longue suite de trames où la gauche avance de 1 et la droite est son opposé (compteur intact) ; cut :
+    indices où une nouvelle suite commence (après une partie retirée de l'analyse)."""
     best = cur = 0
     for i in range(1, len(fr)):
-        ok = fr[i][0] == fr[i - 1][0] + 1 and fr[i][1] == -fr[i][0]
+        ok = i not in cut and fr[i][0] == fr[i - 1][0] + 1 and fr[i][1] == -fr[i][0]
         cur = cur + 1 if ok else 0
         best = max(best, cur)
     return best
 
 
-def jumps(fr):
+def jumps(fr, cut=()):
     """Ruptures du compteur : [(indice, saut)] ; saut 2 = trame retirée, 0 = trame doublée (rattrapage d'horloge)."""
     return [(i, fr[i][0] - fr[i - 1][0]) for i in range(1, len(fr))
-            if fr[i][0] != fr[i - 1][0] + 1 or fr[i][1] != -fr[i][0]]
+            if i not in cut and (fr[i][0] != fr[i - 1][0] + 1 or fr[i][1] != -fr[i][0])]
 
 
 def count_ok(fr, what, min_run):
     """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h).
     Un silence exact (0, 0) est une source en retard (fil d'alimentation Python retardé sur une machine chargée) :
-    compté à part, le compteur doit reprendre là où il s'était arrêté."""
-    n = len(fr)
-    fr = [f for f in fr if f != (0, 0)]
-    gaps = n - len(fr)
+    compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite."""
+    n, edge = len(fr), RATE // 250                          # 4 ms de marge de chaque côté
+    near = [False] * n
+    for i, f in enumerate(fr):
+        if f == (0, 0):
+            for k in range(max(0, i - edge), min(n, i + edge + 1)):
+                near[k] = True
+    gaps = sum(f == (0, 0) for f in fr)
+    keep = [i for i in range(n) if not near[i]]
+    cut = {k for k in range(1, len(keep)) if keep[k] != keep[k - 1] + 1}   # suites séparées par une partie retirée
+    fr = [fr[i] for i in keep]
     if gaps:
         print(f"info  {what} : {gaps} trame(s) de silence (source en retard), retirées de l'analyse", flush=True)
     if gaps > n // 5:
         check(False, f"{what} : {gaps} trames de silence sur {n}")
         return
-    j = jumps(fr)
-    run = longest_count_run(fr)
+    j = jumps(fr, cut)
+    run = longest_count_run(fr, cut)
     print(f"info  {what} : {len(j)} rupture(s) sur {len(fr)} trames, sauts {sorted({d for _, d in j})}, "
           f"écarts {[b[0] - a[0] for a, b in zip(j, j[1:])][:8]}", flush=True)
     big = [i for i, d in j if d not in (0, 2)]
@@ -230,8 +238,14 @@ try:
     fr, raw = tail(1.5)
     count_ok(fr, "sortie au bit près", 1000)
     check(all(r[0] & 0xFF == 0 for r in raw[:1000]), "24 bits utiles, octet bas nul")
-    lv = level()
-    check(lv.get("bitperfect") == 1, f"relevé du moteur : bitperfect={lv.get('bitperfect')}")
+    bps = []                                           # après un manque de son, le fondu d'entrée (~100 ms) n'est
+    for _ in range(10):                                # pas au bit près : un relevé juste sur une seconde suffit
+        lv = level()
+        bps.append(lv.get("bitperfect"))
+        if bps[-1] == 1:
+            break
+        time.sleep(0.1)
+    check(bps[-1] == 1, f"relevé du moteur : bitperfect={bps[-1]} ({len(bps)} relevé(s))")
     t_play = time.monotonic()
     time.sleep(1.5)
     check(len(got("WATCHDOG=1", t_play)) >= 2, "systemd : WATCHDOG=1 pendant la lecture")
@@ -264,8 +278,15 @@ try:
     check(all(l == B_CONST and r == -B_CONST for l, r in fr), "changement de source : Sendspin seul en sortie")
     settings(zone1_source="vban")
     time.sleep(1.5)
-    fr, _ = tail(0.5)
-    count_ok(fr, "retour à VBAN", 1000)
+    fr, _ = tail(2.0)                                  # le changement de source est dans ces 2 s
+    d = [b[0] - a[0] for a, b in zip(fr, fr[1:]) if b[0] - a[0] != -0xFFFFF]   # sans le tour du compteur
+    big = max(map(abs, d), default=0)
+    if d:
+        k = max(range(len(d)), key=lambda i: abs(d[i]))
+        print(f"info  plus grand pas à la trame {k} : {[l for l, _ in fr[max(0, k - 4):k + 5]]}", flush=True)
+    check(big < 0x2000 and any(l == B_CONST for l, _ in fr[:100]),
+          f"changement de source en jouant : fondu, pas de marche (plus grand pas {big}, coupure franche : ~{A0})")
+    count_ok(fr[-RATE // 2:], "retour à VBAN", 1000)
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)

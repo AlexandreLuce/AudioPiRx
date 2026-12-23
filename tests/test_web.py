@@ -131,6 +131,24 @@ check(cards.get("sndrpihifiberry", {}).get("outputs") == ["analog", "optical"], 
 check(w.dac.detect()[-1]["kind"] == "spdif", "carte WM8804 seule reconnue comme sortie S/PDIF")
 keys, reboot = w.dac.plan({**conf, "DAC_OVERLAY": "hifiberry-digi"}, "pcm5122-wm8804")
 check(not reboot, "carte I2S déjà chargée : moteur relancé, sans redémarrage")
+check(cards["DAC"]["port"] == "1.4" and "usb" in cards["DAC"]["fits"], "carte USB : port USB (deux cartes identiques distinctes)")
+check("pcm5122-wm8804" in cards["sndrpihifiberry"]["fits"] and "hifiberry-digi" in cards["sndrpihifiberry"]["fits"],
+      "carte I2S : modèles qui lui conviennent")
+c2 = {"DAC_PROFILE": "pcm5122-wm8804"}
+check(w.dac.outputs_on(c2) == ["analog", "optical"] and w.dac.outputs_on({**c2, "DAC_OUTPUTS": "optical"}) == ["optical"]
+      and w.dac.outputs_on({**c2, "DAC_OUTPUTS": "hdmi"}) == ["analog", "optical"] and w.dac.outputs_on({"DAC_PROFILE": "usb"}) == [],
+      "sorties séparées : en service selon DAC_OUTPUTS (vide ou invalide : toutes)")
+keys, _ = w.dac.plan({**conf, "DAC_PROFILE": "pcm5122-wm8804", "DAC_OUTPUTS": "optical"}, "usb")
+check(keys["DAC_OUTPUTS"] == "", "autre carte choisie : toutes ses sorties en service")
+check(w.dac.set_outputs({"DAC_PROFILE": "usb"}) == [], "carte USB : rien à séparer (sorties câblées ensemble)")
+calls = []
+real = w.dac.subprocess.run
+w.dac.subprocess.run = lambda *a, **k: calls.append(a) or real(["true"] if os.name != "nt" else ["cmd", "/c", "rem"], capture_output=True)
+n0 = len(calls)
+w.dac.detect({"DAC_PROFILE": "pcm5122-wm8804"})
+w.dac.detect({"DAC_PROFILE": "pcm5122-wm8804"})
+check(len(calls) == n0, "détection gardée en mémoire : pas d'amixer tant que les cartes ne changent pas")
+w.dac.subprocess.run = real
 check(set(w.dac.BY_ID) >= {"usb", "pcm5102", "dacplus", "hifiberry-digi", "rpi-dacplus", "justboom-dac", "allo-boss", "hdmi"},
       "cartes courantes proposées")
 

@@ -40,7 +40,9 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   clic), chacune avec son niveau et son **correcteur graves / médiums / aigus** (100 Hz, 1 kHz, 10 kHz, ±12 dB), un
   fader master gradué en dB, des vumètres et la sourdine ; égaliseurs en boutons rotatifs et faders, en service zone
   par zone, avec trois préréglages (cinq pour l'écho) enregistrés d'un appui sur Rec. Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en
-  10 ms, source retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage.
+  10 ms, source retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage. Transitions sans clic :
+  changement de source d'une zone en fondu (l'ancienne descend, la nouvelle entre quand sa réserve est prête), son
+  qui manque ou qui reprend en fondus de 2 ms, arrêt du moteur en fondu de 5 ms.
 - 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
   (passe-haut, passe-bas), son gain, son retard (alignement temporel, au 1/48 de ms), sa polarité et un filtre
   subsonique. Filtres **Linkwitz-Riley** 12, 24 ou 48 dB/octave, découpés en arbre : la somme des voies reste plate.
@@ -84,7 +86,9 @@ retard du récepteur (`SNAPCAST_LATENCY`) ; le Bluetooth A2DP ajoute 100 à 200 
 
 Le DAC est l'horloge maîtresse. L'écart d'horloge avec chaque source est rattrapé sans rééchantillonner : en
 accélérant ou ralentissant très légèrement sa sous-voie du Loopback (±0,2 % au plus) ou, pour VBAN direct, en retirant
-ou doublant une trame de loin en loin (environ 15 par seconde pour 300 ppm d'écart).
+ou doublant une trame de loin en loin (environ 15 par seconde pour 300 ppm d'écart). Cette trame est répartie sur
+toute la période de 5 ms (interpolation) : pas de « tic », même sur un son tenu. Le lecteur Sendspin fait de même
+(trame ajoutée ou retirée : moyenne des voisines ; trou dans le flux : fondus de 2 ms).
 
 En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=1024` et `RX_PERIOD=256` dans
 `/etc/default/audiopirx` (21 ms de tampon).
@@ -135,6 +139,13 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   le PCM5122 est réveillé à chaque démarrage du moteur (`DAC_PCM512X=0x4c`, `audiopirx_dac.py --wake` : sortie de
   veille, PLL sur l'horloge BCK). Le même son part alors sur les deux sorties. Changer de carte relance le moteur ;
   le Pi n'est redémarré que si la carte choisie n'est pas encore chargée.
+
+  **Sorties séparées** : sur la carte PCM5122 + WM8804, la page propose « analogique + optique », « analogique seule »
+  ou « optique seule » (`DAC_OUTPUTS`). La sortie coupée se tait sans arrêter le son : sourdine douce du PCM5122, ou
+  émetteur S/PDIF du WM8804 branché sur son récepteur vide ; réappliqué à chaque démarrage du moteur. Sur une carte
+  USB PCM2704 / PCM2706, les deux sorties sont câblées ensemble : elles ne se séparent pas. Les cartes USB affichent
+  leur port (deux cartes identiques restent distinctes) ; la détection est gardée en mémoire tant que la liste des
+  cartes ne change pas, et le bus I2C n'est relu que sur demande.
 
   En AC-3, l'ordre des voies est celui d'ALSA : avant G, avant D, arrière G, arrière D, centre, **Sub (LFE)** ; le
   modèle 2.1 place le caisson sur la voie 6. Le volume se règle alors sur l'ampli, et la qualité est celle du Dolby

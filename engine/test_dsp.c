@@ -549,17 +549,36 @@ static simres_t sim_vban(double ppm, double jit_ms, double spike_ms, double spik
 
 static void test_latency(void)
 {
-    static const int32_t src[18] = { 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8 };
-    int32_t dst[16];
+    static int32_t src[2 * 257], dst[2 * 256];
     double drift[3] = { 300.0, -300.0, 0.0 };
     simres_t o;
-    int i, ok;
+    int i, ok, c, jumps;
+    double dmax_in, dmax_out;
     char what[96];
 
-    skew_copy(dst, src, 8, 1);                             /* 0 1 2 3 [4 retirée] 5 6 7 8 */
-    check(dst[6] == 3 && dst[8] == 5 && dst[14] == 8, "trame du milieu retirée (+1)", dst[8]);
-    skew_copy(dst, src, 8, -1);                            /* 0 1 2 3 4 4 5 6 */
-    check(dst[8] == 4 && dst[10] == 4 && dst[14] == 6, "trame du milieu doublée (-1)", dst[10]);
+    for (c = -1; c <= 1; c += 2) {                        /* compteur : une seule marche de 0 ou 2, bouts gardés */
+        for (i = 0; i < 257; i++)
+            src[2 * i] = i * 256, src[2 * i + 1] = -i * 256;
+        skew_copy(dst, src, 256, c);
+        for (i = 1, jumps = 0, ok = dst[0] == 0 && dst[510] == (255 + c) * 256; i < 256; i++) {
+            int d = (dst[2 * i] - dst[2 * i - 2]) / 256;
+            jumps += d != 1;
+            ok &= (d == 1 || d == 1 + c) && dst[2 * i + 1] == -dst[2 * i] && dst[2 * i] % 256 == 0;
+        }
+        snprintf(what, sizeof what, "rattrapage d'horloge (%+d) : réparti, une seule marche, grille 24 bits", c);
+        check(ok && jumps == 1, what, jumps);
+    }
+    for (c = -1; c <= 1; c += 2) {                        /* sinus 10 kHz : pas de pas plus grand que ceux du son */
+        for (i = 0; i < 257; i++)
+            src[2 * i] = src[2 * i + 1] = (int32_t)lrint(sin(2 * M_PI * 10000.0 * i / FS) * 0.5 * 2147483647.0 / 256) * 256;
+        skew_copy(dst, src, 256, c);
+        for (i = 1, dmax_in = dmax_out = 0.0; i < 256; i++) {
+            dmax_in = fmax(dmax_in, fabs((double)src[2 * i] - src[2 * i - 2]));
+            dmax_out = fmax(dmax_out, fabs((double)dst[2 * i] - dst[2 * i - 2]));
+        }
+        snprintf(what, sizeof what, "rattrapage d'horloge (%+d) sur un sinus 10 kHz : pas de marche (rapport)", c);
+        check(dmax_out <= dmax_in * 1.01, what, dmax_out / dmax_in);
+    }
 
     for (i = 0; i < 3; i++) {
         double want = fabs(drift[i]) * 1e-6 * FS * 115.0;  /* trames d'écart sur 115 s */

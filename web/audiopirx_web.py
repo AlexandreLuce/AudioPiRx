@@ -805,7 +805,23 @@ class H(BaseHTTPRequestHandler):
                 return self.plugin_cmd(body)
             if self.path == "/api/dac" and body.get("action") == "scan":    # carte I2S : bus I2C allumé, recherche
                 ok = dac.i2c_enable()
+                dac.scan_i2c(force=True)
                 return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0], "i2c_on": ok})
+            if self.path == "/api/dac" and body.get("action") == "outputs":  # sorties séparées (analogique, optique)
+                with LOCK:
+                    conf = read_kv(CONF)
+                    split = dac.BY_ID.get(conf.get("DAC_PROFILE", ""), {}).get("split", [])
+                    want = body.get("outputs")
+                    if not split:
+                        return self.send(400, {"error": "cette carte n'a pas de sorties séparables"})
+                    if not isinstance(want, list) or not want or any(o not in split for o in want):
+                        return self.send(400, {"error": "au moins une sortie, parmi : " + ", ".join(dac.OUT_TXT.get(o, o) for o in split)})
+                    val = "" if set(want) == set(split) else ",".join(o for o in split if o in want)
+                    update_kv(CONF, {"DAC_OUTPUTS": val})
+                    err = dac.set_outputs({**conf, "DAC_OUTPUTS": val})
+                if err:
+                    return self.send(500, {"error": " ; ".join(err)})
+                return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0]})
             if self.path == "/api/dac":                # carte son choisie : réglages, config.txt, moteur relancé
                 with LOCK:
                     conf = read_kv(CONF)

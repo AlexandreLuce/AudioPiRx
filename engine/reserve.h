@@ -89,11 +89,29 @@ static inline int skew_step(skew_t *k, long fill, long target, long band, double
  * c = -1, la trame du milieu est doublée ; c = 0, copie. */
 static inline void skew_copy(int32_t *dst, const int32_t *src, long n, int c)
 {
-    long i, mid = n / 2;
+    /* La trame de plus ou de moins est répartie sur toute la période (interpolation linéaire, grille 24 bits) au lieu
+       d'un saut d'une trame : pas de « tic » sur un son tenu. Première et dernière trames gardées telles quelles. */
+    long i, last = n + c - 1;
+    double step = n > 1 ? (double)last / (double)(n - 1) : 1.0;
     for (i = 0; i < n; i++) {
-        long j = c > 0 ? (i >= mid ? i + 1 : i) : c < 0 ? (i > mid ? i - 1 : i) : i;
-        dst[2 * i] = src[2 * j];
-        dst[2 * i + 1] = src[2 * j + 1];
+        double p = (double)i * step, f;
+        long j = (long)p;
+        if (j >= last) {
+            j = last;
+            f = 0.0;
+        } else {
+            f = p - (double)j;
+        }
+        if (f < 1e-9) {
+            dst[2 * i] = src[2 * j];
+            dst[2 * i + 1] = src[2 * j + 1];
+        } else {
+            int ch;
+            for (ch = 0; ch < 2; ch++) {
+                double v = (double)src[2 * j + ch] + ((double)src[2 * (j + 1) + ch] - (double)src[2 * j + ch]) * f;
+                dst[2 * i + ch] = (int32_t)(lrint(v / 256.0) * 256);
+            }
+        }
     }
 }
 
