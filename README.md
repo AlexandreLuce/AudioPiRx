@@ -21,10 +21,11 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie : modèles, matrice de sortie, réglages d'une voie et réponse des filtres Linkwitz-Riley">
 </p>
 
-> **Version 0.1 (préversion), pas encore essayée sur un Raspberry Pi.** Le traitement du son et la latence sont
-> vérifiés par des tests automatiques ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)), mais rien n'a été
-> joué sur du vrai matériel : réglages du rattrapage d'horloge, options des lecteurs, encodeur AC-3 restent à valider
-> (voir la [feuille de route](TODO.md)). [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
+> **Version 0.1 (préversion), premiers essais sur Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits,
+> Sendspin (Music Assistant), AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
+> traitement du son et la latence sont vérifiés par des tests automatiques
+> ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)). Restent à valider : rattrapage d'horloge sur de longues
+> écoutes, Bluetooth, Spotify, encodeur AC-3 (voir la [feuille de route](TODO.md)). [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
 
 ## Points forts
 
@@ -52,11 +53,13 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   affiché par zone.
 - 🎚️ **BitPerfect** : en stéréo, une zone, 0 dB et sans filtre, la sortie est identique au son reçu au bit près.
 - 🧩 **Plugins** (mêmes plugins et même kit qu'AudioPiTx) : égaliseur paramétrique 4 bandes, égaliseur 10 bandes,
-  analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
+  filtre résonant (balayage DJ), écho et réverbération, analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
   Assistant quand le son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un
   service isolé. **Surface MIDI** : un contrôleur USB (MPK mini, APC mini, nanoKONTROL2, Launch Control XL,
-  X-Touch…) règle les volumes, les sources, le crossfader et les égaliseurs.
-- 🪶 **Léger et réglé en direct** : moteur en C, page web sans dépendance, réglages appliqués sans clic (fondus de
+  X-Touch…) règle les volumes, les sources, le crossfader, les égaliseurs, le filtre et les effets.
+- 🪶 **Léger et réglé en direct** : moteur en C compilé pour le processeur du Pi, calcul par blocs (bandes à 0 dB et
+  silence non calculés : 5 % d'un cœur de Pi 3 au repos, 13 % avec égaliseurs, filtre, écho et réverbération), page
+  web sans dépendance, réglages appliqués sans clic (fondus de
   10 ms), enregistrés 2 s après le dernier changement (peu d'écritures sur la carte SD).
 
 ## Latence
@@ -162,6 +165,8 @@ en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
 ## Plugins
 
 Onglet Plugins de la page : installation depuis le catalogue (fourni avec AudioPiRx) ou depuis une archive ZIP.
+Égaliseurs, filtre et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Égaliseurs » est
+allumé (chaîne : paramétrique, 10 bandes, filtre, écho, réverbération), tant que leur plugin est activé.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
 flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux
 d'AudioPiTx.
@@ -170,11 +175,13 @@ d'AudioPiTx.
 |---------------------------|---------------------------------------------------------------------------------|
 | Égaliseur paramétrique    | 4 bandes (plateaux grave et aigu), kill et bypass par bande, gain de sortie      |
 | Égaliseur 10 bandes       | 31 Hz à 16 kHz, ±12 dB                                                           |
+| Filtre résonant           | passe-bas, passe-haut, passe-bande, 12 ou 24 dB/oct, résonance, balayage DJ (MIDI) |
+| Écho et réverbération     | écho à bande (ping-pong, tap tempo), réverbération 8 lignes, 5 préréglages       |
 | Analyse audio             | spectre, niveaux crête et RMS, page de mesure                                    |
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
 | WLED Audio Sync           | rubans LED au rythme de la musique                                               |
-| Surface de contrôle MIDI  | volumes, sourdines, sources A et B, crossfader des zones, égaliseurs, préréglages |
+| Surface de contrôle MIDI  | volumes, sourdines, sources A et B, crossfader des zones, égaliseurs, filtre, effets, préréglages |
 
 ## Fichiers
 

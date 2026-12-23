@@ -17,7 +17,7 @@ jobs:
       - name: Source VBAN
         run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -pthread -o audiopirx-vban vban/audiopirx_vban.c -lasound -lm
       - name: Tests du traitement du son et de la latence
-        run: gcc -O2 -Wall -Wextra -Werror -o test_dsp engine/test_dsp.c -lm && ./test_dsp
+        run: gcc -O3 -fno-math-errno -Wall -Wextra -Werror -o test_dsp engine/test_dsp.c -lm && ./test_dsp
       - name: Aide des programmes
         run: ./audiopirx-engine -h && ./audiopirx-vban -h
       - name: Page web

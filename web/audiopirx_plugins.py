@@ -44,7 +44,8 @@ STORAGE = ()                                  # pas encore de clé USB pour les 
 USB_GROUP = "audiopirx-usb"
 USB_PARENT = "/media/audiopirx"
 # Traitements du moteur audio qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
-DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes"}
+DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
+       "echo": "écho et réverbération"}
 # Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
 # overlays du noyau choisis par audiopirx_hardware.py, jamais par le plugin
 HARDWARE = hardware.HARDWARE

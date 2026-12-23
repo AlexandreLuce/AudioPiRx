@@ -46,6 +46,7 @@
 #define DSP_MAX_DELAY_MS  20.0       /* 6,9 m de différence de trajet */
 #define DSP_GAIN_TC_MS    5.0
 #define DSP_FADE_MS       10.0
+#define DSP_BLK           256        /* trames calculées d'une tranche, voie par voie */
 
 enum { SRC_OFF = -1, SRC_L = 0, SRC_R = 1, SRC_M = 2 };
 enum { SEC_LP, SEC_HP, SEC_AP, SEC_SUB };
@@ -90,6 +91,7 @@ typedef struct {
     float     *dl[DSP_MAX_OUT];
     uint32_t   dmask, dpos, dlen[DSP_MAX_OUT];
     unsigned long clips;
+    int        hold;                 /* nouveau branchement : la trame suivante reste au noir */
 } dsp_t;
 
 static inline double dsp_clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -403,49 +405,100 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
             memmove(out, in, (size_t)n * 2 * sizeof(int32_t));
         return 1;
     }
-    for (i = 0; i < n; i++) {
-        double x[DSP_MAX_ZONES][3];
-        for (z = 0; z < nz; z++) {
-            x[z][SRC_L] = in[(i * nz + z) * 2] * s;
-            x[z][SRC_R] = in[(i * nz + z) * 2 + 1] * s;
-            x[z][SRC_M] = 0.5 * (x[z][SRC_L] + x[z][SRC_R]);
-        }
-
-        if (d->fade != d->fade_tgt) {
-            d->fade += d->fade < d->fade_tgt ? d->fade_step : -d->fade_step;
-            if (fabs(d->fade - d->fade_tgt) < d->fade_step)
-                d->fade = d->fade_tgt;
-            if (d->fade == 0.0 && d->pending) {        /* au noir : nouveau branchement, puis retour du son */
-                dsp_plan_t np[DSP_MAX_OUT];
-                for (k = 0; k < DSP_MAX_OUT; k++)
-                    dsp_make_plan(&d->next, k, &np[k]);
-                dsp_apply(d, &d->next, np, 1);
-                memcpy(d->g_cur, d->g_tgt, sizeof d->g_cur);
-                d->pending = 0;
-                d->fade_tgt = 1.0;
-                no = d->cfg.n_out;
+    /* Par tranches de DSP_BLK trames : fondu calculé d'abord (au noir, nouveau branchement : la tranche s'arrête là),
+     * puis chaque voie de sortie sur toute la tranche, étage par étage (état des filtres dans les registres) ; mêmes
+     * opérations, dans le même ordre pour chaque échantillon, qu'un calcul trame par trame. */
+    (void)z;
+    for (i = 0; i < n; ) {
+        double fd[DSP_BLK], y[DSP_BLK];
+        int m = n - i < DSP_BLK ? n - i : DSP_BLK, cut = m, replan = 0, t;
+        for (t = 0; t < m; t++) {
+            if (d->fade != d->fade_tgt && !d->hold) {
+                d->fade += d->fade < d->fade_tgt ? d->fade_step : -d->fade_step;
+                if (fabs(d->fade - d->fade_tgt) < d->fade_step)
+                    d->fade = d->fade_tgt;
+                if (d->fade == 0.0 && d->pending) {    /* au noir : cette trame part avec le nouveau branchement */
+                    cut = t;
+                    replan = 1;
+                    break;
+                }
             }
+            d->hold = 0;
+            fd[t] = d->fade;
         }
-        for (k = 0; k < no; k++) {
+        for (k = 0; k < no && cut > 0; k++) {
             const dsp_out_t *o = &d->cfg.o[k];
-            double y;
-            d->g_cur[k] += (d->g_tgt[k] - d->g_cur[k]) * d->g_k;
-            if (fabs(d->g_tgt[k] - d->g_cur[k]) < 1e-9)
-                d->g_cur[k] = d->g_tgt[k];
+            const double gt = d->g_tgt[k], gk = d->g_k;
+            double g = d->g_cur[k];
+            int32_t *op = out + (size_t)i * no + k;
             if (o->src == SRC_OFF || o->zone >= nz) {
-                out[i * no + k] = 0;
+                for (t = 0; t < cut; t++) {
+                    g += (gt - g) * gk;
+                    if (fabs(gt - g) < 1e-9)
+                        g = gt;
+                    op[(size_t)t * no] = 0;
+                }
+                d->g_cur[k] = g;
                 continue;
             }
-            y = x[o->zone][o->src];
-            for (j = 0; j < d->plan[k].nsec; j++)
-                y = dsp_biquad(&d->c[k][j], &d->st[k][j], y);
-            if (d->dlen[k]) {
-                d->dl[k][d->dpos & d->dmask] = (float)y;
-                y = d->dl[k][(d->dpos - d->dlen[k]) & d->dmask];
+            {
+                const int32_t *ip = in + ((size_t)i * nz + o->zone) * 2;
+                const int st = nz * 2;
+                if (o->src == SRC_M)
+                    for (t = 0; t < cut; t++)
+                        y[t] = 0.5 * (ip[t * st] * s + ip[t * st + 1] * s);
+                else {
+                    ip += o->src;
+                    for (t = 0; t < cut; t++)
+                        y[t] = ip[t * st] * s;
+                }
             }
-            out[i * no + k] = dsp_to_s32(d, y * d->g_cur[k] * d->fade);
+            for (j = 0; j < d->plan[k].nsec; j++) {
+                const dsp_coef_t c = d->c[k][j];
+                double z1 = d->st[k][j].z1, z2 = d->st[k][j].z2;
+                for (t = 0; t < cut; t++) {
+                    const double u = y[t], v = c.b0 * u + z1;
+                    z1 = c.b1 * u - c.a1 * v + z2;
+                    z2 = c.b2 * u - c.a2 * v;
+                    y[t] = v;
+                }
+                d->st[k][j].z1 = z1;
+                d->st[k][j].z2 = z2;
+            }
+            if (d->dlen[k]) {
+                float *dl = d->dl[k];
+                const uint32_t msk = d->dmask, len = d->dlen[k];
+                uint32_t p = d->dpos;
+                for (t = 0; t < cut; t++, p++) {
+                    dl[p & msk] = (float)y[t];
+                    y[t] = dl[(p - len) & msk];
+                }
+            }
+            if (gt == g && g == 1.0 && fd[0] == 1.0 && fd[cut - 1] == 1.0)
+                for (t = 0; t < cut; t++)
+                    op[(size_t)t * no] = dsp_to_s32(d, y[t]);
+            else
+                for (t = 0; t < cut; t++) {
+                    g += (gt - g) * gk;
+                    if (fabs(gt - g) < 1e-9)
+                        g = gt;
+                    op[(size_t)t * no] = dsp_to_s32(d, y[t] * g * fd[t]);
+                }
+            d->g_cur[k] = g;
         }
-        d->dpos++;
+        d->dpos += (uint32_t)cut;
+        i += cut;
+        if (replan) {                                    /* au noir : nouveau branchement, puis retour du son */
+            dsp_plan_t np[DSP_MAX_OUT];
+            for (k = 0; k < DSP_MAX_OUT; k++)
+                dsp_make_plan(&d->next, k, &np[k]);
+            dsp_apply(d, &d->next, np, 1);
+            memcpy(d->g_cur, d->g_tgt, sizeof d->g_cur);
+            d->pending = 0;
+            d->fade_tgt = 1.0;
+            d->hold = 1;                                 /* la trame suivante reste au noir, comme avant */
+            no = d->cfg.n_out;
+        }
     }
     return 0;
 }

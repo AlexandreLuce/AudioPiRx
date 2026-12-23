@@ -21,16 +21,9 @@ PAD16 = ["b1_kill", "b2_kill", "b3_kill", "b4_kill", "bypass", "rec_split", "rec
 FX8 = ["flt_dj", "flt_res", "echo_level", "echo_time", "echo_fb", "rev_level", "rev_size", "rev_time"]
 
 
-# Les dispositions viennent d'AudioPiTx (filtre, écho, réverbération, enregistreur) : ici, ces commandes pilotent les
-# zones (volume, crossfader, niveau de la source mélangée, sourdine, sources) ; les autres restent libres.
-RENAME = {"in_gain": "z1_vol", "flt_dj": "z1_xf", "flt_res": "z1_mixb", "echo_level": "z2_vol", "echo_time": "z2_xf",
-          "echo_fb": "z2_mixb", "rev_level": "z3_vol", "rev_size": "z4_vol", "flt_freq": "z1_mixa",
-          "flt_gain": "z2_mixa", "rec_toggle": "z1_mute", "rec_split": "z2_mute", "rec_auto": "mute_all",
-          "flt_bypass": "z1_src", "fx_bypass": "z1_mix", "flt_type": "z1_auto", "flt_slope": "z1_eq",
-          "echo_ping": "z2_src", "echo_tap": "z2_auto", "flt_preset1": "geq_preset1", "flt_preset2": "geq_preset2",
-          "flt_preset3": "geq_preset3", "flt_rec": "geq_rec", "fx_preset1": "z3_mute", "fx_preset2": "z4_mute",
-          "fx_preset3": "z2_mix", "fx_preset4": "z2_eq", "fx_preset5": None, "fx_rec": None, "rev_time": None,
-          "echo_tone": None, "rev_damp": None, "rev_pre": None}
+# Les dispositions viennent d'AudioPiTx : filtre, écho et réverbération y gardent leurs commandes (mêmes habitudes
+# d'un projet à l'autre) ; celles de l'enregistreur et du gain d'entrée (absents ici) pilotent les zones.
+RENAME = {"in_gain": "z1_vol", "rec_toggle": "z1_mute", "rec_split": "z2_mute", "rec_auto": "mute_all"}
 
 
 def C(label, typ, ch, num, kind, fn=None, **kw):

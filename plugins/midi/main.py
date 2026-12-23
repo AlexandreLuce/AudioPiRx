@@ -38,7 +38,8 @@ def _f(fid, group, label, kind, **kw):
 
 # Préréglages gardés par un plugin de traitement (actions presetN / saveN) : un pad par numéro et un « Rec » par plugin.
 # Préfixe des identifiants -> (plugin, nom pour les messages, nombre de préréglages)
-PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3)}
+PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3),
+           "flt": ("filter", "Filtre résonant", 3), "fx": ("echo", "Écho et réverbération", 5)}
 
 
 def _presets(pfx, group, what=""):
@@ -91,13 +92,44 @@ for _n, _name in enumerate(GEQ_NAMES, 1):
 _f("geq_bypass", "Égaliseur 10 bandes (plugin)", "Bypass du 10 bandes (marche / arrêt)", "toggle", key="geq_bypass")
 _f("geq_flat", "Égaliseur 10 bandes (plugin)", "10 bandes à plat (toutes à 0 dB)", "button")
 _presets("geq", "Égaliseur 10 bandes (plugin)")
+FLT_G = "Filtre résonant (plugin)"
+FLT_TYPES = ("passe-bas", "passe-haut", "passe-bande")
+_f("flt_freq", FLT_G, "Fréquence du filtre", "knob", key="flt_freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
+_f("flt_res", FLT_G, "Résonance", "knob", key="flt_res", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("flt_gain", FLT_G, "Gain du filtre", "knob", key="flt_gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
+_f("flt_dj", FLT_G, "Balayage DJ : passe-bas à gauche, filtre neutre au milieu, passe-haut à droite", "knob", dj=True)
+_f("flt_bypass", FLT_G, "Bypass du filtre (marche / arrêt)", "toggle", key="flt_bypass")
+_f("flt_type", FLT_G, "Type suivant (passe-bas, passe-haut, passe-bande)", "button")
+_f("flt_slope", FLT_G, "Pente 24 dB par octave (marche / arrêt ; arrêt : 12 dB)", "toggle", key="flt_slope")
+_presets("flt", FLT_G)
+FX_G = "Écho et réverbération (plugin)"
+_f("fx_bypass", FX_G, "Bypass de l'écho et de la réverbération (marche / arrêt ; la traîne s'éteint d'elle-même)", "toggle", key="fx_bypass")
+_f("echo_level", FX_G, "Écho : niveau (envoi)", "knob", key="echo_level", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("echo_time", FX_G, "Écho : temps", "knob", key="echo_time", lo=10.0, hi=2000.0, log=True, unit="ms")
+_f("echo_fb", FX_G, "Écho : répétitions", "knob", key="echo_fb", lo=0.0, hi=95.0, step=1.0, unit="%")
+_f("echo_tone", FX_G, "Écho : tonalité", "knob", key="echo_tone", lo=500.0, hi=20000.0, log=True, unit="Hz")
+_f("echo_ping", FX_G, "Écho : ping-pong (marche / arrêt)", "toggle", key="echo_ping")
+_f("echo_tap", FX_G, "Écho : tap tempo (taper au rythme, deux fois ou plus)", "button")
+_f("rev_level", FX_G, "Réverbération : niveau (envoi)", "knob", key="rev_level", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_size", FX_G, "Réverbération : taille", "knob", key="rev_size", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_time", FX_G, "Réverbération : durée", "knob", key="rev_time", lo=0.2, hi=10.0, log=True, unit="s")
+_f("rev_damp", FX_G, "Réverbération : amortissement", "knob", key="rev_damp", lo=0.0, hi=100.0, step=1.0, unit="%")
+_f("rev_pre", FX_G, "Réverbération : pré-délai", "knob", key="rev_pre", lo=0.0, hi=250.0, step=1.0, unit="ms")
+_presets("fx", FX_G)
 # Étiquettes courtes pour le dessin du contrôleur
 SHORT = {"gain": "Gain général", "bypass": "Bypass égaliseur", "flat": "Égaliseur à plat",
          "sel_gain": "Gain (bande choisie)", "sel_freq": "Fréquence (bande choisie)", "sel_q": "Q (bande choisie)",
          "sel_kill": "Kill (bande choisie)", "geq_bypass": "Bypass 10 bandes", "geq_flat": "10 bandes à plat",
          "mute_all": "Tout couper"}
 SHORT.update({f"geq_{_n}": f"10 bandes : {_name}" for _n, _name in enumerate(GEQ_NAMES, 1)})
-for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes")):
+SHORT.update({"fx_bypass": "Bypass effets", "echo_level": "Écho : niveau", "echo_time": "Écho : temps",
+              "echo_fb": "Écho : répétitions", "echo_tone": "Écho : tonalité", "echo_ping": "Ping-pong", "echo_tap": "Tap tempo",
+              "rev_level": "Réverb : niveau", "rev_size": "Réverb : taille", "rev_time": "Réverb : durée",
+              "rev_damp": "Réverb : amortis.", "rev_pre": "Réverb : pré-délai", "fx_rec": "Effets : Rec préréglage"})
+SHORT.update({f"fx_preset{_n}": f"Effets : préréglage {_n}" for _n in range(1, 6)})
+SHORT.update({"flt_freq": "Filtre : fréquence", "flt_res": "Filtre : résonance", "flt_gain": "Filtre : gain",
+              "flt_dj": "Filtre DJ", "flt_bypass": "Bypass filtre", "flt_type": "Filtre : type", "flt_slope": "Filtre 24 dB"})
+for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes"), ("flt", "Filtre")):
     SHORT.update({f"{_p}_preset{_n}": f"{_s} : préréglage {_n}" for _n in range(1, 4)})
     SHORT[f"{_p}_rec"] = f"{_s} : Rec préréglage"
 for _z in range(1, NZONES + 1):
@@ -111,7 +143,15 @@ for _n, _b in enumerate(BANDS, 1):
                   f"b{_n}_kill": f"{_b} : kill", f"b{_n}_byp": f"{_b} : hors service", f"sel_b{_n}": f"Bande {_n} ({_b})"})
 
 # Noms de 6 caractères pour l'écran des surfaces Mackie Control (ASCII)
-ABBR = {"gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "Sel Hz", "sel_q": "Sel Q"}
+ABBR = {"gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "Sel Hz", "sel_q": "Sel Q",
+        "flt_freq": "Flt Hz", "flt_res": "Reso", "flt_gain": "Flt dB", "flt_dj": "DJ", "echo_level": "Echo",
+        "echo_time": "Temps", "echo_fb": "Repet", "echo_tone": "Tonal", "rev_level": "Reverb", "rev_size": "Taille",
+        "rev_time": "Duree", "rev_damp": "Amorti", "rev_pre": "PreDel"}
+# Balayage DJ : zone neutre au milieu (filtre en bypass) ; passe-bas de 20 kHz à 60 Hz vers la gauche, passe-haut de
+# 20 Hz à 10 kHz vers la droite (le moteur passe d'un type à l'autre par un fondu, sans clic)
+DJ_DEAD = 0.03
+DJ_LP = (20000.0, 60.0)
+DJ_HP = (20.0, 10000.0)
 ABBR.update({f"z{_z}_{_k}": f"Z{_z} {_u}" for _z in range(1, NZONES + 1)
              for _k, _u in (("vol", "Vol"), ("mixa", "A"), ("mixb", "B"), ("xf", "XF"))})
 ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
@@ -377,6 +417,11 @@ def ascii6(s, n=6):
 def short_value(fn, e):
     """Valeur en 6 caractères pour l'écran Mackie."""
     f = FUNCS[fn]
+    if f.get("dj"):
+        if e.get("flt_bypass"):
+            return "neutre"
+        fq = e.get("flt_freq") or 0
+        return ("LP " if not e.get("flt_type") else "HP ") + (f"{fq / 1000:.0f}k" if fq >= 1000 else f"{fq:.0f}")
     if f.get("xf"):
         x = xf_pos(f["xf"], e)
         return "A+B" if abs(x - 0.5) < 0.01 else f"{round(100 * x)}%"
@@ -533,6 +578,43 @@ def to_pos(f, v):
     return math.log(v / lo) / math.log(hi / lo) if f.get("log") else (v - lo) / (hi - lo)
 
 
+def dj_patch(x):
+    """Position du bouton (0 à 1) -> réglage du filtre : passe-bas à gauche, bypass au milieu, passe-haut à droite."""
+    if abs(x - 0.5) <= DJ_DEAD:
+        return {"flt_bypass": 1}
+    t = (abs(x - 0.5) - DJ_DEAD) / (0.5 - DJ_DEAD)
+    lo, hi = DJ_LP if x < 0.5 else DJ_HP
+    v = lo * (hi / lo) ** t
+    v = round(v) if v < 1000 else round(v / 10) * 10
+    return {"flt_bypass": 0, "flt_type": 0 if x < 0.5 else 1, "flt_freq": v}
+
+
+def dj_pos(e):
+    """Réglage du filtre -> position du balayage DJ (0 à 1), l'inverse de dj_patch."""
+    if e.get("flt_bypass") or e.get("flt_type") not in (0, 1):
+        return 0.5
+    fq = float(e.get("flt_freq") or 1000.0)
+    lo, hi = DJ_LP if e.get("flt_type") == 0 else DJ_HP
+    t = min(1.0, max(0.0, math.log(max(fq, 1.0) / lo) / math.log(hi / lo)))
+    d = DJ_DEAD + t * (0.5 - DJ_DEAD)
+    return 0.5 - d if e.get("flt_type") == 0 else 0.5 + d
+
+
+def dj_state(e):
+    return int(bool(e.get("flt_bypass"))), int(e.get("flt_type") or 0), round(float(e.get("flt_freq") or 0))
+
+
+def apply_dj(fn, patch):
+    cur = eq_now()
+    if all(cur.get(k) == v for k, v in patch.items()):
+        return
+    eq_set(patch)
+    if patch["flt_bypass"]:
+        note(fn, "neutre (bypass)")
+    else:
+        note(fn, f"{FLT_TYPES[patch['flt_type']]} {fmt_value('flt_freq', patch['flt_freq'])}")
+
+
 def lin(db):
     return 0.0 if db <= MUTE_DB else 10 ** (db / 20)
 
@@ -597,6 +679,15 @@ VPOS = {}                                 # encodeur relatif : clé -> (position
 def knob_rel(fn, d):
     """Encodeur relatif : d crans (signé ; plus de crans quand il tourne vite)."""
     f = FUNCS[fn]
+    if f.get("dj"):
+        cur = eq_now()
+        vp = VPOS.get("flt_dj")
+        pos = vp[0] if vp and vp[1] == dj_state(cur) else dj_pos(cur)
+        pos = min(1.0, max(0.0, pos + d / 100))
+        patch = dj_patch(pos)
+        VPOS["flt_dj"] = (pos, dj_state(dict(cur, **patch)))
+        apply_dj(fn, patch)
+        return
     if f.get("xf"):
         z, cur = f["xf"], eq_now()
         vp = VPOS.get(fn)
@@ -625,6 +716,9 @@ def knob_rel(fn, d):
 
 def knob(fn, key_id, x):
     f = FUNCS[fn]
+    if f.get("dj"):                                   # balayage DJ : toujours direct (pas de rattrapage)
+        apply_dj(fn, dj_patch(x))
+        return
     if f.get("xf"):                                   # crossfader : toujours direct (pas de rattrapage)
         apply_xf(fn, f["xf"], xf_patch(f["xf"], x))
         return
@@ -691,6 +785,24 @@ def press(fn):
         S["sel"] = f["sel"]
         note(fn, f"bande {f['sel']} ({BANDS[f['sel'] - 1]}) sur les boutons « bande choisie »")
         return
+    if fn == "echo_tap":
+        t = time.monotonic()
+        if FXP["taps"] and t - FXP["taps"][-1] > 2.5:
+            FXP["taps"].clear()
+        FXP["taps"].append(t)
+        if len(FXP["taps"]) >= 2:
+            iv = (FXP["taps"][-1] - FXP["taps"][0]) / (len(FXP["taps"]) - 1) * 1000
+            v = min(2000, max(10, round(iv)))
+            eq_set({"echo_time": v})
+            note(fn, f"{fmt_value('echo_time', v)} ({round(60000 / v)} BPM)")
+        else:
+            note(fn, "encore une fois…")
+        return
+    if fn == "flt_type":
+        t = (int(eq_now().get("flt_type") or 0) + 1) % 3
+        eq_set({"flt_type": t})
+        note(fn, FLT_TYPES[t])
+        return
     if fn == "geq_flat":
         eq_set({f"geq_{n}": 0 for n in range(1, len(GEQ) + 1)})
         note(fn, "10 bandes à 0 dB")
@@ -729,7 +841,8 @@ def note(fn, text, key=None):
     S["last"] = (time.time(), f"{lab} : {text}")
 
 
-# ------------------------------------------------------------------ préréglages (égaliseurs)
+# ------------------------------------------------------------------ préréglages (égaliseurs, filtre, écho)
+FXP = {"taps": deque(maxlen=6)}                         # tap tempo de l'écho
 ARM = {}                                                 # préfixe armé par « Rec » -> fin du délai de choix
 
 
@@ -1182,6 +1295,8 @@ def fb_able(pid=None):
 
 
 def fn_pos(fn, e):
+    if FUNCS[fn].get("dj"):
+        return dj_pos(e)
     if FUNCS[fn].get("xf"):
         return xf_pos(FUNCS[fn]["xf"], e)
     key, f = target(fn, e)
@@ -1227,12 +1342,12 @@ def fn_color(fn):
         return APC_COLORS["yellow"]
     if fn in ("flat", "geq_flat"):
         return APC_COLORS["white"]
-    return APC_COLORS["purple"] if fn.endswith("_eq") else APC_COLORS["green"]
+    return APC_COLORS["purple"] if fn.endswith("_eq") or fn.startswith(("flt_", "echo_")) else APC_COLORS["green"]
 
 
 def centred(fn):
     f = FUNCS[fn]
-    return bool(f.get("xf") or (f.get("lo", 0) < 0 < f.get("hi", 0)))
+    return bool(f.get("dj") or f.get("xf") or (f.get("lo", 0) < 0 < f.get("hi", 0)))
 
 
 def fb_messages(e):
@@ -1357,6 +1472,9 @@ def accept(t):
 def fn_text(fn, e):
     """Valeur d'une fonction pour la page (texte vide si elle n'en a pas)."""
     f = FUNCS[fn]
+    if f.get("dj"):
+        return "neutre" if e.get("flt_bypass") else \
+            f"{FLT_TYPES[int(e.get('flt_type') or 0)]} {fmt_value('flt_freq', e.get('flt_freq') or 0)}"
     if f.get("xf"):
         z = f["xf"]
         return f"A {fmt_db(e.get(f'zone{z}_mix_a_db', 0.0))} · B {fmt_db(e.get(f'zone{z}_mix_b_db', 0.0))}"

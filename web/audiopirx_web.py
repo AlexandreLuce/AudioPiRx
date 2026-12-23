@@ -94,9 +94,38 @@ EQ["geq_bypass"] = ("GEQ_BYPASS", 0, 1, 0)
 for _i in range(1, len(GEQ_FREQS) + 1):
     EQ[f"geq_{_i}"] = (f"GEQ_{_i}", -12, 12, 0.0)
 EQ_FLAGS |= {"geq_on", "geq_bypass"}
-EQ_SERVER = {"eq_on", "geq_on"}                  # écrits d'après les plugins, jamais pris d'une requête
+# Filtre résonant (plugin « Filtre résonant »), après le 10 bandes : type 0 passe-bas, 1 passe-haut, 2 passe-bande ;
+# pente 0 = 12 dB par octave, 1 = 24 ; résonance 0 à 100 % ; bypass par défaut : activer le plugin ne change rien
+EQ["flt_on"] = ("FLT_ON", 0, 1, 0)
+EQ["flt_bypass"] = ("FLT_BYPASS", 0, 1, 1)
+EQ["flt_type"] = ("FLT_TYPE", 0, 2, 0)
+EQ["flt_slope"] = ("FLT_SLOPE", 0, 1, 0)
+EQ["flt_freq"] = ("FLT_FREQ", 20, 20000, 1000.0)
+EQ["flt_res"] = ("FLT_RES", 0, 100, 25.0)
+EQ["flt_gain"] = ("FLT_GAIN", -24, 12, 0.0)
+EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope"}
+# Écho et réverbération (plugin « Écho et réverbération »), après le filtre : niveaux = envois (0 à 100 %) ; écho :
+# temps (ms), répétitions (%), tonalité (Hz), ping-pong ; réverbération : taille et amortissement (%), durée RT60 (s),
+# pré-délai (ms) ; bypass commun, par défaut
+EQ["fx_on"] = ("FX_ON", 0, 1, 0)
+EQ["fx_bypass"] = ("FX_BYPASS", 0, 1, 1)
+EQ["echo_level"] = ("ECHO_LEVEL", 0, 100, 20.0)
+EQ["echo_time"] = ("ECHO_TIME", 10, 2000, 350.0)
+EQ["echo_fb"] = ("ECHO_FB", 0, 95, 30.0)
+EQ["echo_tone"] = ("ECHO_TONE", 500, 20000, 6000.0)
+EQ["echo_ping"] = ("ECHO_PING", 0, 1, 0)
+EQ["rev_level"] = ("REV_LEVEL", 0, 100, 25.0)
+EQ["rev_size"] = ("REV_SIZE", 0, 100, 60.0)
+EQ["rev_time"] = ("REV_TIME", 0.2, 10, 2.0)
+EQ["rev_damp"] = ("REV_DAMP", 0, 100, 40.0)
+EQ["rev_pre"] = ("REV_PRE", 0, 250, 20.0)
+EQ_FLAGS |= {"fx_on", "fx_bypass", "echo_ping"}
+EQ_INTS = {"flt_type"}                           # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on"}   # écrits d'après les plugins, jamais pris d'une requête
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
-            "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"])}
+            "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
+            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"]),
+            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))])}
 
 
 # ---------------------------------------------------------------- Fichiers
@@ -222,7 +251,7 @@ def eq_clean(src):
     out = {}
     for k, (_, lo, hi, d) in EQ.items():
         v = clean_num(src.get(k, d), lo, hi, d)
-        out[k] = int(v != 0) if k in EQ_FLAGS else round(v, 3)
+        out[k] = int(v != 0) if k in EQ_FLAGS else int(round(v)) if k in EQ_INTS else round(v, 3)
     for i in range(1, len(EQ_BANDS) + 1):
         if out.get(f"b{i}_shelf"):
             out[f"b{i}_q"] = min(out[f"b{i}_q"], 2.0)
@@ -243,8 +272,9 @@ LOCK = threading.Lock()
 
 
 def dsp_sync():
-    """Égaliseur paramétrique (« dsp » : peq) et 10 bandes (geq10) en service tant qu'un plugin qui les déclare est
-    activé ; plus aucun plugin installé : leurs réglages repartent par défaut."""
+    """Égaliseur paramétrique (« dsp » : peq), 10 bandes (geq10), filtre résonant (filter), écho et réverbération
+    (echo) en service tant qu'un plugin qui les déclare est activé ; plus aucun plugin installé : leurs réglages
+    repartent par défaut."""
     with LOCK:
         eq = read_eq()
         new = dict(eq)
@@ -403,7 +433,7 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/plugins":
                 return self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
             if path == "/api/console":
-                return self.send(200, {k: plugins.running(k) for k in ("peq", "eq10")})
+                return self.send(200, {k: plugins.running(k) for k in ("peq", "eq10", "filter", "echo")})
             if path == "/api/plugins/log":
                 return self.send(200, {"log": plugins.log(query.get("id", ""))})
         except KeyError:

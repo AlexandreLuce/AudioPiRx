@@ -55,6 +55,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(__SSE__)
+#include <xmmintrin.h>
+#endif
+
 #include "audiobus.h"
 #include "dsp.h"
 #include "eq.h"
@@ -719,11 +723,11 @@ static int json_meter(char *o, size_t len, const meter_t *m, int n, unsigned lon
     return (int)l;
 }
 
-static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, const outcfg_t *oc, unsigned rate,
+static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, const eqp_t *eqp, const outcfg_t *oc, unsigned rate,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[12288], eqs[1600], srcs[2000], zones[2400], dacl[400], in0[100], out0[100];
+    char buf[14336], eqs[2400], srcs[2000], zones[2400], dacl[400], in0[100], out0[100];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, stall = S->active[0] < 0 && S->mixact[0] < 0, nch = d->cfg.n_out;
     int64_t t = now_ms();
@@ -753,11 +757,11 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
             return;
         zl += snprintf(zones + zl, sizeof zones - zl, "%s{\"zone\":%d,\"on\":%d,\"source\":\"%s\",\"pref\":\"%s\","
                        "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix_a_db\":%.1f,"
-                       "\"mix_b_db\":%.1f,\"eq\":%d,\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
+                       "\"mix_b_db\":%.1f,\"eq\":%d,\"fx\":%d,\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
                        S->mixact[z] >= 0 ? SRC_NAME[S->mixact[z]] : "", oc->mix[z] >= 0 ? SRC_NAME[oc->mix[z]] : "",
-                       oc->mix_a[z], oc->mix_b[z], oc->eq[z], zi);
+                       oc->mix_a[z], oc->mix_b[z], oc->eq[z], eqp[z].fx.eact || eqp[z].fx.ract, zi);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, stall) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0)
@@ -797,6 +801,25 @@ static void usage(void)
            "  -l NOM     carte Loopback (Loopback)\n"
            "  -t MS      réserve minimale de chaque source du Loopback (8 ; grandit seule si le son manque)\n"
            "  -V MS      réserve minimale de VBAN direct, contre la gigue du réseau (10)\n");
+}
+
+/* Nombres dénormaux (traînes des filtres et des effets qui s'éteignent) ramenés à zéro : calcul toujours à pleine
+ * vitesse, sans effet audible (sous -300 dB). */
+static void flush_denormals(void)
+{
+#if defined(__aarch64__)
+    uint64_t f;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(f));
+    f |= 1ull << 24;                                 /* FZ */
+    __asm__ volatile("msr fpcr, %0" : : "r"(f));
+#elif defined(__arm__) && defined(__ARM_FP)
+    uint32_t f;
+    __asm__ volatile("vmrs %0, fpscr" : "=r"(f));
+    f |= 1u << 24;                                   /* FZ */
+    __asm__ volatile("vmsr fpscr, %0" : : "r"(f));
+#elif defined(__SSE__)
+    _mm_setcsr(_mm_getcsr() | 0x8040);               /* FTZ et DAZ */
+#endif
 }
 
 int main(int argc, char **argv)
@@ -912,6 +935,7 @@ int main(int argc, char **argv)
         logmsg("Flux audio commun %s non créé : %s (plugins sans son)", BUS_PATH, strerror(errno));
     memset(&st, 0, sizeof st);
     st.bitperfect = 1;
+    flush_denormals();
     {   /* mémoire verrouillée : la boucle audio n'attend jamais le disque (mémoire à venir seulement sans limite) */
         struct rlimit rl;
         int fut = getrlimit(RLIMIT_MEMLOCK, &rl) == 0 && rl.rlim_cur == RLIM_INFINITY ? MCL_FUTURE : 0;
@@ -984,8 +1008,8 @@ int main(int argc, char **argv)
             if (eq_changed)
                 for (z = 0; z < NZ; z++) {
                     eq_t e = eq_cur;
-                    if (!oc.eq[z])                               /* égaliseurs hors service dans cette zone (fondu) */
-                        e.eq_on = e.geq_on = 0;
+                    if (!oc.eq[z])                               /* traitements hors service dans cette zone (fondu) */
+                        e.eq_on = e.geq_on = e.flt_on = e.fx_on = 0;
                     eq_set(&eqp[z], &e);
                 }
             choose(&S, t, next, mnext);
@@ -1100,7 +1124,7 @@ int main(int argc, char **argv)
 
         if (t - t_level >= 50) {
             t_level = t;
-            write_level(&S, &st, &d, &eq_cur, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
+            write_level(&S, &st, &d, &eq_cur, eqp, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
         }
     }
 

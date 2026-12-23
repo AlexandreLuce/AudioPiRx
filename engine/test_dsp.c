@@ -294,6 +294,7 @@ static double eq_gain_at(const eq_t *e, double f)
     buf[0] = buf[1] = 1 << 28;
     eq_init(&p, FS, e);
     eq_process(&p, buf, N);
+    eq_free(&p);
     for (i = 0; i < N; i++)
         h[i] = buf[2 * i] / 268435456.0;
     return mag_db(h, f);
@@ -311,7 +312,15 @@ static void test_eq(void)
     e.b[1].gain = 6.0;                                 /* réglé, mais plugin désactivé : sans effet */
     eq_init(&p, FS, &e);
     r = eq_process(&p, out, 1024);
+    eq_free(&p);
     check(r == 0 && memcmp(in, out, sizeof in) == 0, "égaliseurs hors service : identique au bit près", r);
+
+    eq_default(&e);                                    /* en service, mais à plat : bandes neutres non calculées */
+    e.eq_on = e.geq_on = 1;
+    eq_init(&p, FS, &e);
+    r = eq_process(&p, out, 1024);
+    eq_free(&p);
+    check(r == 0 && memcmp(in, out, sizeof in) == 0, "égaliseurs en service à plat : identique au bit près", r);
 
     eq_default(&e);
     e.eq_on = 1;
@@ -326,6 +335,135 @@ static void test_eq(void)
     check(fabs(eq_gain_at(&e, 1000.0) - 6.0) < 0.05, "10 bandes : bande 1 kHz à +6 dB (dB)", eq_gain_at(&e, 1000.0));
     e.geq_bypass = 1;
     check(fabs(eq_gain_at(&e, 1000.0)) < 0.001, "10 bandes en bypass : 0 dB (dB)", eq_gain_at(&e, 1000.0));
+}
+
+/* ------------------------------------------------------------------ Filtre résonant, écho, réverbération (fx.h) */
+
+/* Gain (dB) d'une sinusoïde à f traversant la chaîne d'une zone, mesuré sur la dernière demi-seconde (après fondus). */
+static double chain_sine_db(const eq_t *e, double f)
+{
+    enum { L = 48000 };
+    static int32_t buf[2 * L];
+    eqp_t p;
+    double si = 0, so = 0;
+    int i;
+    for (i = 0; i < L; i++)
+        buf[2 * i] = buf[2 * i + 1] = (int32_t)lrint(0.25 * 2147483648.0 * sin(2 * M_PI * f * i / FS));
+    eq_init(&p, FS, e);
+    for (i = 0; i < L; i += 128)
+        eq_process(&p, buf + 2 * i, 128);
+    eq_free(&p);
+    for (i = L / 2; i < L; i++) {
+        double x = 0.25 * sin(2 * M_PI * f * i / FS), y = buf[2 * i] / 2147483648.0;
+        si += x * x;
+        so += y * y;
+    }
+    return 10.0 * log10(so / si);
+}
+
+static void test_fx(void)
+{
+    enum { L = 3 * 48000 };
+    static int32_t buf[2 * L];
+    eq_t e;
+    eqp_t p;
+    double sum = 0, early = 0, late = 0, peak = 0, g;
+    int i, j, r, ok = 1;
+
+    eq_default(&e);
+    e.flt_on = 1;
+    e.flt_bypass = 0;
+    e.flt_res = 0;                                     /* passe-bas 1 kHz, 12 dB/oct, Butterworth */
+    g = chain_sine_db(&e, 100.0);
+    check(fabs(g) < 0.1, "filtre passe-bas 1 kHz : 100 Hz inchangé (dB)", g);
+    g = chain_sine_db(&e, 1000.0);
+    check(fabs(g + 3.01) < 0.1, "filtre passe-bas 1 kHz : -3 dB à 1 kHz (dB)", g);
+    g = chain_sine_db(&e, 8000.0);
+    check(g < -34.0, "filtre passe-bas 1 kHz : 8 kHz atténué (dB)", g);
+    e.flt_type = FLT_HP;
+    e.flt_slope = 1;
+    g = chain_sine_db(&e, 125.0);
+    check(g < -65.0, "filtre passe-haut 24 dB/oct : 3 octaves sous la coupure (dB)", g);
+    e.flt_bypass = 1;
+    g = chain_sine_db(&e, 125.0);
+    check(fabs(g) < 1e-6, "filtre en bypass : inchangé (dB)", g);
+
+    /* écho : envoi 50 %, 100 ms, sans répétition, tonalité ouverte ; impulsion à 0,5 s */
+    eq_default(&e);
+    e.fx_on = 1;
+    e.fx_bypass = 0;
+    e.rev_level = 0;
+    e.echo_level = 50;
+    e.echo_time = 100;
+    e.echo_fb = 0;
+    e.echo_tone = 20000;
+    memset(buf, 0, sizeof buf);
+    buf[2 * 24000] = buf[2 * 24000 + 1] = 1 << 28;
+    eq_init(&p, FS, &e);
+    for (i = 0; i < L; i += 128)
+        eq_process(&p, buf + 2 * i, 128);
+    for (i = 24000 + 4800 - 2; i < 24000 + 4800 + 200; i++)
+        sum += buf[2 * i] / 268435456.0;
+    check(fabs(sum - 0.5) < 0.01, "écho : retour à 100 ms, moitié du son", sum);
+    check(buf[2 * 24000] == 1 << 28, "écho : son direct inchangé", buf[2 * 24000]);
+    e.fx_bypass = 1;                                   /* bypass : retour au bit près une fois la ligne vide */
+    eq_set(&p, &e);
+    for (i = 0; i < 2 * L; i++)
+        buf[i] = (int32_t)(((uint32_t)rand() << 16) ^ (uint32_t)rand()) >> 4;
+    for (i = 0; i < L - 128; i += 128)
+        eq_process(&p, buf + 2 * i, 128);
+    {
+        static int32_t ref[2 * 128];
+        memcpy(ref, buf + 2 * (L - 128), sizeof ref);
+        r = eq_process(&p, buf + 2 * (L - 128), 128);
+        check(r == 0 && !p.fx.eact && memcmp(ref, buf + 2 * (L - 128), sizeof ref) == 0,
+              "écho en bypass : traîne éteinte, identique au bit près", r);
+    }
+    eq_free(&p);
+
+    /* silence : une fois les traînes éteintes, plus rien n'est calculé (effets en service, envoi ouvert) */
+    eq_default(&e);
+    e.fx_on = e.flt_on = e.eq_on = 1;
+    e.fx_bypass = e.flt_bypass = 0;
+    e.b[1].gain = 3;
+    eq_init(&p, FS, &e);
+    for (i = 0; i < 2 * 4800; i++)
+        buf[i] = (int32_t)(((uint32_t)rand() << 16) ^ (uint32_t)rand()) >> 4;
+    memset(buf + 2 * 4800, 0, sizeof buf - 2 * 4800 * sizeof(int32_t));
+    for (i = 0; i < L; i += 128)
+        eq_process(&p, buf + 2 * i, 128);
+    for (j = 0; j < 3; j++) {                         /* 9 s de silence : traînes sous -150 dB */
+        memset(buf, 0, sizeof buf);
+        for (i = 0; i < L; i += 128)
+            r = eq_process(&p, buf + 2 * i, 128);
+    }
+    check(r == 0 && !p.fx.eact && !p.fx.ract, "silence après la traîne : plus aucun calcul", r);
+    eq_free(&p);
+
+    /* réverbération : 100 %, 2 s ; impulsion à 0,5 s : traîne bornée qui décroît */
+    eq_default(&e);
+    e.fx_on = 1;
+    e.fx_bypass = 0;
+    e.echo_level = 0;
+    e.rev_level = 100;
+    e.rev_time = 2.0;
+    memset(buf, 0, sizeof buf);
+    buf[2 * 24000] = buf[2 * 24000 + 1] = 1 << 28;
+    eq_init(&p, FS, &e);
+    for (i = 0; i < L; i += 128)
+        eq_process(&p, buf + 2 * i, 128);
+    eq_free(&p);
+    for (i = 24001; i < L; i++) {
+        double y = buf[2 * i] / 268435456.0, v = y * y;
+        if (!isfinite(y)) ok = 0;
+        if (fabs(y) > peak) peak = fabs(y);
+        if (i < 24000 + 24000) early += v;
+        else if (i >= 24000 + 48000 && i < 24000 + 72000) late += v;
+    }
+    check(ok && peak < 1.0 && early > 1e-4, "réverbération : traîne présente et bornée", peak);
+    /* RT60 2 s : -15 dB par demi-seconde ; entre [0 ; 0,5 s] et [1 ; 1,5 s], environ -30 dB */
+    g = 10.0 * log10(late / early);
+    check(g < -20.0 && g > -40.0, "réverbération : décroissance proche de la RT60 (dB)", g);
 }
 
 /* ------------------------------------------------------------------ Latence (reserve.h) */
@@ -515,6 +653,7 @@ int main(void)
     test_options();
     test_clip_and_fade();
     test_eq();
+    test_fx();
     test_latency();
     test_mix();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);

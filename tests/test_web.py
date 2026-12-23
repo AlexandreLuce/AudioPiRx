@@ -49,6 +49,20 @@ check(all("\n" not in v for v in saved.values()), "une valeur par ligne")
 
 e = w.eq_clean({"b1_q": 40, "geq_3": 20})
 check(e["geq_3"] == 12, "égaliseur 10 bandes borné à +12 dB")
+e = w.eq_clean({"flt_type": 1.6, "echo_time": 5000, "fx_on": 1})
+check(e["flt_type"] == 2 and e["echo_time"] == 2000 and e["flt_bypass"] == 1, "filtre et écho : bornes, entier, bypass par défaut")
+check(set(w.DSP_KEYS) == set(w.plugins.DSP), "traitements du moteur : mêmes blocs pour la page et les plugins")
+
+# Chaque plugin fourni passe la vérification de son manifeste (sinon il n'apparaît pas dans le catalogue)
+import glob  # noqa: E402
+for pj in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):
+    d = os.path.dirname(pj)
+    try:
+        m = w.plugins.manifest_cached(d)
+        ok = all(b in w.plugins.DSP for b in m["dsp"])
+        check(ok, f"plugin {os.path.basename(d)} : manifeste valide")
+    except ValueError as ex:
+        check(False, f"plugin {os.path.basename(d)} : {ex}")
 
 print(f"\n{'ÉCHEC' if fails else 'Tout est bon'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)
