@@ -291,7 +291,10 @@ try:
     time.sleep(1.5)
     fr, _ = tail(0.5)
     same = sum(l == B_CONST and r == -B_CONST for l, r in fr)
-    check(all(0 <= l <= B_CONST and r == -l for l, r in fr) and same >= len(fr) * 0.25,
+    odd = [f for f in fr if not (0 <= f[0] <= B_CONST and abs(f[1] + f[0]) <= 1)]   # fondu : >> 8 arrondit vers le bas
+    if odd:
+        print(f"info  trames inattendues : {len(odd)}, par exemple {odd[:6]}", flush=True)
+    check(not odd and same >= len(fr) * 0.25,
           f"changement de source : Sendspin seul en sortie ({same} trames sur {len(fr)} au niveau plein, le reste en fondu)")
     settings(zone1_source="vban")
     time.sleep(1.5)
