@@ -560,6 +560,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <table class="kv" id="dacKv"></table>
         <div class="upbox" id="dacNote" hidden></div>
         <div class="upbox new" id="dacReboot" hidden>L'overlay de la carte a changé : il sera chargé au prochain démarrage. <button class="btn sm primary" type="button" data-power="reboot">Redémarrer le Pi</button></div>
+        <div class="upbox new" id="dacI2s" hidden></div>
         <div class="zsec">Choisir la carte</div>
         <div class="acform">
           <select id="dacProf" aria-label="Carte son"></select>
@@ -570,6 +571,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="actions"><button class="btn primary" type="button" id="dacGo">Utiliser cette carte</button></div>
         <div class="zsec">Cartes détectées</div>
         <div id="dacCards"></div>
+        <div class="actions"><button class="btn sm" type="button" id="dacScan">Rechercher une carte I2S sur le connecteur</button></div>
         <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Cartes son</summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p></details>
       </div>
     </section>
@@ -1371,6 +1373,7 @@ async function loadDac() {
     ? `Cette carte a une sortie <b>analogique</b> et une sortie <b>optique</b> : ${c.chip ? "la sortie optique recopie la sortie analogique (même son, en numérique)" : "le même son part sur les deux"}. Branchez l'une, l'autre ou les deux ; le volume des zones agit sur les deux.` : "";
   $("#dacNote").innerHTML = note; $("#dacNote").hidden = !note;
   $("#dacReboot").hidden = !DAC.reboot;
+  dacI2s();
   const sel = $("#dacProf");
   if (!sel.options.length || sel.dataset.v !== DAC.profile) {
     const grp = { usb: "Cartes USB", i2s: "DAC I2S (connecteur du Pi)", spdif: "Sortie numérique S/PDIF", hdmi: "Raspberry Pi", jack: "Raspberry Pi" };
@@ -1386,6 +1389,24 @@ async function loadDac() {
     `${esc(KIND_TXT[k.kind] || k.kind)}${outs(k.outputs) !== (KIND_TXT[k.kind] || k.kind) ? " · " + esc(outs(k.outputs)) : ""} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
     : '<p class="hint">Aucune carte son détectée (une carte I2S n\'apparaît qu\'après le redémarrage qui charge son overlay).</p>';
 }
+/* carte I2S posée sur le connecteur : puces repérées sur le bus I2C, carte courante proposée */
+function dacI2s() {
+  const box = $("#dacI2s"), sp = DAC.suggest && DAC.profiles.find(x => x.id === DAC.suggest);
+  const chips = (DAC.i2c || []).map(c => `${c.chip.toUpperCase()} en ${c.addr}${c.bound ? " (pilote chargé)" : ""}`).join(", ");
+  if (sp && sp.id !== DAC.profile) {
+    box.innerHTML = `Carte I2S repérée sur le connecteur : <b>${esc(DAC.suggest_why)}</b>${DAC.hat ? ` — ${esc(DAC.hat.vendor)} ${esc(DAC.hat.product)}` : ""} (${esc(chips)}). `
+      + `<button class="btn sm primary" type="button" id="dacUse">Choisir « ${esc(sp.name)} »</button>`;
+    box.hidden = false;
+    $("#dacUse").onclick = () => { $("#dacProf").value = sp.id; dacForm(); $("#dacProf").scrollIntoView({ block: "center" }); };
+  } else box.hidden = true;
+  $("#dacScan").textContent = DAC.i2c === null ? "Rechercher une carte I2S sur le connecteur (bus I2C allumé)" : `Bus I2C : ${chips || "aucune puce audio"} — rechercher de nouveau`;
+}
+$("#dacScan").onclick = async () => {
+  const b = $("#dacScan"); b.disabled = true;
+  try { DAC = await api("/api/dac", { action: "scan" }); $("#dacProf").dataset.v = ""; await loadDac(); }
+  catch (e) { toast("Recherche impossible", e.message, "err"); }
+  b.disabled = false;
+};
 function dacForm() {
   if (!DAC) return;
   const p = DAC.profiles.find(x => x.id === $("#dacProf").value);
@@ -1401,7 +1422,7 @@ function dacForm() {
   $("#dacCh").innerHTML = Array.from({ length: max }, (_, i) => i + 1).filter(n => n === 1 || n % 2 === 0)
     .map(n => `<option value="${n}">${n} voie${n > 1 ? "s" : ""}</option>`).join("");
   $("#dacCh").value = String(Math.min(max, +DAC.channels || 2));
-  $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "Prise en compte tout de suite.")
+  $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay && !DAC.cards.some(c => c.id === p.card) ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "Prise en compte tout de suite (moteur relancé).")
     + (p.kind === "usb" && !cards.length ? " Aucune carte USB branchée." : "");
   $("#dacGo").disabled = ["usb", "hdmi", "jack"].includes(p.kind) && !cards.length;
 }

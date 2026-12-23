@@ -7,6 +7,8 @@ After=sound.target
 EnvironmentFile=/etc/default/audiopirx
 # Réglages vides au démarrage (coupure de courant pendant une écriture) : leur copie de secours .bak est reprise
 # (« + » : en root, avant que le moteur ne perde ses droits)
+# Carte I2S dont le PCM512x n'a pas de pilote (PCM5122 + WM8804, DAC_PCM512X) : réveillé avant chaque démarrage
+ExecStartPre=-+/usr/bin/python3 /opt/audiopirx-web/audiopirx_dac.py --wake
 ExecStartPre=+/bin/sh -c 'for f in /etc/default/audiopirx /etc/default/audiopirx-dsp /etc/default/audiopirx-eq; do [ -s "$$f" ] || [ ! -s "$$f.bak" ] || cp -p "$$f.bak" "$$f"; done'
 # Réglages lus en direct : /run/audiopirx-web/dsp et /eq (page web), sinon /etc/default/audiopirx-dsp et -eq
 # Niveaux et état pour la page web et les plugins : /dev/shm/audiopirx-level

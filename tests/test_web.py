@@ -100,7 +100,7 @@ conf = {"RX_OUTPUT": "i2s", "DAC_OVERLAY": "hifiberry-dac", "DAC_DEVICE": "hw:CA
         "RX_CHANNELS": "2", "RX_BUFSIZE": "384", "RX_PERIOD": "128"}
 keys, reboot = w.dac.plan(conf, "usb")
 check(keys["DAC_DEVICE"] == "hw:CARD=DAC,DEV=0" and keys["DAC_OVERLAY"] == "" and keys["RX_OUTPUT"] == "usb"
-      and keys["RX_BUFSIZE"] == "1024" and reboot, "carte USB choisie : périphérique, tampon USB, overlay retiré")
+      and keys["RX_BUFSIZE"] == "1024" and not reboot, "carte USB choisie : périphérique, tampon USB, overlay retiré")
 try:
     w.dac.plan(conf, "usb", channels=6)
     check(False, "6 voies refusées sur une carte stéréo")
@@ -117,6 +117,20 @@ check(w.dac.write_boot_block(cfg, "hifiberry-digi", False) and "[all]\ndtoverlay
 check(not w.dac.write_boot_block(cfg, "hifiberry-digi", False), "config.txt : inchangé si rien ne change")
 w.dac.write_boot_block(cfg, "", False)
 check("AudioPiRx" not in open(cfg).read() and "arm_boost=1" in open(cfg).read(), "config.txt : bloc retiré, le reste gardé")
+sg = lambda *a: w.dac.suggest([{"addr": x, "chip": "", "bound": False} for x in a])[0]   # noqa: E731
+check(sg(0x4c, 0x3b) == "pcm5122-wm8804" and sg(0x4d, 0x3b) == "justboom-both" and sg(0x3b) == "hifiberry-digi"
+      and sg(0x4c) == "rpi-dacplus" and sg(0x4d) == "dacplus" and sg() is None, "carte I2S : puces I2C -> carte courante")
+keys, reboot = w.dac.plan({**conf, "DAC_OVERLAY": ""}, "pcm5122-wm8804")
+check(keys["DAC_OVERLAY"] == "hifiberry-digi" and keys["DAC_PCM512X"] == "0x4c" and keys["RX_OUTPUT"] == "spdif",
+      "PCM5122 + WM8804 : overlay du WM8804, PCM5122 réveillé par le moteur")
+os.makedirs(os.path.join(A, "card3", "pcm0p"), exist_ok=True)
+with open(os.path.join(A, "cards"), "a") as f:
+    f.write(" 3 [sndrpihifiberry]: RPi-WM8804 - snd_rpi_hifiberry_digi\n                      snd_rpi_hifiberry_digi\n")
+cards = {c["id"]: c for c in w.dac.detect({"DAC_PROFILE": "pcm5122-wm8804"})}
+check(cards.get("sndrpihifiberry", {}).get("outputs") == ["analog", "optical"], "carte I2S à deux puces : analogique et optique")
+check(w.dac.detect()[-1]["kind"] == "spdif", "carte WM8804 seule reconnue comme sortie S/PDIF")
+keys, reboot = w.dac.plan({**conf, "DAC_OVERLAY": "hifiberry-digi"}, "pcm5122-wm8804")
+check(not reboot, "carte I2S déjà chargée : moteur relancé, sans redémarrage")
 check(set(w.dac.BY_ID) >= {"usb", "pcm5102", "dacplus", "hifiberry-digi", "rpi-dacplus", "justboom-dac", "allo-boss", "hdmi"},
       "cartes courantes proposées")
 

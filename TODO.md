@@ -19,9 +19,13 @@ Essayé aussi (23/12/2026) sur un second **Raspberry Pi 3 B** (Ethernet et Wi-Fi
 (sorties analogique et optique, 16 bits) : installation neuve, carte reconnue par l'onglet Sortie (« Carte son »),
 chien de garde des services, mot de passe de la page et des pages des plugins, surface **Akai MPK mini mk2**
 (plugin MIDI : reconnue seule, profil chargé), essai de bout en bout du moteur sur le Pi avec la source C par le
-Loopback.
+Loopback. Sur ce même Pi, une carte **I2S à deux puces** (PCM5122 en 0x4c pour l'analogique, WM8804 pour l'optique,
+sans EEPROM) : puces repérées sur le bus I2C, modèle proposé par la page, sorties analogique et optique ensemble
+(24 bits, 48 kHz), PCM5122 réveillé après un redémarrage du Pi ; passage de la carte I2S à la carte USB et retour
+sans redémarrage.
 
-Pas encore vérifié : DAC I2S, Pi 4, Pi 5, Pi Zero 2 W, système 32 bits, plusieurs zones jouant ensemble sur un vrai
+Pas encore vérifié : DAC I2S à une seule puce (HiFiBerry DAC+, DAC8x), écoute sur la sortie analogique de la carte
+à deux puces (seuls l'état des puces et le flux I2S sont vérifiés, sans casque branché), Pi 4, Pi 5, Pi Zero 2 W, système 32 bits, plusieurs zones jouant ensemble sur un vrai
 DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 
 ## Chantiers
@@ -116,7 +120,8 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 Fait : Pi 3 B, DAC USB 16 bits, une zone, Wi-Fi (voir « Où en est le projet »). À faire :
 - installation propre sur Raspberry Pi OS Lite trixie, 32 et 64 bits ; Pi 4, Pi 5, Pi Zero 2 W ;
-- DAC I2S (HiFiBerry DAC+, DAC8x sur Pi 5), carte USB 24 bits et 96 kHz ;
+- DAC I2S à une puce (HiFiBerry DAC+, DAC8x sur Pi 5), carte USB 24 bits et 96 kHz (fait : carte PCM5122 + WM8804) ;
+- carte PCM5122 + WM8804 : fréquences autres que 48 kHz (44,1 kHz : horloges du WM8804, PLL du PCM5122) ;
 - chaque source : VBAN (AudioPiTx, Voicemeeter), Snapcast (Music Assistant, serveur Snapcast), AirPlay (iPhone, Mac),
   DLNA (BubbleUPnP, Windows, Music Assistant), Bluetooth (Android, iPhone) ; options de ligne de commande des
   lecteurs (`snapclient`, `shairport-sync`, `gmediarender`, `bluealsa-aplay`) dans les versions de trixie ;

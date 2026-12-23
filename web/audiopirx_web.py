@@ -803,6 +803,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if self.path == "/api/plugins":
                 return self.plugin_cmd(body)
+            if self.path == "/api/dac" and body.get("action") == "scan":    # carte I2S : bus I2C allumé, recherche
+                ok = dac.i2c_enable()
+                return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0], "i2c_on": ok})
             if self.path == "/api/dac":                # carte son choisie : réglages, config.txt, moteur relancé
                 with LOCK:
                     conf = read_kv(CONF)

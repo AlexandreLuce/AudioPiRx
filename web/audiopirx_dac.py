@@ -5,18 +5,29 @@
 - detect() : cartes réellement présentes (/proc/asound), avec pour une carte USB ses formats, voies et fréquences
   (/proc/asound/cardN/stream0), son identifiant USB, et la présence d'une sortie numérique (commandes « IEC958 »
   du mélangeur, ou puce connue : PCM2704/2706… dont la sortie optique recopie la sortie analogique).
-- apply() : /etc/default/audiopirx (RX_OUTPUT, DAC_OVERLAY, DAC_DEVICE, RX_CHANNELS, tampon d'une carte USB) et
+- scan_i2c() : carte I2S posée sur le connecteur mais pas encore déclarée (aucun overlay) : puces repérées sur le bus
+  I2C (PCM512x en 0x4c / 0x4d, WM8804 en 0x3a / 0x3b, lecture seule), EEPROM d'une carte HAT ; suggest() en déduit
+  la carte courante qui convient.
+- plan() : /etc/default/audiopirx (RX_OUTPUT, DAC_OVERLAY, DAC_DEVICE, RX_CHANNELS, tampon d'une carte USB) et
   bloc du DAC dans config.txt (le même que celui d'install.sh) ; moteur relancé, ou redémarrage du Pi demandé si
   l'overlay a changé (il n'est lu qu'au démarrage).
+- Carte à deux puces PCM5122 (0x4c) + WM8804 : overlay du WM8804 (hifiberry-digi, il fournit les horloges) et
+  PCM5122 réveillé au démarrage du moteur (wake_pcm512x : sortie de veille, PLL sur BCK) : sorties analogique et
+  optique ensemble. Ligne de commande (root, ExecStartPre du moteur) : audiopirx_dac.py --wake
 
 Bibliothèque standard uniquement.
 """
-import os, re, subprocess
+import os, re, subprocess, sys, time
 
 ASOUND = os.environ.get("AUDIOPIRX_ASOUND", "/proc/asound")
 BEGIN = "# AudioPiRx : DAC (bloc géré par install.sh, ne pas modifier)"
 END = "# AudioPiRx : fin du DAC"
 BUILTIN = {"Loopback"}                           # jamais une sortie
+I2C_DEV = os.environ.get("AUDIOPIRX_I2C", "/dev/i2c-1")
+I2C_SYS = os.environ.get("AUDIOPIRX_I2C_SYS", "/sys/bus/i2c/devices")
+HAT = os.environ.get("AUDIOPIRX_HAT", "/proc/device-tree/hat")
+CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
+I2C_ADDRS = {0x4c: "pcm512x", 0x4d: "pcm512x", 0x3a: "wm8804", 0x3b: "wm8804"}
 OUT_TXT = {"analog": "analogique", "optical": "optique", "coaxial": "coaxiale", "hdmi": "HDMI"}
 
 # kind : i2s (overlay), spdif (overlay, sortie numérique), usb, hdmi, jack ; card : nom ALSA attendu (indicatif :
@@ -38,6 +49,13 @@ PROFILES = [
      "card": "sndrpijustboomd", "outputs": ["analog"], "channels": 2},
     {"id": "allo-boss", "name": "Allo Boss / Mini Boss DAC", "kind": "i2s", "overlay": "allo-boss-dac-pcm512x-audio",
      "card": "BossDAC", "outputs": ["analog"], "channels": 2},
+    {"id": "pcm5122-wm8804", "name": "Carte I2S analogique + optique : PCM5122 (0x4c) et WM8804, les deux sorties ensemble",
+     "kind": "spdif", "overlay": "hifiberry-digi", "card": "sndrpihifiberry", "outputs": ["analog", "optical"],
+     "channels": 2, "pcm512x": "0x4c",
+     "note": "Le WM8804 (optique) fournit les horloges ; le PCM5122 (analogique) est réveillé à chaque démarrage du moteur"},
+    {"id": "justboom-both", "name": "JustBoom DAC + Digi : PCM5122 (0x4d) et WM8804, les deux sorties ensemble",
+     "kind": "spdif", "overlay": "justboom-both", "card": "sndrpijustboomb", "outputs": ["analog", "optical", "coaxial"],
+     "channels": 2},
     {"id": "hifiberry-digi", "name": "HiFiBerry Digi / Digi+ (S/PDIF optique et coaxial)", "kind": "spdif",
      "overlay": "hifiberry-digi", "card": "sndrpihifiberry", "outputs": ["optical", "coaxial"], "channels": 2},
     {"id": "hifiberry-digi-pro", "name": "HiFiBerry Digi+ Pro (S/PDIF optique et coaxial)", "kind": "spdif",
@@ -85,8 +103,10 @@ def _has_iec958(n):
         return False
 
 
-def detect():
+def detect(conf=None):
     """Cartes de lecture présentes : [{index, id, name, kind, outputs, channels, formats, rates, usbid, chip}]."""
+    conf = conf or {}
+    chosen = BY_ID.get(conf.get("DAC_PROFILE", ""))
     out = []
     for m in re.finditer(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(\S+)\s+-\s+(.*)\n\s*(.*)$", _read(f"{ASOUND}/cards"), re.M):
         n, cid, drv, name, longname = int(m.group(1)), m.group(2), m.group(3), m.group(4).strip(), m.group(5).strip()
@@ -105,14 +125,14 @@ def detect():
             c.update(kind="hdmi", outputs=["hdmi"], channels=8)
         elif cid == "Headphones" or drv.startswith("bcm2835"):
             c["kind"] = "jack"
-        else:
+        else:                                   # carte I2S : sorties d'après le modèle choisi, sinon d'après le pilote
             c["kind"] = "i2s"
-            for p in PROFILES:
-                if p["card"] == cid and p["kind"] in ("i2s", "spdif"):
-                    c["outputs"] = p["outputs"] if p["kind"] == "spdif" else ["analog"]
-                    if p["kind"] == "spdif" or _has_iec958(n):
-                        c["kind"] = "spdif" if p["kind"] == "spdif" else "i2s"
-                    break
+            if chosen and chosen["card"] == cid and chosen["kind"] in ("i2s", "spdif"):
+                c["kind"], c["outputs"] = chosen["kind"], list(chosen["outputs"])
+            elif "wm8804" in (drv + name).lower() or "digi" in name.lower():
+                c["kind"], c["outputs"] = "spdif", ["optical", "coaxial"]
+            elif _has_iec958(n):
+                c["outputs"] = ["analog", "optical"]
         out.append(c)
     return out
 
@@ -122,16 +142,119 @@ def card_of(device):
     return m.group(1) if m else ""
 
 
+# ---------------------------------------------------------------- carte I2S non déclarée : bus I2C, EEPROM
+
+def _i2c_open():
+    import fcntl
+    fd = os.open(I2C_DEV, os.O_RDWR)
+    return fd, fcntl
+
+
+def _i2c_read(fd, fcntl, addr, reg):
+    fcntl.ioctl(fd, 0x0703, addr)                   # I2C_SLAVE : refusé si un pilote du noyau tient l'adresse
+    os.write(fd, bytes([reg]))
+    return os.read(fd, 1)[0]
+
+
+def scan_i2c():
+    """Puces audio sur le bus I2C du connecteur : [{addr, chip, bound}] ; None si le bus est éteint. Une puce déjà
+    tenue par un pilote (overlay chargé) est lue dans /sys ; les autres sont seulement lues (jamais écrites)."""
+    found = []
+    for addr, chip in sorted(I2C_ADDRS.items()):
+        d = f"{I2C_SYS}/1-{addr:04x}"
+        if os.path.exists(f"{d}/driver"):
+            name = _read(f"{d}/name").strip()
+            found.append({"addr": addr, "chip": "wm8804" if "8804" in name else "pcm512x" if "pcm51" in name else name,
+                          "bound": True})
+    if not os.path.exists(I2C_DEV):
+        return found or None
+    try:
+        fd, fcntl = _i2c_open()
+    except (OSError, ImportError):
+        return found or None
+    try:
+        for addr, chip in sorted(I2C_ADDRS.items()):
+            if any(f["addr"] == addr for f in found):
+                continue
+            try:
+                ids = (_i2c_read(fd, fcntl, addr, 0), _i2c_read(fd, fcntl, addr, 1))
+            except OSError:
+                continue
+            if chip == "wm8804" and ids != (0x05, 0x88):
+                continue                            # autre puce à cette adresse
+            found.append({"addr": addr, "chip": chip, "bound": False})
+    finally:
+        os.close(fd)
+    return found
+
+
+def hat_eeprom():
+    """Carte HAT avec EEPROM : {product, vendor} (le firmware charge alors souvent l'overlay seul)."""
+    p = {k: _read(f"{HAT}/{k}").strip("\0 \n") for k in ("product", "vendor")}
+    return p if p["product"] else None
+
+
+def suggest(chips):
+    """Carte courante qui convient aux puces repérées : (id du profil, explication) ou (None, explication)."""
+    if not chips:
+        return None, ""
+    a = {f["addr"] for f in chips}
+    wm, pcm4c, pcm4d = bool(a & {0x3a, 0x3b}), 0x4c in a, 0x4d in a
+    if wm and pcm4c:
+        return "pcm5122-wm8804", "PCM5122 en 0x4c et WM8804 : sorties analogique et optique ensemble"
+    if wm and pcm4d:
+        return "justboom-both", "PCM5122 en 0x4d et WM8804 (JustBoom DAC + Digi)"
+    if wm:
+        return "hifiberry-digi", "WM8804 seul : sortie numérique S/PDIF (HiFiBerry Digi, JustBoom Digi…)"
+    if pcm4c:
+        return "rpi-dacplus", "PCM512x en 0x4c (Raspberry Pi DAC+ / DAC Pro, IQaudio DAC+, InnoMaker…)"
+    if pcm4d:
+        return "dacplus", "PCM512x en 0x4d (HiFiBerry DAC+, JustBoom DAC, Allo Boss…)"
+    return None, ""
+
+
+def i2c_enable():
+    """Bus I2C du connecteur allumé tout de suite (dtparam), pilote /dev/i2c-* chargé."""
+    subprocess.run(["modprobe", "i2c-dev"], capture_output=True, timeout=20)
+    if not os.path.exists(I2C_DEV):
+        subprocess.run(["dtparam", "i2c_arm=on"], capture_output=True, timeout=20)
+        time.sleep(0.5)
+    return os.path.exists(I2C_DEV)
+
+
+def wake_pcm512x(addr):
+    """PCM512x d'une carte où il n'a pas de pilote (WM8804 maître des horloges) : sortie de veille, PLL sur BCK,
+    absence de SCK ignorée ; il joue alors le flux I2S du bus. Renvoie son état (5 : lecture)."""
+    i2c_enable()
+    fd, fcntl = _i2c_open()
+    try:
+        fcntl.ioctl(fd, 0x0703, addr)
+        for reg, val in ((0, 0x00), (2, 0x00), (13, 0x10), (37, 0x18)):   # page 0 ; marche ; PLL <- BCK ; SCK ignoré
+            os.write(fd, bytes([reg, val]))
+        time.sleep(0.3)
+        return _i2c_read(fd, fcntl, addr, 118) & 0x0F
+    finally:
+        os.close(fd)
+
+
 def summary(conf):
-    """Réglage actuel, cartes présentes, cartes courantes."""
-    cards = detect()
+    """Réglage actuel, cartes présentes, cartes courantes, carte I2S repérée sur le bus I2C."""
+    cards = detect(conf)
     cur = card_of(conf.get("DAC_DEVICE", ""))
     present = next((c for c in cards if c["id"] == cur), None)
     prof = conf.get("DAC_PROFILE") or _guess_profile(conf, present)
     return {"profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
             "overlay": conf.get("DAC_OVERLAY", ""), "channels": conf.get("RX_CHANNELS", "2"), "card": cur,
             "present": bool(present), "current": present, "cards": cards,
-            "profiles": [{k: v for k, v in p.items()} for p in PROFILES], "out_txt": OUT_TXT}
+            "profiles": [{k: v for k, v in p.items()} for p in PROFILES], "out_txt": OUT_TXT,
+            **_i2s_hint(cards)}
+
+
+def _i2s_hint(cards):
+    chips = scan_i2c()
+    sid, why = suggest(chips)
+    return {"i2c": None if chips is None else [{**c, "addr": f"0x{c['addr']:02x}"} for c in chips],
+            "hat": hat_eeprom(), "suggest": sid, "suggest_why": why}
 
 
 def _guess_profile(conf, present):
@@ -149,7 +272,7 @@ def plan(conf, profile, card=None, channels=None):
     p = BY_ID.get(profile)
     if not p:
         raise ValueError("carte inconnue")
-    cards = {c["id"]: c for c in detect()}
+    cards = {c["id"]: c for c in detect(conf)}
     if p["kind"] in ("usb", "hdmi", "jack"):
         if card is None:
             cand = [c for c in cards.values() if c["kind"] == p["kind"]]
@@ -179,8 +302,11 @@ def plan(conf, profile, card=None, channels=None):
         keys["SPDIF_CARD"] = card
     if p["kind"] in ("usb", "hdmi") and conf.get("RX_BUFSIZE") == "384" and conf.get("RX_PERIOD") == "128":
         keys.update(RX_BUFSIZE="1024", RX_PERIOD="256")     # USB, HDMI : 21 ms, sans craquement
-    reboot = p["overlay"] != conf.get("DAC_OVERLAY", "") or (p["kind"] == "jack") != (conf.get("DAC_JACK") == "1")
+    # redémarrage : seulement si la carte I2S choisie n'est pas encore chargée (overlay lu au démarrage) ; un overlay
+    # retiré attend le prochain démarrage sans gêner (sa carte reste inutilisée)
+    reboot = p["kind"] in ("i2s", "spdif") and p["card"] not in cards
     keys["DAC_JACK"] = "1" if p["kind"] == "jack" else "0"
+    keys["DAC_PCM512X"] = p.get("pcm512x", "")
     return keys, reboot
 
 
@@ -210,3 +336,29 @@ def write_boot_block(config_path, overlay, jack):
         os.fsync(f.fileno())
     os.replace(tmp, config_path)
     return True
+
+
+def _conf_value(key):
+    for line in _read(CONF).splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1].strip().strip('"')
+    return ""
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--wake"]:          # ExecStartPre du moteur (root) : PCM512x à réveiller selon la carte choisie
+        a = _conf_value("DAC_PCM512X")
+        if a:
+            try:
+                st = wake_pcm512x(int(a, 16))
+                print(f"PCM512x {a} réveillé (sortie analogique) : " + ("en lecture" if st == 5 else
+                      "il jouera dès que les horloges I2S démarrent" if st == 8 else f"état {st}"))
+            except (OSError, ValueError) as e:
+                print(f"PCM512x {a} : {e}")
+    elif sys.argv[1:] == ["--scan"]:
+        i2c_enable()
+        ch = scan_i2c()
+        print(ch, hat_eeprom(), suggest(ch))
+    else:
+        print(__doc__)
+        sys.exit(2)

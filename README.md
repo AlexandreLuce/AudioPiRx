@@ -128,6 +128,14 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   proposé) ou relance le moteur tout de suite. Sur les petites cartes USB à puce TI **PCM2704 / PCM2706**, la sortie
   optique recopie la sortie analogique (même son, 16 bits, 48 kHz au plus).
 
+  **Carte I2S posée mais pas encore déclarée** : le bouton « Rechercher une carte I2S sur le connecteur » allume le
+  bus I2C et repère les puces (PCM512x en 0x4c / 0x4d, WM8804 en 0x3a / 0x3b, EEPROM d'une carte HAT), puis propose
+  la carte courante qui convient. Les cartes à **deux puces PCM5122 (0x4c) + WM8804** (sorties analogique et optique
+  ensemble, sans EEPROM) ont leur modèle : l'overlay `hifiberry-digi` pilote le WM8804, qui fournit les horloges, et
+  le PCM5122 est réveillé à chaque démarrage du moteur (`DAC_PCM512X=0x4c`, `audiopirx_dac.py --wake` : sortie de
+  veille, PLL sur l'horloge BCK). Le même son part alors sur les deux sorties. Changer de carte relance le moteur ;
+  le Pi n'est redémarré que si la carte choisie n'est pas encore chargée.
+
   En AC-3, l'ordre des voies est celui d'ALSA : avant G, avant D, arrière G, arrière D, centre, **Sub (LFE)** ; le
   modèle 2.1 place le caisson sur la voie 6. Le volume se règle alors sur l'ampli, et la qualité est celle du Dolby
   Digital (compression avec pertes) : pour de la stéréo seule, préférez `spdif`.
