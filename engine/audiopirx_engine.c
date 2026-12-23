@@ -65,7 +65,7 @@
 #include "mix.h"
 #include "reserve.h"
 
-#define VERSION     "0.1.0"
+#define VERSION     "0.2.0"
 #define NSRC        8
 #define NZ          DSP_MAX_ZONES
 #define CTL_DIR     "/run/audiopirx-web"              /* écrit par la page web (root) seule */

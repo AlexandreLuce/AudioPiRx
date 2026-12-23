@@ -22,6 +22,8 @@ jobs:
         run: ./audiopirx-engine -h && ./audiopirx-vban -h
       - name: Page web
         run: python3 tests/test_web.py
+      - name: Manifeste des versions (release.json) à jour
+        run: python3 web/audiopirx_update.py --check-manifest
       - name: Anneau partagé écrit en Python (lecteur Sendspin)
         run: python3 tests/test_bus.py
       - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)

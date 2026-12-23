@@ -16,8 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audiopirx_plugins as plugins              # noqa: E402
 import audiopirx_systemd as systemd              # noqa: E402
+import audiopirx_update as update                # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+RELEASE = "0.2.0"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
 PASSWORD = os.environ.get("AUDIOPIRX_WEB_PASSWORD", "")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -288,6 +290,39 @@ def dsp_sync():
             EQSTORE.flush()
 
 
+# ---------------------------------------------------------------- Mises à jour
+
+_UPD = {"t": 0.0, "v": None}
+
+
+def update_hint():
+    """Mise à jour publiée ? (relevé de statut : relu toutes les 30 s au plus)"""
+    if time.monotonic() - _UPD["t"] < 30:
+        return _UPD["v"]
+    try:
+        u = update.summary()
+        j = u.get("job") or {}
+        v = {"available": u["available"], "name": (u.get("latest") or {}).get("name"),
+             "job": j.get("state") if j.get("state") == "running" else None}
+    except Exception:
+        v = None
+    _UPD.update(t=time.monotonic(), v=v)
+    return v
+
+
+def update_loop():
+    """Vérification des mises à jour : 2 min après le démarrage, puis au plus une fois par jour."""
+    time.sleep(120)
+    while True:
+        try:
+            if update.due():
+                update.check()
+                _UPD["t"] = 0.0
+        except Exception as e:
+            print("Mises à jour :", e, flush=True)
+        time.sleep(600)
+
+
 # ---------------------------------------------------------------- État
 
 def status():
@@ -299,7 +334,8 @@ def status():
         sources.append({"id": sid, "label": label, "enabled": conf.get(flag) == "1",
                         "installed": os.path.exists(cmd),
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
-    return {"version": VERSION, "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename,
+    return {"version": VERSION, "release": RELEASE, "update": update_hint(),
+            "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename,
             "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
             "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
@@ -425,6 +461,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, read_dsp())
             if path == "/api/eq":
                 return self.send(200, read_eq())
+            if path == "/api/update":
+                return self.send(200, update.summary())
             if path == "/api/level":          # vumètres de la console (Mixage) : relevé du moteur seul, léger
                 return self.send(200, read_json(LEVEL, max_age=2.5) or {})
             if path == "/api/zones":
@@ -477,6 +515,20 @@ class H(BaseHTTPRequestHandler):
                 os.chmod(tmp, 0o644)
                 os.replace(tmp, SENDSPIN_CMD)
                 return self.send(200, {"ok": True})
+            if self.path == "/api/update":
+                action = body.get("action")
+                if action == "check":
+                    update.check()
+                elif action == "settings":
+                    update.set_enabled(bool(body.get("enabled")))
+                elif action in ("install", "rollback"):
+                    DSPSTORE.flush()           # réglages en cours enregistrés : install.sh les garde
+                    EQSTORE.flush()
+                    update.start(action)
+                else:
+                    return self.send(400, {"error": "action inconnue"})
+                _UPD["t"] = 0.0
+                return self.send(200, update.summary())
             if self.path == "/api/eq":
                 with LOCK:                     # page et plugins à la fois : aucun changement perdu
                     eq = read_eq()
@@ -570,6 +622,7 @@ def main():
         dsp_sync()
     except Exception as e:
         print("Égaliseurs :", e, flush=True)
+    threading.Thread(target=update_loop, daemon=True).start()
     ThreadingHTTPServer.daemon_threads = True
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     try:

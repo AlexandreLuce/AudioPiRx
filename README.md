@@ -189,12 +189,33 @@ d'AudioPiTx.
 |--------------------------------------|-------------------------------------------------------------------------|
 | `/etc/default/audiopirx`             | matériel, sources, latence (`conf/audiopirx.conf`)                      |
 | `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
-| `/etc/default/audiopirx-eq`          | égaliseurs                                                              |
+| `/etc/default/audiopirx-eq`          | égaliseurs, filtre résonant, écho et réverbération                      |
+| `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
+| `/var/lib/audiopirx/src`             | sources installées et précédentes (retour à la version d'avant)         |
 | `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |
 | `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
 | `/run/audiopirx-vban/audio`          | VBAN direct                                                             |
 | `/run/audiopirx-sendspin/audio`      | Sendspin, déposé juste à temps par le lecteur                           |
 | `/var/lib/audiopirx-sendspin`        | identité, appairages et volume du lecteur Sendspin                      |
+
+## Mises à jour
+
+Onglet **Statut**, carte « Mises à jour » (comme AudioPiTx) : une fois par jour au plus, et sur demande, le Pi demande
+à GitHub la dernière version publiée et compare ses composants (page web, moteur, VBAN, Sendspin, SDK, plugins
+fournis, d'après `release.json`) à ceux installés. **Installer la mise à jour** télécharge la version et lance
+`install.sh` dans un service à part (`audiopirx-update`) : réglages gardés, son coupé une à deux minutes (Pi 3 :
+≈ 110 s). La version d'avant reste sur le Pi (`/var/lib/audiopirx/src/previous`) : **Réinstaller la version
+précédente** y revient.
+
+Tant que le dépôt est privé, GitHub demande un jeton : créez un jeton « fine-grained » limité à ce dépôt, droit
+*Contents* en lecture seule, puis sur le Pi :
+
+```bash
+sudo sed -i 's/^UPDATE_TOKEN=.*/UPDATE_TOKEN="github_pat_…"/' /etc/default/audiopirx-update   # fichier lisible par root seul
+```
+
+Il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. Avant de publier une version :
+`python3 web/audiopirx_update.py --manifest . release.json` (la CI vérifie que `release.json` est à jour).
 
 ## Dépannage
 

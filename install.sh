@@ -134,7 +134,10 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 #    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
-    web/index.html engine/audiopirx_bus.py /opt/audiopirx-web/
+    web/audiopirx_update.py web/index.html engine/audiopirx_bus.py /opt/audiopirx-web/
+# Versions des composants installés (page web, moteur, VBAN, Sendspin, plugins fournis) : comparées à la dernière
+# version publiée par la vérification des mises à jour (onglet Statut)
+python3 web/audiopirx_update.py --manifest . /opt/audiopirx-web/release.json
 install -m 644 plugins/sdk/audiopirx_plugin.py engine/audiopirx_bus.py /opt/audiopirx-plugins/lib/
 rm -rf /opt/audiopirx-web/plugins
 install -d /opt/audiopirx-web/plugins
@@ -183,6 +186,35 @@ if grep -q '^BLUETOOTH_ENABLED=1' /etc/default/audiopirx && command -v bluealsa-
     systemctl restart "$BAUNIT" 2>/dev/null || true
 fi
 source_unit BLUETOOTH_ENABLED bluealsa-aplay audiopirx-btagent audiopirx-bluetooth
+
+# 10. Sources installées gardées pour « Réinstaller la version précédente » (onglet Statut) : la version installée
+#     (current) et la précédente (previous). Un retour en arrière lance install.sh depuis previous : les deux
+#     s'échangent. Réglage des mises à jour (jeton GitHub du dépôt privé) : /etc/default/audiopirx-update, root seul.
+KEEP=/var/lib/audiopirx/src
+HERE=$(pwd -P)
+install -d -m 755 /var/lib/audiopirx
+install -d -m 700 "$KEEP"
+if [ -f /etc/default/audiopirx-update ]; then
+    chmod 600 /etc/default/audiopirx-update
+else
+    install -m 600 /dev/null /etc/default/audiopirx-update
+    printf '%s\n' "# Mises à jour d'AudioPiRx : vérification quotidienne sur GitHub (onglet Statut)" 'UPDATE_CHECK="1"' \
+        "# Dépôt privé : jeton GitHub en lecture seule (contenu du dépôt), envoyé à GitHub seulement" 'UPDATE_TOKEN=""' \
+        > /etc/default/audiopirx-update
+fi
+if [ "$HERE" = "$KEEP/previous" ]; then
+    rm -rf "$KEEP/swap"
+    [ -d "$KEEP/current" ] && mv "$KEEP/current" "$KEEP/swap"
+    mv "$KEEP/previous" "$KEEP/current"
+    [ -d "$KEEP/swap" ] && mv "$KEEP/swap" "$KEEP/previous"
+elif [ "$HERE" != "$KEEP/current" ]; then
+    rm -rf "$KEEP/next"
+    install -d "$KEEP/next"
+    tar -C "$HERE" --exclude=./.git --exclude=./docs --exclude=__pycache__ -cf - . | tar -C "$KEEP/next" --no-same-owner -xf -
+    rm -rf "$KEEP/previous"
+    [ -d "$KEEP/current" ] && mv "$KEEP/current" "$KEEP/previous"
+    mv "$KEEP/next" "$KEEP/current"
+fi
 
 echo
 echo "OK. Première installation, ou DAC changé : redémarrez (sudo reboot)."
