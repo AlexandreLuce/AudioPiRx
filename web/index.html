@@ -1383,7 +1383,7 @@ async function loadDac() {
   }
   $("#dacCards").innerHTML = DAC.cards.length ? `<table class="kv">${kvHtml(DAC.cards.map(k => [
     `${esc(k.name)}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : ""}`,
-    `${esc(KIND_TXT[k.kind] || k.kind)} · ${esc(outs(k.outputs))} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
+    `${esc(KIND_TXT[k.kind] || k.kind)}${outs(k.outputs) !== (KIND_TXT[k.kind] || k.kind) ? " · " + esc(outs(k.outputs)) : ""} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
     : '<p class="hint">Aucune carte son détectée (une carte I2S n\'apparaît qu\'après le redémarrage qui charge son overlay).</p>';
 }
 function dacForm() {

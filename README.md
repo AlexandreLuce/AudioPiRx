@@ -121,6 +121,13 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   | `spdif`               | HiFiBerry Digi, JustBoom Digi… (optique ou coaxial, PCM)         | 2 |
   | `ac3`                 | même carte S/PDIF, **Dolby Digital 5.1** encodé sur le Pi (plugin ALSA a52, 640 kb/s) | 6 |
 
+  La carte se choisit aussi dans la page (onglet **Sortie**, « Carte son ») : cartes courantes (HiFiBerry DAC, DAC+,
+  DAC2 HD, Digi, Digi+ Pro ; Raspberry Pi DAC+ / DAC Pro / DigiAMP+ ; JustBoom DAC et Digi ; Allo Boss et DigiOne ;
+  petites cartes PCM5102A), carte USB, sortie HDMI ou prise casque du Pi. La page montre les cartes présentes, leurs
+  sorties (analogique, optique, coaxiale, HDMI), formats et voies, écrit l'overlay dans `config.txt` (redémarrage
+  proposé) ou relance le moteur tout de suite. Sur les petites cartes USB à puce TI **PCM2704 / PCM2706**, la sortie
+  optique recopie la sortie analogique (même son, 16 bits, 48 kHz au plus).
+
   En AC-3, l'ordre des voies est celui d'ALSA : avant G, avant D, arrière G, arrière D, centre, **Sub (LFE)** ; le
   modèle 2.1 place le caisson sur la voie 6. Le volume se règle alors sur l'ampli, et la qualité est celle du Dolby
   Digital (compression avec pertes) : pour de la stéréo seule, préférez `spdif`.

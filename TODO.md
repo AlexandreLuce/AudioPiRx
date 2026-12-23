@@ -15,6 +15,12 @@ AirPlay, DLNA, Snapcast et VBAN en marche, égaliseurs, filtre, écho et réverb
 point d'accès de secours, sauvegarde, débranchement et rebranchement du DAC. Le traitement du son (mélange,
 correcteurs, filtres, matrice, au bit près) est vérifié par les tests automatiques (CI) et sur le Pi.
 
+Essayé aussi (23/12/2026) sur un second **Raspberry Pi 3 B** (Ethernet et Wi-Fi) avec une carte USB **TI PCM2704**
+(sorties analogique et optique, 16 bits) : installation neuve, carte reconnue par l'onglet Sortie (« Carte son »),
+chien de garde des services, mot de passe de la page et des pages des plugins, surface **Akai MPK mini mk2**
+(plugin MIDI : reconnue seule, profil chargé), essai de bout en bout du moteur sur le Pi avec la source C par le
+Loopback.
+
 Pas encore vérifié : DAC I2S, Pi 4, Pi 5, Pi Zero 2 W, système 32 bits, plusieurs zones jouant ensemble sur un vrai
 DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 
@@ -22,12 +28,14 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 
 - [ ] **1. Solidité pour la production** (sécurité, fiabilité, tests) — *priorité, avant la 1.0*
 - [ ] **2. Essais sur le matériel** (DAC I2S, Pi 4, 5 et Zero 2 W, chaque source, plusieurs zones)
-- [ ] **3. Réglage du rattrapage d'horloge et de la latence**
+- [ ] **3. Réglage du rattrapage d'horloge et de la latence** (à mesurer : dans `test_engine.py`, une trame
+  retirée par période sur le Pi 3, une toutes les 8 en CI ; sortie cadencée par un tube Python, à refaire avec un
+  vrai DAC et une vraie source VBAN)
 - [ ] **4. Sortie optique multicanal AC-3 5.1**
 - [x] **5. Lecteur Sendspin pour Music Assistant** (reste : synchronisation avec d'autres lecteurs)
 - [ ] **6. Spotify Connect (librespot)**
 - [ ] **7. Rééchantillonneur fin pour VBAN direct**
-- [ ] **8. DAC 8 voies et cartes USB multicanal**
+- [ ] **8. DAC 8 voies et cartes USB multicanal** (fait : cartes courantes et détection, onglet Sortie)
 - [ ] **9. Relecture des plugins repris d'AudioPiTx**
 - [ ] **10. Plugins propres au récepteur** (relais d'ampli, enregistreur ; MIDI fait)
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
@@ -42,16 +50,13 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 ### Sécurité
 
-- **P1 — Mot de passe de la page.** Aujourd'hui la page est ouverte à tout le réseau local par défaut
-  (`AUDIOPIRX_WEB_PASSWORD` vide) ; or elle peut redémarrer le Pi, changer le Wi-Fi, restaurer une sauvegarde et
-  installer des plugins. À faire : mot de passe demandé à la première ouverture (ou à l'installation), gardé haché
-  (pbkdf2 ou scrypt) dans un fichier lisible par root seul, et non plus en clair dans
-  `audiopirx-web.service` (lisible par tous) ; session par cookie `HttpOnly` / `SameSite=Strict` au lieu de
-  l'authentification HTTP « Basic » ; limite des essais.
-- **P1 — Plugins installés depuis une adresse.** Une archive ZIP quelconque peut déclarer des paquets Debian
-  installés par root (`apt-get install`). À faire : n'accepter que les paquets d'une liste connue, demander
-  confirmation (liste des paquets et des droits « api » du plugin) avant l'installation, option pour interdire les
-  adresses (catalogue fourni seul).
+- ~~**P1 — Mot de passe de la page.**~~ Fait : mot de passe choisi à la première ouverture (ou page laissée
+  ouverte, choix explicite), empreinte scrypt dans `/etc/audiopirx/web-auth.json` (root seul), sessions par cookie
+  `HttpOnly` / `SameSite=Strict` (30 jours), essais limités (5, puis attente doublée), Basic gardé pour les scripts,
+  ancien `AUDIOPIRX_WEB_PASSWORD` repris puis retiré de l'unité ; carte « Accès à la page » (onglet Système).
+- ~~**P1 — Plugins installés depuis une adresse.**~~ Fait : archive examinée d'abord (droits, paquets Debian,
+  dépendances Python, SHA-256), installée après confirmation depuis ces octets-là ; paquets Debian d'une liste
+  connue seulement ; case pour interdire les plugins hors catalogue (la rouvrir demande le mot de passe).
 - **P2 — Page et moteur en root.** La page tourne en root (port 80, systemctl, nmcli, reboot) et le moteur aussi.
   À faire : moteur sous un utilisateur `audiopirx` (groupes `audio`, priorité temps réel par `LimitRTPRIO`) ; page
   sous un utilisateur dédié, port 80 par `AmbientCapabilities=CAP_NET_BIND_SERVICE`, actions privilégiées par une
@@ -64,14 +69,11 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 ### Fiabilité
 
-- **P1 — Écritures sûres en cas de coupure de courant.** `write_atomic` remplace le fichier sans `fsync` : une
-  coupure au mauvais moment peut laisser un réglage vide sur la carte SD. À faire : `fsync` du fichier puis du
-  dossier ; au démarrage, fichier de réglages illisible → dernier bon fichier gardé (`.bak`) au lieu des réglages
-  d'usine.
-- **P1 — Moteur figé.** Le moteur se relance s'il s'arrête (et désormais si le DAC disparaît), mais pas s'il reste
-  bloqué (écriture ALSA qui ne revient pas, boucle). À faire : `Type=notify` + `WatchdogSec=` dans
-  `audiopirx-engine.service`, `sd_notify("WATCHDOG=1")` à chaque tour de la boucle audio ; même chose pour la source
-  VBAN et la page.
+- ~~**P1 — Écritures sûres en cas de coupure de courant.**~~ Fait : `fsync` du fichier puis du dossier partout
+  hors `/run` ; copie `.bak` de chaque réglage, reprise au démarrage par la page et par le moteur (`ExecStartPre`)
+  si le fichier est vide.
+- ~~**P1 — Moteur figé.**~~ Fait : `Type=notify` + `WatchdogSec=` pour le moteur (10 s), la source VBAN (10 s) et
+  la page (60 s, elle s'interroge elle-même) ; `sd_notify` écrit à la main (`engine/sdnotify.h`).
 - **P2 — Usure de la carte SD.** Journal systemd persistant et sans limite. À faire : `SystemMaxUse=` (ou journal en
   mémoire), aucune écriture régulière hors `/run` et `/dev/shm` (à vérifier pour chaque plugin) ; option de système
   en lecture seule (overlayfs de raspi-config) documentée.
@@ -87,11 +89,12 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 ### Tests et intégration continue
 
-- **P1 — Essai de bout en bout du moteur en CI** : moteur lancé sur la sortie ALSA `null` (ou un fichier), son
-  déposé dans les anneaux VBAN et Sendspin, vérification de la sortie au bit près, du mélange A + B + C, du passage
-  d'une source à l'autre et du redémarrage sur DAC perdu.
-- **P1 — Essai de l'API web en CI** : serveur lancé sur un port libre avec des fichiers de réglages temporaires ;
-  chaque GET, chaque POST (refusé sans l'en-tête `X-AudioPiRx`, sans mot de passe, avec un mauvais jeton de plugin),
+- ~~**P1 — Essai de bout en bout du moteur en CI**~~ Fait (`tests/test_engine.py`) : DAC = sortie ALSA « file »
+  vers un tube cadencé ; son dans les anneaux VBAN et Sendspin ; au bit près, A + B (C si `snd-aloop`), changement
+  de source, DAC absent puis apparu, chien de garde. Reste : C en CI (module `snd-aloop` absent des machines GitHub),
+  DAC perdu en pleine lecture (essayé sur le Pi).
+- ~~**P1 — Essai de l'API web en CI**~~ Fait (`tests/test_api.py`, 129 vérifications) : chaque GET et POST, refus
+  (sans en-tête, sans session, jeton de plugin faux, nom d'hôte), mot de passe, plugins hors catalogue, `.bak`,
   sauvegarde puis restauration à l'identique.
 - **P2 — Page web** : `node --check` du script de la page en CI, puis essai dans un navigateur sans écran
   (Playwright) : chaque onglet s'affiche sans erreur JavaScript, avec des réponses d'API enregistrées.

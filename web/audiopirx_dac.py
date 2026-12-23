@@ -23,7 +23,7 @@ OUT_TXT = {"analog": "analogique", "optical": "optique", "coaxial": "coaxiale", 
 # le nom réel est pris dans la détection quand la carte est là) ; channels : voies au plus
 PROFILES = [
     {"id": "usb", "name": "Carte son USB", "kind": "usb", "overlay": "", "card": "", "outputs": ["analog"],
-     "channels": 8, "note": "voies, formats et sortie optique éventuelle lus sur la carte branchée"},
+     "channels": 8, "note": "Voies, formats et sortie optique éventuelle lus sur la carte branchée"},
     {"id": "pcm5102", "name": "DAC I2S simple : PCM5102A, ES9023, HiFiBerry DAC, Pimoroni pHAT DAC…", "kind": "i2s",
      "overlay": "hifiberry-dac", "card": "sndrpihifiberry", "outputs": ["analog"], "channels": 2},
     {"id": "dacplus", "name": "HiFiBerry DAC+ / DAC+ Pro / DAC2 Pro / Amp2, InnoMaker HiFi DAC (PCM5122)",

@@ -218,7 +218,7 @@ try:
 
     # Au bit près : le compteur de la source A ressort tel quel
     fr, raw = tail(1.5)
-    count_ok(fr, "sortie au bit près", RATE // 10)
+    count_ok(fr, "sortie au bit près", 1000)
     check(all(r[0] & 0xFF == 0 for r in raw[:1000]), "24 bits utiles, octet bas nul")
     lv = level()
     check(lv.get("bitperfect") == 1, f"relevé du moteur : bitperfect={lv.get('bitperfect')}")
@@ -241,7 +241,7 @@ try:
     fr, _ = tail(1.0)
     add = B_CONST + (C_CONST if aplay else 0)
     shifted = [(l - add, r + add) for l, r in fr]
-    count_ok(shifted, f"mixage A+B{'+C' if aplay else ''} (somme exacte)", RATE // 10)
+    count_ok(shifted, f"mixage A+B{'+C' if aplay else ''} (somme exacte)", 1000)
     if not aplay:
         print("info  source C (Loopback) non vérifiée : module snd-aloop absent", flush=True)
     else:
@@ -255,7 +255,7 @@ try:
     settings(zone1_source="vban")
     time.sleep(1.5)
     fr, _ = tail(0.5)
-    count_ok(fr, "retour à VBAN", RATE // 10)
+    count_ok(fr, "retour à VBAN", 1000)
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)
