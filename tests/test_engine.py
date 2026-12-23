@@ -57,14 +57,17 @@ def settings(**kw):
     time.sleep(0.6)                                   # relus toutes les 100 ms ; fondu éventuel
 
 
-# ------------------------------------------------ sortie : tube cadencé en temps réel, comme un vrai DAC
+# ------------------------------------------------ sortie : tube nommé lu en temps réel, comme un vrai DAC. Son dossier
+# n'existe pas au démarrage : le moteur ne peut pas ouvrir la sortie (DAC absent) ; créé ensuite (DAC branché).
 SINK = os.path.join(TMP, "sink.py")
+FIFO = os.path.join(TMP, "dac", "out.fifo")
 with open(SINK, "w") as f:
     f.write(f"""import sys, time
 out = open({OUT!r}, "ab", buffering=0)
+src = open({FIFO!r}, "rb", buffering=0)
 t0, n, step = time.monotonic(), 0, {RATE // 100 * FB}
 while True:
-    b = sys.stdin.buffer.read(step)
+    b = src.read(step)
     if not b:
         break
     out.write(b)
@@ -77,11 +80,12 @@ ASOUNDRC = os.path.join(TMP, ".asoundrc")
 RC = f"""pcm.apxout {{
     type file
     slave.pcm "null"
-    file "|{sys.executable} {SINK}"
+    file "{FIFO}"
     format "raw"
 }}
 """
-open(ASOUNDRC, "w").close()                            # au démarrage : pas de DAC
+with open(ASOUNDRC, "w") as f:
+    f.write(RC)
 
 
 # ------------------------------------------------ messages au « systemd »
@@ -180,8 +184,9 @@ try:
     check(eng.poll() is None, "DAC absent : le moteur attend sans s'arrêter")
     check(bool(got("READY=1")), "systemd : READY=1 dès le démarrage, même sans DAC")
     check(len(got("WATCHDOG=1")) >= 2, "systemd : WATCHDOG=1 pendant l'attente du DAC")
-    with open(ASOUNDRC, "w") as f:                    # le DAC apparaît (carte branchée)
-        f.write(RC)
+    os.makedirs(os.path.dirname(FIFO))                # le DAC apparaît (carte branchée)
+    os.mkfifo(FIFO)
+    sink = subprocess.Popen([sys.executable, SINK])
     for _ in range(100):
         if os.path.exists(OUT) and os.path.getsize(OUT) > RATE * FB:
             break
@@ -243,6 +248,13 @@ try:
 finally:
     if eng.poll() is None:
         eng.kill()
+    try:
+        sink.wait(5)
+    except (NameError, subprocess.TimeoutExpired):
+        try:
+            sink.kill()
+        except NameError:
+            pass
     fa.stop = fb.stop = True
     time.sleep(0.1)
     if fails:
