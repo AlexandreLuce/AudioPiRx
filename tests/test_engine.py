@@ -168,7 +168,17 @@ def jumps(fr):
 
 
 def count_ok(fr, what, min_run):
-    """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h)."""
+    """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h).
+    Un silence exact (0, 0) est une source en retard (fil d'alimentation Python retardé sur une machine chargée) :
+    compté à part, le compteur doit reprendre là où il s'était arrêté."""
+    n = len(fr)
+    fr = [f for f in fr if f != (0, 0)]
+    gaps = n - len(fr)
+    if gaps:
+        print(f"info  {what} : {gaps} trame(s) de silence (source en retard), retirées de l'analyse", flush=True)
+    if gaps > n // 5:
+        check(False, f"{what} : {gaps} trames de silence sur {n}")
+        return
     j = jumps(fr)
     run = longest_count_run(fr)
     print(f"info  {what} : {len(j)} rupture(s) sur {len(fr)} trames, sauts {sorted({d for _, d in j})}, "

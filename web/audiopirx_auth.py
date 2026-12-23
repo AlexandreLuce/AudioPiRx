@@ -27,6 +27,7 @@ GLOBAL_PER_MIN, GLOBAL_WAIT = 30, 60
 
 _LOCK = threading.RLock()
 _ST = None
+_MT = None                                          # date du fichier lu : relu s'il change sous la page
 _FAILS = {}                                         # adresse -> [échecs, bloquée jusqu'à]
 _GLOBAL = []                                        # instants des derniers échecs, toutes adresses
 _GLOBAL_UNTIL = [0.0]
@@ -52,9 +53,19 @@ def _durable_write(path, txt, mode=0o600):
         pass
 
 
+def _mtime():
+    try:
+        return os.stat(AUTH_FILE).st_mtime_ns
+    except OSError:
+        return None
+
+
 def _load():
-    global _ST
-    if _ST is None:
+    """État de l'accès ; relu si le fichier a changé sous la page (audiopirx_auth.py --reset, --migrate)."""
+    global _ST, _MT
+    mt = _mtime()
+    if _ST is None or (mt is not None and mt != _MT):
+        _ST, _MT = None, mt
         st = None
         for p in (AUTH_FILE, AUTH_FILE + ".bak"):
             try:
@@ -71,9 +82,11 @@ def _load():
 
 
 def _save():
+    global _MT
     txt = json.dumps(_ST, indent=1)
     _durable_write(AUTH_FILE, txt)
     _durable_write(AUTH_FILE + ".bak", txt)
+    _MT = _mtime()
 
 
 def _digest(pw, salt, p=SCRYPT):

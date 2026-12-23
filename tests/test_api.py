@@ -284,6 +284,12 @@ try:
     check(code == 401, "Basic bloqué aussi pendant l'attente")
     code, _, _ = req("GET", "/api/status", cookie=ck4)
     check(code == 200, "session déjà ouverte : pas bloquée")
+
+    # ------------------------------------------------ mot de passe effacé en ligne de commande, page en marche
+    subprocess.run([sys.executable, os.path.join(ROOT, "web", "audiopirx_auth.py"), "--reset"], env=ENV,
+                   capture_output=True, timeout=30)
+    _, b, _ = req("GET", "/api/session")
+    check(b.get("mode") == "unset", f"--reset vu tout de suite par la page en marche ({b.get('mode')})")
 finally:
     if SRV and SRV.poll() is None:
         stop()
