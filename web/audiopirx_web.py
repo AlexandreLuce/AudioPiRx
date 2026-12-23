@@ -190,7 +190,7 @@ def write_atomic(path, txt, mode=0o644, durable=None, bak=None):
     """Remplace le fichier d'un coup (jamais à moitié écrit). Hors mémoire vive (/run, /dev/shm) : forcé sur la carte
     (fsync du fichier puis du dossier) et doublé d'une copie .bak, reprise si le fichier est un jour vide."""
     if durable is None:
-        durable = not path.startswith(("/run/", "/dev/shm/", "/tmp/"))
+        durable = not path.startswith(("/run/", "/dev/shm/", RUN.rstrip("/") + "/"))
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
     try:
@@ -999,11 +999,16 @@ def watchdog():
     every = max(2.0, usec / 3e6) if usec else 10.0
     while True:
         try:
-            c = socket.create_connection(("127.0.0.1", PORT), timeout=5)
-            c.sendall(b"GET /api/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-            if c.recv(16).startswith(b"HTTP/1.1 200"):
+            with socket.create_connection(("127.0.0.1", PORT), timeout=5) as c:
+                c.sendall(b"GET /api/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                resp = b""
+                while len(resp) < 4096:         # réponse lue jusqu'au bout : pas de connexion coupée côté serveur
+                    b = c.recv(4096)
+                    if not b:
+                        break
+                    resp += b
+            if resp.startswith(b"HTTP/1.1 200"):
                 sd_notify("WATCHDOG=1")
-            c.close()
         except OSError:
             pass
         time.sleep(every)
