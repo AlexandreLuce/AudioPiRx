@@ -40,6 +40,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **10. Plugins propres au récepteur** (relais d'ampli, enregistreur ; MIDI fait)
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
 - [ ] **12. Wiki de documentation**
+- [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
 
 ---
 
@@ -184,3 +185,13 @@ chaque zone. À faire : réglages des égaliseurs propres à chaque zone, et cor
 
 Installation pas à pas, câblage des DAC, exemples de matrices, réglage d'un système actif (coupures, retards,
 polarité, mesure), dépannage.
+
+## 13. Pré-écoute
+
+Écouter une source (A, B ou C) ou une zone au casque, avant le niveau de la zone (PFL), sans toucher à ce que
+jouent les zones :
+- sortie de pré-écoute à part : prise casque du Pi, seconde carte USB ou deux voies libres du DAC (dans la matrice) ;
+- bouton de pré-écoute par source et par zone dans l'onglet Console, volume du casque à part, une seule pré-écoute
+  à la fois (ou mélange de plusieurs) ;
+- touches de pré-écoute sur la surface MIDI (plugin `midi`) ;
+- retard de la sortie de pré-écoute par rapport aux zones, si elle n'est pas sur la carte du DAC (deux horloges).
