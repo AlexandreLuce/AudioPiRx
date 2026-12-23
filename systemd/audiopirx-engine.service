@@ -5,6 +5,9 @@ After=sound.target
 [Service]
 # DAC_DEVICE, RX_CHANNELS, RX_RATE, RX_BUFSIZE, RX_PERIOD, RX_TARGET_MS, VBAN_LATENCY
 EnvironmentFile=/etc/default/audiopirx
+# Réglages vides au démarrage (coupure de courant pendant une écriture) : leur copie de secours .bak est reprise
+# (« + » : en root, avant que le moteur ne perde ses droits)
+ExecStartPre=+/bin/sh -c 'for f in /etc/default/audiopirx /etc/default/audiopirx-dsp /etc/default/audiopirx-eq; do [ -s "$$f" ] || [ ! -s "$$f.bak" ] || cp -p "$$f.bak" "$$f"; done'
 # Réglages lus en direct : /run/audiopirx-web/dsp et /eq (page web), sinon /etc/default/audiopirx-dsp et -eq
 # Niveaux et état pour la page web et les plugins : /dev/shm/audiopirx-level
 # Flux audio commun pour les plugins : /run/audiopirx/audio ; VBAN direct lu dans /run/audiopirx-vban/audio
@@ -31,6 +34,10 @@ CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=60
 LimitMEMLOCK=infinity
 LimitRTPRIO=60
+# Chien de garde : la boucle audio fait signe à systemd chaque seconde ; bloquée 10 s (DAC figé…) -> moteur relancé
+Type=notify
+NotifyAccess=main
+WatchdogSec=10
 Restart=always
 RestartSec=3
 

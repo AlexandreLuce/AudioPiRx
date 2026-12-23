@@ -79,6 +79,19 @@ def write_atomic(path, txt, mode=0o644):
         os.fsync(f.fileno())
     os.chmod(tmp, mode)
     os.replace(tmp, path)
+    _fsync_dir(os.path.dirname(path))
+
+
+def _fsync_dir(d):
+    """Le renommage lui-même est forcé sur la carte SD (sinon une coupure peut laisser l'ancien fichier, ou aucun)."""
+    try:
+        fd = os.open(d or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
 
 
 def _esc(v):

@@ -1,0 +1,295 @@
+"""Page web de bout en bout : serveur lancé sur un port libre avec des fichiers de réglages temporaires, sans Pi.
+
+Vérifie chaque adresse GET et POST, les refus (sans en-tête X-AudioPiRx, sans mot de passe, mauvais nom d'hôte,
+jeton de plugin faux), le mot de passe (premier choix, session, changement, essais limités, survie au redémarrage),
+les plugins hors catalogue (examen, paquets refusés, interdiction), les écritures sûres (copie .bak reprise) et la
+sauvegarde puis sa restauration à l'identique.
+
+    python3 tests/test_api.py
+"""
+import base64, http.client, io, json, os, shutil, socket, subprocess, sys, tempfile, time, zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TMP = tempfile.mkdtemp(prefix="audiopirx-api-")
+fails = 0
+
+
+def check(ok, what):
+    global fails
+    print(("ok    " if ok else "ÉCHEC ") + what, flush=True)
+    fails += not ok
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+PORT = free_port()
+P = lambda *a: os.path.join(TMP, *a)                                       # noqa: E731
+for d in ("run", "plugins", "pconf", "units", "upd", "updrun", "wifirun", "etc"):
+    os.makedirs(P(d), exist_ok=True)
+with open(P("conf"), "w", encoding="utf-8") as f:
+    f.write("# réglages de test\nRX_CHANNELS=2\nRX_OUTPUT=dac\nVBAN_ENABLED=0\n")
+ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127.0.0.1",
+       "AUDIOPIRX_WEB_RUN": P("run"), "AUDIOPIRX_CONF": P("conf"), "AUDIOPIRX_DSP_SAVED": P("dsp"),
+       "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
+       "AUDIOPIRX_PLUGINS": P("plugins"), "AUDIOPIRX_PLUGIN_CATALOG": os.path.join(ROOT, "plugins"),
+       "AUDIOPIRX_PLUGIN_CONF_DIR": P("pconf"), "AUDIOPIRX_UNIT_DIR": P("units"),
+       "AUDIOPIRX_UPDATE_CONF": P("update"), "AUDIOPIRX_UPDATE_LIB": P("upd"), "AUDIOPIRX_UPDATE_RUN": P("updrun"),
+       "AUDIOPIRX_UPDATE_API": "http://127.0.0.1:9", "AUDIOPIRX_UPDATE_RAW": "http://127.0.0.1:9",
+       "AUDIOPIRX_WIFI_CONF": P("wifi"), "AUDIOPIRX_WIFI_RUN": P("wifirun"), "AUDIOPIRX_BOOT_CONFIG": P("config.txt"),
+       "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+ENV.pop("AUDIOPIRX_WEB_PASSWORD", None)
+ENV.pop("NOTIFY_SOCKET", None)
+SRV = None
+
+
+def start():
+    global SRV
+    SRV = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "audiopirx_web.py")], env=ENV,
+                           stdout=open(P("web.log"), "a", encoding="utf-8"), stderr=subprocess.STDOUT)
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", PORT), timeout=0.2).close()
+            return
+        except OSError:
+            time.sleep(0.1)
+    raise SystemExit("la page web ne démarre pas : " + open(P("web.log"), encoding="utf-8", errors="replace").read()[-2000:])
+
+
+def stop():
+    SRV.terminate()
+    try:
+        SRV.wait(10)
+    except subprocess.TimeoutExpired:
+        SRV.kill()
+
+
+def req(method, path, body=None, cookie=None, page=True, headers=None, raw=None):
+    """(code, json ou octets, en-têtes) ; page=True : en-tête X-AudioPiRx comme la page."""
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
+    h = {"Host": f"127.0.0.1:{PORT}"}
+    if page:
+        h["X-AudioPiRx"] = "1"
+    if cookie:
+        h["Cookie"] = cookie
+    h.update(headers or {})
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    if data is not None:
+        h.setdefault("Content-Type", "application/json")
+    c.request(method, path, data, h)
+    r = c.getresponse()
+    b = r.read()
+    c.close()
+    try:
+        b = json.loads(b)
+    except ValueError:
+        pass
+    return r.status, b, r
+
+
+def cookie_of(r):
+    sc = r.getheader("Set-Cookie") or ""
+    return sc.split(";", 1)[0], sc
+
+
+GETS = ["/api/status", "/api/dsp", "/api/eq", "/api/update", "/api/level", "/api/zones", "/api/plugins",
+        "/api/console", "/api/plugins/log?id=peq", "/api/system", "/api/wifi", "/api/backup", "/api/backup/export"]
+
+try:
+    start()
+
+    # ------------------------------------------------ premier démarrage : aucun mot de passe encore choisi
+    code, b, _ = req("GET", "/")
+    check(code == 200 and b"<html" in (b if isinstance(b, bytes) else b""), "page servie sans session")
+    code, b, _ = req("GET", "/api/session")
+    check(code == 200 and b.get("mode") == "unset" and not b.get("logged"), "premier démarrage : accès à choisir")
+    code, b, _ = req("GET", "/api/status")
+    check(code == 401 and b.get("auth") == "unset", "réglages refusés tant qu'aucun choix n'est fait")
+    code, _, r = req("GET", "/api/status", page=False)
+    check(code == 401 and not r.getheader("WWW-Authenticate"), "pas de fenêtre « Basic » du navigateur")
+    code, _, _ = req("POST", "/api/password", {"action": "set", "password": "motdepasse1"}, page=False)
+    check(code == 403, "choix du mot de passe sans X-AudioPiRx : refusé (autre site)")
+    code, b, _ = req("POST", "/api/password", {"action": "set", "password": "court"})
+    check(code == 400, "mot de passe trop court refusé")
+    code, b, r = req("POST", "/api/password", {"action": "set", "password": "motdepasse1"})
+    ck, sc = cookie_of(r)
+    check(code == 200 and ck.startswith("apx_session=") and len(ck) > 30, "mot de passe choisi : session ouverte")
+    check("HttpOnly" in sc and "SameSite=Strict" in sc and "Path=/" in sc, "cookie HttpOnly, SameSite=Strict")
+    st = json.load(open(P("etc", "web-auth.json"), encoding="utf-8"))
+    raw = open(P("etc", "web-auth.json"), encoding="utf-8").read()
+    check(st["mode"] == "password" and "motdepasse1" not in raw and len(st["hash"]) == 64,
+          "fichier d'accès : empreinte scrypt seulement, jamais le mot de passe")
+    check(ck.split("=", 1)[1] not in raw, "fichier d'accès : jeton de session absent (seulement son empreinte)")
+    check(os.path.isfile(P("etc", "web-auth.json.bak")), "fichier d'accès : copie de secours")
+    if os.name == "posix":
+        check(os.stat(P("etc", "web-auth.json")).st_mode & 0o077 == 0, "fichier d'accès lisible par son seul propriétaire")
+    code, _, _ = req("POST", "/api/password", {"action": "open"})
+    check(code == 401, "sans session, impossible de retirer le mot de passe")
+
+    # ------------------------------------------------ chaque adresse GET : avec session, sans, avec un faux cookie
+    for path in GETS:
+        code, b, _ = req("GET", path, cookie=ck)
+        check(code == (404 if "log?id=" in path else 200), f"GET {path} avec session ({code})")
+        code, _, _ = req("GET", path)
+        check(code == 401, f"GET {path} sans session : refusé ({code})")
+    code, _, _ = req("GET", "/api/status", cookie="apx_session=" + "x" * 43)
+    check(code == 401, "faux cookie refusé")
+    code, _, _ = req("GET", "/api/wifi/scan", cookie=ck)
+    check(code in (200, 409), f"GET /api/wifi/scan avec session ({code})")
+    code, _, _ = req("GET", "/api/nexistepas", cookie=ck)
+    check(code == 404, "adresse inconnue : 404")
+    code, _, _ = req("GET", "/api/status", cookie=ck, headers={"Host": "attaquant.example"})
+    check(code == 421, "nom d'hôte inconnu refusé (DNS rebinding)")
+    code, b, _ = req("GET", "/api/auth", headers={"X-AudioPiRx-Host": f"127.0.0.1:{PORT}"})
+    check(code == 401, "/api/auth (pages des plugins) sans session : refusé")
+    code, b, _ = req("GET", "/api/auth", cookie=ck, headers={"X-AudioPiRx-Host": f"127.0.0.1:{PORT}"})
+    check(code == 200 and b.get("password") is True, "/api/auth avec la session de la page : accepté")
+    code, _, _ = req("GET", "/api/auth", cookie=ck, headers={"X-AudioPiRx-Host": "attaquant.example"})
+    check(code == 421, "/api/auth : nom d'hôte inconnu refusé")
+
+    # ------------------------------------------------ scripts : en-tête Basic
+    basic = lambda pw: {"Authorization": "Basic " + base64.b64encode(f"ha:{pw}".encode()).decode()}   # noqa: E731
+    code, _, _ = req("GET", "/api/status", headers=basic("motdepasse1"))
+    check(code == 200, "Basic avec le mot de passe : accepté")
+    code, _, _ = req("GET", "/api/status", headers=basic("faux"))
+    check(code == 401, "Basic avec un faux mot de passe : refusé")
+
+    # ------------------------------------------------ POST : chaque adresse, refusée sans en-tête, sans session, jeton faux
+    POSTS = [("/api/dsp", {"zone1_volume_db": -6}), ("/api/zones", {"zone1_volume_db": -6}),
+             ("/api/eq", {"geq_3": 2}), ("/api/source", {"id": "vban", "enabled": 0}),
+             ("/api/plugins", {"action": "nimporte"}), ("/api/update", {"action": "nimporte"}),
+             ("/api/service", {"action": "nimporte"}), ("/api/power", {"action": "nimporte"}),
+             ("/api/wifi", {"action": "nimporte"}), ("/api/sendspin", {"cmd": "nimporte"}),
+             ("/api/backup/import", {"audiopirx": "autre"})]
+    for path, body in POSTS:
+        code, _, _ = req("POST", path, body, cookie=ck, page=False)
+        check(code == 403, f"POST {path} sans X-AudioPiRx : refusé ({code})")
+        code, _, _ = req("POST", path, body)
+        check(code == 401, f"POST {path} sans session : refusé ({code})")
+        code, _, _ = req("POST", path, body, page=False, headers={"X-AudioPiRx-Token": "faux" * 8})
+        check(code == 403, f"POST {path} avec un jeton de plugin faux : refusé ({code})")
+        code, b, _ = req("POST", path, body, cookie=ck)
+        check(code not in (401, 403, 500), f"POST {path} avec session : traité ({code} {str(b)[:60]})")
+    code, b, _ = req("POST", "/api/dsp", {"zone1_volume_db": -7.5, "zone1_source": "airplay"}, cookie=ck)
+    check(code == 200 and b.get("zone1_volume_db") == -7.5 and b.get("zone1_source") == "airplay", "réglage appliqué")
+    _, b, _ = req("GET", "/api/dsp", cookie=ck)
+    check(b.get("zone1_volume_db") == -7.5, "réglage relu")
+    code, _, _ = req("POST", "/api/dsp", raw=b"{" * 10, cookie=ck)
+    check(code == 400, "JSON illisible : 400")
+    code, _, _ = req("POST", "/api/dsp", raw=b" " * (1 << 17), cookie=ck)
+    check(code == 400, "requête trop grande : 400")
+
+    # ------------------------------------------------ sauvegarde puis restauration à l'identique
+    code, exp, _ = req("GET", "/api/backup/export", cookie=ck)
+    check(code == 200 and exp.get("audiopirx") == "configuration" and exp["dsp"]["zone1_volume_db"] == -7.5,
+          "sauvegarde exportée")
+    req("POST", "/api/dsp", {"zone1_volume_db": -30, "zone1_source": "spotify", "out1_hp": 200}, cookie=ck)
+    req("POST", "/api/eq", {"geq_5": -4}, cookie=ck)
+    code, b, _ = req("POST", "/api/backup/import", exp, cookie=ck)
+    check(code == 200 and b.get("ok"), f"sauvegarde restaurée ({code})")
+    _, d2, _ = req("GET", "/api/dsp", cookie=ck)
+    _, e2, _ = req("GET", "/api/eq", cookie=ck)
+    _, exp2, _ = req("GET", "/api/backup/export", cookie=ck)
+    check(d2 == exp["dsp"], "zones, mixage et matrice : identiques à la sauvegarde")
+    check({k: v for k, v in e2.items() if k in exp["eq"]} == exp["eq"], "égaliseurs : identiques à la sauvegarde")
+    check({k: v for k, v in exp2.items() if k != "exported"} == {k: v for k, v in exp.items() if k != "exported"},
+          "nouvelle sauvegarde identique à la première")
+
+    # ------------------------------------------------ plugins hors catalogue : examen, paquets refusés, interdiction
+    def zipped(manifest):
+        bio = io.BytesIO()
+        with zipfile.ZipFile(bio, "w") as z:
+            z.writestr("demo/plugin.json", json.dumps(manifest))
+            z.writestr("demo/main.py", "print('demo')\n")
+        return bio.getvalue()
+    good = zipped({"id": "demo", "name": "Démo", "version": "1.0", "exec": ["python3", "main.py"], "api": ["zones"]})
+    bad = zipped({"id": "demo", "name": "Démo", "version": "1.0", "exec": ["python3", "main.py"],
+                  "apt": ["python3-numpy", "openssh-server"]})
+    code, b, _ = req("POST", "/api/plugins/upload", raw=good, cookie=ck, headers={"Content-Type": "application/zip"})
+    I = b.get("inspect") or {}
+    check(code == 200 and I.get("id") == "demo" and I.get("api") == ["zones"] and len(I.get("sha256", "")) == 64,
+          "archive examinée sans être installée : nom, droits, empreinte")
+    check(not os.path.exists(P("plugins", "demo")), "rien d'installé avant confirmation")
+    code, b, _ = req("POST", "/api/plugins/upload", raw=bad, cookie=ck, headers={"Content-Type": "application/zip"})
+    I2 = b.get("inspect") or {}
+    check(code == 200 and I2.get("apt_refused") == ["openssh-server"], "paquet Debian hors liste signalé")
+    code, b, _ = req("POST", "/api/plugins", {"action": "install", "sha256": I2.get("sha256")}, cookie=ck)
+    check(code == 400 and "openssh-server" in b.get("error", ""), "installation refusée : paquet hors liste")
+    code, b, _ = req("POST", "/api/plugins", {"action": "install", "sha256": "0" * 64}, cookie=ck)
+    check(code == 400, "empreinte inconnue : refusée")
+    code, b, _ = req("POST", "/api/plugins", {"action": "install", "url": "https://example.com/p.zip"}, cookie=ck)
+    check(code == 400, "adresse sans examen : refusée")
+    code, b, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": False}, cookie=ck)
+    check(code == 200, "installation hors catalogue interdite")
+    _, b, _ = req("GET", "/api/plugins", cookie=ck)
+    check(b.get("url_install") is False, "interdiction lue par la page")
+    code, _, _ = req("POST", "/api/plugins/upload", raw=good, cookie=ck, headers={"Content-Type": "application/zip"})
+    check(code == 403, "archive refusée quand c'est interdit")
+    code, _, _ = req("POST", "/api/plugins", {"action": "inspect", "url": "https://example.com/p.zip"}, cookie=ck)
+    check(code == 403, "adresse refusée quand c'est interdit")
+    code, _, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True}, cookie=ck)
+    check(code == 403, "réautoriser sans le mot de passe : refusé")
+    code, _, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "motdepasse1"}, cookie=ck)
+    check(code == 200, "réautoriser avec le mot de passe : accepté")
+
+    # ------------------------------------------------ connexion, changement, autres appareils, redémarrage
+    code, _, r = req("POST", "/api/login", {"password": "motdepasse1"})
+    ck2 = cookie_of(r)[0]
+    check(code == 200 and ck2 != ck, "connexion d'un second appareil")
+    _, b, _ = req("GET", "/api/session", cookie=ck)
+    check(b.get("logged") and b.get("sessions") == 2, "deux appareils connectés")
+    stop()
+    start()                                                         # redémarrage de la page : sessions gardées
+    code, _, _ = req("GET", "/api/status", cookie=ck2)
+    check(code == 200, "session gardée après redémarrage de la page")
+    code, b, _ = req("POST", "/api/password", {"action": "logout_others"}, cookie=ck)
+    check(code == 200 and b.get("closed") == 1, "autres appareils déconnectés")
+    code, _, _ = req("GET", "/api/status", cookie=ck2)
+    check(code == 401, "session de l'autre appareil fermée")
+    code, b, _ = req("POST", "/api/password", {"action": "set", "password": "nouveaumdp2", "current": "faux"}, cookie=ck)
+    check(code == 403, "changement sans le bon mot de passe actuel : refusé")
+    code, _, r = req("POST", "/api/password", {"action": "set", "password": "nouveaumdp2", "current": "motdepasse1"}, cookie=ck)
+    ck3 = cookie_of(r)[0]
+    check(code == 200 and ck3.startswith("apx_session="), "mot de passe changé")
+    code, _, _ = req("GET", "/api/status", cookie=ck)
+    check(code == 401, "ancienne session fermée par le changement")
+    code, _, _ = req("GET", "/api/status", cookie=ck3)
+    check(code == 200, "nouvelle session valable")
+    code, _, r = req("POST", "/api/logout", {}, cookie=ck3)
+    check(code == 200 and "Max-Age=0" in (r.getheader("Set-Cookie") or ""), "déconnexion : cookie effacé")
+    code, _, _ = req("GET", "/api/status", cookie=ck3)
+    check(code == 401, "session fermée par la déconnexion")
+
+    # ------------------------------------------------ écritures sûres : réglage vide au démarrage -> copie .bak
+    stop()
+    check(os.path.isfile(P("dsp.bak")), "réglages : copie de secours .bak écrite")
+    open(P("dsp"), "w").close()                                     # coupure pendant l'écriture : fichier vide
+    shutil.rmtree(P("run"))
+    os.makedirs(P("run"))
+    start()
+    code, _, r = req("POST", "/api/login", {"password": "nouveaumdp2"})
+    ck4 = cookie_of(r)[0]
+    _, d3, _ = req("GET", "/api/dsp", cookie=ck4)
+    check(d3 == exp["dsp"], "réglages vides : copie de secours reprise, pas les réglages d'usine")
+
+    # ------------------------------------------------ essais limités (en dernier : l'adresse reste bloquée)
+    codes = [req("POST", "/api/login", {"password": f"faux{i}"})[0] for i in range(6)]
+    check(codes[:5] == [403] * 5 and codes[5] == 429, f"5 essais faux puis attente ({codes})")
+    code, b, _ = req("POST", "/api/login", {"password": "nouveaumdp2"})
+    check(code == 429 and b.get("wait", 0) >= 1, "même le bon mot de passe attend la fin du blocage")
+    code, _, _ = req("GET", "/api/status", headers=basic("nouveaumdp2"))
+    check(code == 401, "Basic bloqué aussi pendant l'attente")
+    code, _, _ = req("GET", "/api/status", cookie=ck4)
+    check(code == 200, "session déjà ouverte : pas bloquée")
+finally:
+    if SRV and SRV.poll() is None:
+        stop()
+    if fails:
+        print(open(P("web.log"), encoding="utf-8", errors="replace").read()[-3000:])
+    shutil.rmtree(TMP, ignore_errors=True)
+
+print(f"\n{'Tout est bon' if not fails else 'À corriger'} : {fails} échec(s)")
+sys.exit(1 if fails else 0)

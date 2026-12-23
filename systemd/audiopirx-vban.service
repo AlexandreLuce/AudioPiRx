@@ -26,6 +26,10 @@ MemoryDenyWriteExecute=yes
 # Juste sous le moteur : chaque paquet est déposé dès son arrivée
 CPUSchedulingPolicy=fifo
 CPUSchedulingPriority=58
+# Chien de garde : signe de vie chaque seconde ; bloqué 10 s -> relancé
+Type=notify
+NotifyAccess=main
+WatchdogSec=10
 Restart=always
 RestartSec=3
 

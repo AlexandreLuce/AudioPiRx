@@ -134,8 +134,12 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 #    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
-    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/index.html engine/audiopirx_bus.py \
-    /opt/audiopirx-web/
+    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/index.html \
+    engine/audiopirx_bus.py /opt/audiopirx-web/
+# Accès à la page : empreinte du mot de passe et sessions, lisibles par root seul. Un mot de passe mis dans l'ancienne
+# unité (AUDIOPIRX_WEB_PASSWORD, en clair) est repris avant que l'unité ne soit remplacée.
+install -d -m 700 /etc/audiopirx
+python3 /opt/audiopirx-web/audiopirx_auth.py --migrate || echo "ATTENTION : mot de passe de la page non repris"
 # Versions des composants installés (page web, moteur, VBAN, Sendspin, plugins fournis) : comparées à la dernière
 # version publiée par la vérification des mises à jour (onglet Système)
 python3 web/audiopirx_update.py --manifest . /opt/audiopirx-web/release.json
@@ -165,6 +169,10 @@ fi
 for u in systemd/*.service; do
     [ "$(basename "$u")" = audiopirx-bluetooth.service ] && [ -f /etc/systemd/system/audiopirx-bluetooth.service ] && continue
     cp "$u" /etc/systemd/system/
+done
+# Ancien mot de passe en clair d'un complément d'unité : repris plus haut, retiré ici
+for f in /etc/systemd/system/audiopirx-web.service.d/*.conf; do
+    [ -f "$f" ] && grep -q AUDIOPIRX_WEB_PASSWORD "$f" && sed -i '/AUDIOPIRX_WEB_PASSWORD/d' "$f"
 done
 systemctl daemon-reload
 systemctl enable audiopirx-engine audiopirx-web

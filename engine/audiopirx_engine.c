@@ -65,6 +65,7 @@
 #include "eq.h"
 #include "mix.h"
 #include "reserve.h"
+#include "sdnotify.h"
 
 #define VERSION     "0.2.1"
 #define NSRC        8
@@ -912,6 +913,9 @@ int main(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGPIPE, SIG_IGN);
+    /* systemd (Type=notify) : prêt tout de suite, même sans DAC ; puis signe de vie à chaque tour de boucle */
+    sdn_init();
+    sdn_send("READY=1");
 
     /* DAC : ouvert une fois, gardé ouvert (le silence part en continu : pas de « pop » à chaque morceau) */
     for (;;) {
@@ -927,8 +931,10 @@ int main(int argc, char **argv)
             snprintf(why, sizeof why, "introuvable (carte branchée ? overlay dans config.txt ?)");
         }
         logmsg("DAC %s : %s ; nouvel essai dans 5 s", dac_dev, why);
-        for (i = 0; i < 50 && running; i++)
+        for (i = 0; i < 50 && running; i++) {
+            sdn_watchdog(now_ms());
             usleep(100000);
+        }
         if (!running)
             return 0;
     }
@@ -985,6 +991,8 @@ int main(int argc, char **argv)
         int64_t t = now_ms();
         snd_pcm_sframes_t w;
         int bp = 1;
+
+        sdn_watchdog(t);                /* boucle bloquée (DAC figé) : plus de signe de vie, systemd relance */
 
         /* Toutes les 100 ms : sources qui jouent, réglages, source de chaque zone */
         if (t - t_poll >= 100) {

@@ -43,6 +43,7 @@
 #include <unistd.h>
 
 #include "../engine/audiobus.h"
+#include "../engine/sdnotify.h"
 
 #define VERSION      "0.1.0"
 #define VBAN_HEADER  28
@@ -349,6 +350,8 @@ int main(int argc, char **argv)
     }
     if (pthread_create(&th, NULL, net_thread, &o) != 0)
         return 1;
+    sdn_init();
+    sdn_send("READY=1");
 
     while (running) {
         int64_t t = now_ms();
@@ -356,6 +359,7 @@ int main(int argc, char **argv)
                             : pcm ? (primed ? "lecture" : "remplissage") : "attente";
         unsigned fill;
 
+        sdn_watchdog(t);
         if (t - t_status >= 500) {
             t_status = t;
             write_status(&o, state, target);

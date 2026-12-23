@@ -23,7 +23,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin
 import json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -147,12 +147,14 @@ SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-a
 
 def web_guard(handler):
     """À appeler au début de do_GET / do_POST de la page du plugin (http.server). Vérifie, auprès de la page web
-    d'AudioPiRx, le nom sous lequel la page est ouverte (protection contre le DNS rebinding) et son mot de passe
-    s'il y en a un (AUDIOPIRX_WEB_PASSWORD). Renvoie True si la requête peut être servie ; sinon la réponse
-    (401, 421 ou 503) est déjà envoyée."""
+    d'AudioPiRx, le nom sous lequel la page est ouverte (protection contre le DNS rebinding) et l'accès : session
+    ouverte sur la page d'AudioPiRx (cookie, valable aussi pour les pages des plugins) ou mot de passe (en-tête
+    Basic). Renvoie True si la requête peut être servie ; sinon la réponse (401, 421 ou 503) est déjà envoyée."""
     auth = handler.headers.get("Authorization", "")
     host = handler.headers.get("Host", "")
-    key, now = (auth, host), time.monotonic()
+    cookie = "; ".join(p.strip() for p in (handler.headers.get("Cookie") or "").split(";")
+                       if p.strip().startswith("apx_session="))
+    key, now = (auth, cookie, host), time.monotonic()
     hit = _GUARD.get(key)
     if hit and now - hit[1] < 30:
         code = hit[0]
@@ -160,6 +162,8 @@ def web_guard(handler):
         hdr = {"X-AudioPiRx-Host": host}
         if auth:
             hdr["Authorization"] = auth
+        if cookie:
+            hdr["Cookie"] = cookie
         try:
             with urllib.request.urlopen(urllib.request.Request(API + "/api/auth", headers=hdr), timeout=3) as r:
                 code = r.status
@@ -173,7 +177,8 @@ def web_guard(handler):
             _GUARD[key] = (code, now)
     if code == 200:
         return True
-    msg = {401: "Mot de passe requis", 421: "Nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi",
+    page = "http://" + host.rsplit(":", 1)[0] + "/" if host else "/"
+    msg = {401: f"Mot de passe requis : identifiez-vous sur la page d'AudioPiRx ({page}), puis rechargez cette page.", 421: "Nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi",
            503: "Page web d'AudioPiRx injoignable"}.get(code, "Accès refusé")
     body = msg.encode()
     handler.close_connection = True

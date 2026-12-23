@@ -7,7 +7,7 @@
   "engine": "0.2.1",
   "vban": "0.1.0",
   "sendspin": "1.0.0",
-  "sdk": "1.5.0",
+  "sdk": "1.6.0",
   "plugin:analyzer": "1.2.0",
   "plugin:echo": "1.0.0",
   "plugin:eq10": "1.1.0",

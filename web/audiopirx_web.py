@@ -10,10 +10,14 @@
   point d'accès de secours (audiopirx_wifi.py), mises à jour, sauvegarde de la configuration (audiopirx_backup.py),
   DAC (valeurs réelles d'ALSA) et journal du moteur.
 
+- Accès (audiopirx_auth.py) : mot de passe choisi à la première ouverture (ou page laissée ouverte, au choix),
+  sessions par cookie, essais limités ; la page elle-même est toujours servie et demande le mot de passe.
+
 Réglages en cours dans /run/audiopirx-web (lus par le moteur en moins de 100 ms) ; enregistrés dans /etc/default
-2 s après le dernier changement : tourner un bouton n'use pas la carte SD.
+2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
+carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
-import base64, glob, hmac, json, math, os, re, shutil, signal, subprocess, sys, threading, time
+import base64, glob, hashlib, json, math, os, platform, re, shutil, signal, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,11 +26,11 @@ import audiopirx_systemd as systemd              # noqa: E402
 import audiopirx_update as update                # noqa: E402
 import audiopirx_wifi as wifi                    # noqa: E402
 import audiopirx_backup as backup                # noqa: E402
+import audiopirx_auth as auth                    # noqa: E402
 
 VERSION = "0.2.1"
 RELEASE = "0.2.1"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
-PASSWORD = os.environ.get("AUDIOPIRX_WEB_PASSWORD", "")
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN = os.environ.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web")
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
@@ -152,9 +156,18 @@ def read_file(path):
         return None
 
 
+def read_conf_text(path):
+    """Texte d'un fichier de réglages ; vide ou illisible (carte SD abîmée, coupure) : sa copie .bak."""
+    txt = read_file(path)
+    if txt and txt.strip():
+        return txt
+    bak = read_file(path + ".bak")
+    return bak if bak and bak.strip() else txt
+
+
 def read_kv(path):
     out = {}
-    for line in (read_file(path) or "").splitlines():
+    for line in (read_conf_text(path) or "").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
@@ -162,17 +175,60 @@ def read_kv(path):
     return out
 
 
-def write_atomic(path, txt, mode=0o644):
-    tmp = f"{path}.{os.getpid()}.tmp"
+def fsync_dir(d):
+    try:
+        fd = os.open(d or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def write_atomic(path, txt, mode=0o644, durable=None, bak=None):
+    """Remplace le fichier d'un coup (jamais à moitié écrit). Hors mémoire vive (/run, /dev/shm) : forcé sur la carte
+    (fsync du fichier puis du dossier) et doublé d'une copie .bak, reprise si le fichier est un jour vide."""
+    if durable is None:
+        durable = not path.startswith(("/run/", "/dev/shm/", "/tmp/"))
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), mode)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(txt)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(txt)
+            if durable:
+                f.flush()
+                os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    if durable:
+        fsync_dir(os.path.dirname(path))
+        if bak if bak is not None else txt.strip():
+            write_atomic(path + ".bak", txt, mode, durable=True, bak=False)
+
+
+def restore_conf(*paths):
+    """Au démarrage : fichier de réglages vide ou absent alors que sa copie .bak est bonne -> copie remise."""
+    for p in paths:
+        cur, b = read_file(p), read_file(p + ".bak")
+        if (not cur or not cur.strip()) and b and b.strip():
+            write_atomic(p, b, 0o600 if p.endswith(("-update", "-wifi")) else 0o644)
+            print(f"Réglages {p} vides : copie de secours reprise", flush=True)
+
+
+def url_install_allowed():
+    """Plugins hors catalogue (adresse, archive envoyée) : permis sauf PLUGIN_URL_INSTALL=0 dans /etc/default/audiopirx."""
+    return read_kv(CONF).get("PLUGIN_URL_INSTALL", "1") != "0"
 
 
 def update_kv(path, changes):
     """Change des clés d'un fichier KEY=VALUE en gardant ses commentaires ; clé absente : ajoutée à la fin."""
-    lines, seen = (read_file(path) or "").splitlines(), set()
+    lines, seen = (read_conf_text(path) or "").splitlines(), set()
     for i, line in enumerate(lines):
         k = line.split("=", 1)[0].strip()
         if "=" in line and not line.lstrip().startswith("#") and k in changes:
@@ -227,7 +283,7 @@ class Store:
                 self.timer.cancel()
                 self.timer = None
             txt = read_file(self.live)
-            if txt is not None and read_file(self.saved) != txt:
+            if txt is not None and txt.strip() and read_file(self.saved) != txt:
                 write_atomic(self.saved, txt)
 
 
@@ -255,7 +311,7 @@ def dsp_clean(src):
 
 def read_dsp():
     for path in (DSP_LIVE, DSP_SAVED):
-        if os.path.exists(path):
+        if os.path.exists(path) or os.path.exists(path + ".bak"):
             kv = read_kv(path)
             return dsp_clean({k: kv[t[0]] for k, t in DSP_TABLE.items() if t[0] in kv})
     return dsp_clean({})
@@ -274,7 +330,7 @@ def eq_clean(src):
 
 def read_eq():
     for path in (EQ_LIVE, EQ_SAVED):
-        if os.path.exists(path):
+        if os.path.exists(path) or os.path.exists(path + ".bak"):
             kv = read_kv(path)
             return eq_clean({k: kv[f] for k, (f, *_) in EQ.items() if f in kv})
     return eq_clean({})
@@ -347,7 +403,7 @@ def status():
                         "installed": os.path.exists(cmd),
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
     return {"version": VERSION, "release": RELEASE, "update": update_hint(),
-            "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename, "model": pi_model(),
+            "name": conf.get("RX_NAME", "AudioPiRx"), "host": socket.gethostname(), "model": pi_model(),
             "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
             "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
@@ -399,7 +455,7 @@ def host_info():
     if "os" not in _STATIC:
         osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read_file("/etc/os-release") or "", re.M))
         _STATIC.update(model=(read_file("/proc/device-tree/model") or "").strip("\x00\n ") or "Raspberry Pi",
-                       os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename,
+                       os=osr.get("PRETTY_NAME", "Linux"), kernel=platform.release(), hostname=socket.gethostname(),
                        cpus=os.cpu_count() or 1)
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", read_file("/proc/meminfo") or "", re.M))
     du = shutil.disk_usage("/")
@@ -482,7 +538,7 @@ def host_allowed(host):
     h = h.rstrip(".")
     if IP_HOST_RX.match(h) or h == "localhost" or h in EXTRA_HOSTS:
         return True
-    me = os.uname().nodename.lower()
+    me = socket.gethostname().lower()
     return any(h == me + s for s in HOST_SUFFIXES)
 
 
@@ -502,25 +558,60 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         super().end_headers()
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", cookie=None):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if cookie is not None:              # session : jamais lisible par le script de la page, jamais envoyée par un autre site
+            self.send_header("Set-Cookie", f"{auth.COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Strict; "
+                             f"Max-Age={auth.SESSION_S if cookie else 0}")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    # Sans session : la page elle-même et ce qu'il faut pour s'identifier ou choisir un mot de passe
+    PUBLIC = {("GET", "/"), ("GET", "/index.html"), ("HEAD", "/"), ("GET", "/api/session"), ("POST", "/api/login"),
+              ("POST", "/api/logout"), ("POST", "/api/password")}
+    _BASIC = {}                             # empreinte de l'en-tête Basic accepté -> instant (évite scrypt à chaque appel)
+
+    def session_token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == auth.COOKIE:
+                return v.strip()
+        return ""
+
     def auth_ok(self):
-        if not PASSWORD:
+        m = auth.mode()
+        if m == "open":
+            return True
+        if m != "password":                 # aucun choix encore fait : la page demande d'abord un mot de passe
+            return False
+        if auth.session_ok(self.session_token()):
             return True
         h = self.headers.get("Authorization", "")
-        try:
-            return h.startswith("Basic ") and hmac.compare_digest(
-                base64.b64decode(h[6:]).decode().split(":", 1)[1].encode(), PASSWORD.encode())
-        except Exception:
+        if not h.startswith("Basic "):      # scripts (Home Assistant…) : même mot de passe, mêmes limites
             return False
+        key, now = hashlib.sha256(h.encode()).hexdigest(), time.monotonic()
+        if now - self._BASIC.get(key, -1e9) < 60:
+            return True
+        ip = self.client_address[0]
+        if auth.wait_for(ip):
+            return False
+        try:
+            pw = base64.b64decode(h[6:], validate=True).decode().split(":", 1)[1]
+        except (ValueError, IndexError, UnicodeDecodeError):
+            pw = None
+        if pw is not None and auth.check_password(pw):
+            auth.succeeded(ip)
+            if len(self._BASIC) > 50:
+                self._BASIC.clear()
+            self._BASIC[key] = now
+            return True
+        auth.failed(ip)
+        return False
 
     def guard(self):
         self.plugin_api = None
@@ -538,12 +629,11 @@ class H(BaseHTTPRequestHandler):
             self.close_connection = True
             self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
             return False
-        if self.auth_ok():
+        if (self.command, self.path.split("?", 1)[0]) in self.PUBLIC or self.auth_ok():
             return True
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="AudioPiRx"')
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        m = auth.mode()
+        self.send(401, {"error": "choisissez d'abord un mot de passe pour la page" if m == "unset" else "mot de passe requis",
+                        "auth": m, "wait": auth.wait_for(self.client_address[0])})
         return False
 
     def body(self, limit=1 << 16):
@@ -582,10 +672,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, read_file(os.path.join(HERE, "index.html")).encode(), "text/html")
             if path == "/api/status":
                 return self.send(200, status())
-            if path == "/api/auth":            # pages des plugins (web_guard) : mêmes noms et mot de passe
+            if path == "/api/session":
+                return self.send(200, {**auth.summary(self.session_token()), "min": auth.MIN_LEN})
+            if path == "/api/auth":            # pages des plugins (web_guard) : mêmes noms, même session ou mot de passe
                 if not host_allowed(self.headers.get("X-AudioPiRx-Host")):
                     return self.send(421, {"error": "nom d'hôte non reconnu"})
-                return self.send(200, {"ok": True, "password": bool(PASSWORD)})
+                return self.send(200, {"ok": True, "password": auth.mode() == "password"})
             if path == "/api/dsp":
                 return self.send(200, read_dsp())
             if path == "/api/eq":
@@ -598,7 +690,9 @@ class H(BaseHTTPRequestHandler):
                 d = read_dsp()
                 return self.send(200, {k: v for k, v in d.items() if k in ZONE_KEYS or k == "zones"})
             if path == "/api/plugins":
-                return self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
+                if self.plugin_api:
+                    return self.send(200, plugins.listing_for_plugins())
+                return self.send(200, {**plugins.listing(), "url_install": url_install_allowed()})
             if path == "/api/console":
                 return self.send(200, {k: plugins.running(k) for k in ("peq", "eq10", "filter", "echo")})
             if path == "/api/plugins/log":
@@ -617,7 +711,7 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, dict(backup.JOB) or {})
             if path == "/api/backup/export":
                 data = backup.export(sys.modules[__name__], query.get("secrets") == "1")
-                name = f"audiopirx-{os.uname().nodename}-{time.strftime('%Y%m%d-%H%M')}.json"
+                name = f"audiopirx-{socket.gethostname()}-{time.strftime('%Y%m%d-%H%M')}.json"
                 raw = json.dumps(data, ensure_ascii=False, indent=1).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -646,6 +740,8 @@ class H(BaseHTTPRequestHandler):
         except ValueError as e:
             self.close_connection = True
             return self.send(400, {"error": str(e)})
+        if self.path in ("/api/login", "/api/logout", "/api/password"):
+            return self.access(body)
         try:
             if self.path == "/api/dsp":
                 with LOCK:
@@ -725,6 +821,52 @@ class H(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
         self.send(404, {"error": "inconnu"})
 
+    def access(self, body):
+        """Connexion, déconnexion, choix ou changement du mot de passe, page laissée ouverte."""
+        ip, tok, m = self.client_address[0], self.session_token(), auth.mode()
+        ua = self.headers.get("User-Agent", "")
+        if self.path == "/api/logout":
+            auth.end_session(tok)
+            return self.send(200, {"ok": True}, cookie="")
+
+        def password_ok(pw):                # essais limités, comme la connexion
+            w = auth.wait_for(ip)
+            if w:
+                self.send(429, {"error": f"trop d'essais : réessayez dans {w} s", "wait": w})
+                return False
+            if auth.check_password(pw):
+                auth.succeeded(ip)
+                return True
+            auth.failed(ip)
+            self.send(403, {"error": "mot de passe incorrect", "wait": auth.wait_for(ip)})
+            return False
+
+        if self.path == "/api/login":
+            if m != "password":
+                return self.send(409, {"error": "la page n'a pas de mot de passe", "auth": m})
+            if not password_ok(body.get("password")):
+                return None
+            return self.send(200, {"ok": True}, cookie=auth.new_session(ua))
+        action = body.get("action")
+        if action == "logout_others":
+            if m != "password" or not auth.session_ok(tok):
+                return self.send(401, {"error": "mot de passe requis", "auth": m})
+            return self.send(200, {"ok": True, "closed": auth.end_others(tok)})
+        if action not in ("set", "open"):
+            return self.send(400, {"error": "action inconnue"})
+        if m == "password":                 # changement : session ouverte et mot de passe actuel redonné
+            if not auth.session_ok(tok):
+                return self.send(401, {"error": "mot de passe requis", "auth": m})
+            if not password_ok(body.get("current")):
+                return None
+        try:
+            if action == "set":
+                return self.send(200, {"ok": True, "auth": "password"}, cookie=auth.set_password(body.get("password"), ua))
+            auth.set_open()
+            return self.send(200, {"ok": True, "auth": "open"}, cookie="")
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+
     def wifi_cmd(self, body):
         """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""
         action = body.get("action")
@@ -776,11 +918,12 @@ class H(BaseHTTPRequestHandler):
         if left:
             self.close_connection = True
             return self.send(400, {"error": "envoi interrompu"})
-        try:
-            plugins.start_install("zip", b"".join(data))
-        except (ValueError, RuntimeError) as e:
-            return self.send(409 if isinstance(e, RuntimeError) else 400, {"error": str(e)})
-        self.send(202, {"ok": True})
+        if not url_install_allowed():
+            return self.send(403, {"error": "installation hors catalogue interdite (onglet Plugins)"})
+        try:                                # examinée seulement : installée après confirmation (empreinte)
+            return self.send(200, {"ok": True, "inspect": plugins.inspect("zip", b"".join(data))})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
 
     def plugin_cmd(self, body):
         """Plugins : installation (catalogue, adresse), activation, réglages, actions, désinstallation."""
@@ -788,12 +931,31 @@ class H(BaseHTTPRequestHandler):
         if self.plugin_api and action != "command":
             return self.send(403, {"error": "un plugin peut seulement déclencher les actions des autres plugins"})
         try:
-            if action == "install":
-                if body.get("url"):
-                    plugins.start_install("url", str(body["url"]).strip())
-                else:
-                    plugins.start_install("catalog", pid, downgrade=body.get("downgrade") is True)
+            if action in ("inspect", "install") and (body.get("url") or body.get("sha256")):
+                if not url_install_allowed():
+                    return self.send(403, {"error": "installation hors catalogue interdite (onglet Plugins)"})
+                if action == "inspect":     # 1. examinée : nom, droits, paquets, empreinte, montrés avant confirmation
+                    return self.send(200, {"ok": True, "inspect": plugins.inspect("url", str(body.get("url")).strip())})
+                if not body.get("sha256"):
+                    return self.send(400, {"error": "examinez d'abord l'archive (action « inspect »)"})
+                plugins.start_install("pending", str(body["sha256"]))     # 2. confirmée : ces octets-là
                 return self.send(202, {"ok": True})
+            if action == "install":
+                plugins.start_install("catalog", pid, downgrade=body.get("downgrade") is True)
+                return self.send(202, {"ok": True})
+            if action == "url_policy":      # installation hors catalogue : permise ou non
+                on = body.get("allow") is True
+                if on and auth.mode() == "password":    # la rouvrir demande le mot de passe, pas seulement une session
+                    ip = self.client_address[0]
+                    if auth.wait_for(ip):
+                        return self.send(429, {"error": "trop d'essais, réessayez plus tard"})
+                    if not auth.check_password(body.get("current")):
+                        auth.failed(ip)
+                        return self.send(403, {"error": "mot de passe incorrect"})
+                    auth.succeeded(ip)
+                with LOCK:
+                    update_kv(CONF, {"PLUGIN_URL_INSTALL": "1" if on else "0"})
+                return self.send(200, {"ok": True, "url_install": on})
             if action in ("enable", "disable"):
                 plugins.set_enabled(pid, action == "enable")
                 return self.send(200, {"ok": True})
@@ -816,10 +978,47 @@ class H(BaseHTTPRequestHandler):
         return self.send(400, {"error": "action inconnue"})
 
 
+def sd_notify(msg):
+    """Message à systemd (Type=notify, WatchdogSec) ; sans systemd : rien."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.sendto(msg.encode(), addr)
+    except OSError:
+        pass
+
+
+def watchdog():
+    """Chien de garde : la page se demande son propre état ; systemd la relance si elle ne répond plus."""
+    sd_notify("READY=1")
+    usec = int(os.environ.get("WATCHDOG_USEC", "0") or 0)
+    every = max(2.0, usec / 3e6) if usec else 10.0
+    while True:
+        try:
+            c = socket.create_connection(("127.0.0.1", PORT), timeout=5)
+            c.sendall(b"GET /api/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            if c.recv(16).startswith(b"HTTP/1.1 200"):
+                sd_notify("WATCHDOG=1")
+            c.close()
+        except OSError:
+            pass
+        time.sleep(every)
+
+
 def main():
     print(f"AudioPiRx, page web {VERSION} sur le port {PORT}", flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))      # arrêt : réglages en cours enregistrés
     os.makedirs(RUN, mode=0o755, exist_ok=True)
+    restore_conf(CONF, DSP_SAVED, EQ_SAVED)
+    try:
+        if auth.migrate_env():
+            print("Mot de passe de la page repris de AUDIOPIRX_WEB_PASSWORD", flush=True)
+    except OSError as e:
+        print("Accès :", e, flush=True)
     threading.stack_size(4 << 20)
     try:
         plugins.refresh_units()
@@ -836,7 +1035,8 @@ def main():
     except Exception as e:
         print("Wi-Fi :", e, flush=True)
     ThreadingHTTPServer.daemon_threads = True
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    srv = ThreadingHTTPServer((os.environ.get("AUDIOPIRX_WEB_BIND", "0.0.0.0"), PORT), H)
+    threading.Thread(target=watchdog, daemon=True).start()
     try:
         srv.serve_forever()
     finally:

@@ -1,0 +1,271 @@
+"""Moteur audio de bout en bout, sans Raspberry Pi ni carte son (Linux, intégration continue).
+
+Le « DAC » est une sortie ALSA « file » qui verse le son dans un tube vers un lecteur Python cadencé en temps réel ;
+le son entre par les anneaux des sources lues directement (VBAN, Sendspin), écrits ici comme le font les lecteurs.
+Vérifie : DAC absent au démarrage puis apparu (le moteur l'ouvre seul), chien de garde systemd (READY=1, WATCHDOG=1),
+sortie au bit près (compteur retrouvé tel quel, relevé « bitperfect »), mixage A+B (+C si le module snd-aloop est
+chargé), changement de source, arrêt propre ; puis le chien de garde de la source VBAN.
+
+    gcc -O2 -o /tmp/audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+    gcc -O2 -pthread -o /tmp/audiopirx-vban vban/audiopirx_vban.c -lasound -lm
+    python3 tests/test_engine.py /tmp/audiopirx-engine /tmp/audiopirx-vban
+
+Il faut pouvoir écrire dans /run/audiopirx-web, /run/audiopirx-vban, /run/audiopirx-sendspin et /run/audiopirx
+(créés par sudo sinon).
+"""
+import json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "engine"))
+import audiopirx_bus as bus  # noqa: E402
+
+ENGINE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/audiopirx-engine"
+VBAN = sys.argv[2] if len(sys.argv) > 2 else "/tmp/audiopirx-vban"
+RATE, FB = 48000, 8                                   # S32_LE stéréo : 8 octets par trame
+RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx")
+TMP = tempfile.mkdtemp(prefix="audiopirx-engine-")
+OUT = os.path.join(TMP, "out.raw")
+fails = 0
+
+
+def check(ok, what):
+    global fails
+    print(("ok    " if ok else "ÉCHEC ") + what, flush=True)
+    fails += not ok
+
+
+for d in RUNDIRS:
+    if not os.access(d, os.W_OK):
+        subprocess.run(["sudo", "-n", "install", "-d", "-o", str(os.getuid()), "-g", str(os.getgid()), d], check=True)
+os.environ.update(AUDIOPIRX_WEB_RUN="/run/audiopirx-web", AUDIOPIRX_DSP_SAVED=os.path.join(TMP, "dsp"),
+                  AUDIOPIRX_EQ_SAVED=os.path.join(TMP, "eq"), AUDIOPIRX_CONF=os.path.join(TMP, "conf"),
+                  AUDIOPIRX_AUTH=os.path.join(TMP, "auth.json"))
+sys.path.insert(0, os.path.join(ROOT, "web"))
+import audiopirx_web as w  # noqa: E402
+
+for f in ("dsp", "eq"):
+    try:
+        os.unlink(os.path.join("/run/audiopirx-web", f))
+    except OSError:
+        pass
+
+
+def settings(**kw):
+    """Réglages lus par le moteur (copie en direct de la page web), à partir des valeurs par défaut."""
+    d = w.dsp_clean({"zone1_eq": 0, **kw})
+    w.DSPSTORE.set(d)
+    time.sleep(0.6)                                   # relus toutes les 100 ms ; fondu éventuel
+
+
+# ------------------------------------------------ sortie : tube cadencé en temps réel, comme un vrai DAC
+SINK = os.path.join(TMP, "sink.py")
+with open(SINK, "w") as f:
+    f.write(f"""import sys, time
+out = open({OUT!r}, "ab", buffering=0)
+t0, n, step = time.monotonic(), 0, {RATE // 100 * FB}
+while True:
+    b = sys.stdin.buffer.read(step)
+    if not b:
+        break
+    out.write(b)
+    n += len(b)
+    d = t0 + n / {RATE * FB} - time.monotonic()
+    if d > 0:
+        time.sleep(d)
+""")
+ASOUNDRC = os.path.join(TMP, ".asoundrc")
+RC = f"""pcm.apxout {{
+    type file
+    slave.pcm "null"
+    file "|{sys.executable} {SINK}"
+    format "raw"
+}}
+"""
+open(ASOUNDRC, "w").close()                            # au démarrage : pas de DAC
+
+
+# ------------------------------------------------ messages au « systemd »
+NSOCK = os.path.join(TMP, "notify")
+ns = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+ns.bind(NSOCK)
+ns.settimeout(0.2)
+MSGS = []
+
+
+def notify_loop():
+    while True:
+        try:
+            MSGS.append((time.monotonic(), ns.recv(256).decode()))
+        except socket.timeout:
+            continue
+        except OSError:
+            return
+
+
+threading.Thread(target=notify_loop, daemon=True).start()
+
+
+def got(msg, since=0.0):
+    return [t for t, m in list(MSGS) if t >= since and msg in m.split("\n")]
+
+
+# ------------------------------------------------ sources : anneaux VBAN et Sendspin, écrits en temps réel
+A0, B_CONST, C_CONST = 0x100000, 3000, 5000           # A : compteur ; B, C : constantes (en 24 bits)
+
+
+class Feeder(threading.Thread):
+    def __init__(self, path, kind):
+        super().__init__(daemon=True)
+        self.wr, self.kind, self.n, self.stop = bus.Writer(path, RATE), kind, 0, False
+
+    def frames(self, k):
+        if self.kind == "count":
+            v = [(A0 + ((self.n + i) & 0xFFFFF)) << 8 for i in range(k)]
+            return struct.pack(f"<{2 * k}i", *[x for c in v for x in (c, -c)])
+        return struct.pack("<2i", B_CONST << 8, -(B_CONST << 8)) * k
+
+    def run(self):
+        t0, step = time.monotonic(), RATE // 100
+        while not self.stop:
+            self.wr.write(self.frames(step))
+            self.n += step
+            d = t0 + self.n / RATE - time.monotonic()
+            if d > 0:
+                time.sleep(d)
+        self.wr.close()
+
+
+def tail(secs):
+    """Dernières secondes de la sortie : liste de (gauche, droite) en 24 bits."""
+    with open(OUT, "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        n = min(size // FB, int(secs * RATE))
+        f.seek(size - n * FB - size % FB)
+        raw = f.read(n * FB)
+    v = struct.unpack(f"<{len(raw) // 4}i", raw)
+    return [(v[i] >> 8, v[i + 1] >> 8) for i in range(0, len(v), 2)], [(v[i], v[i + 1]) for i in range(0, len(v), 2)]
+
+
+def longest_count_run(fr):
+    """Plus longue suite de trames où la gauche avance de 1 et la droite est son opposé (compteur intact)."""
+    best = cur = 0
+    for i in range(1, len(fr)):
+        ok = fr[i][0] == fr[i - 1][0] + 1 and fr[i][1] == -fr[i][0]
+        cur = cur + 1 if ok else 0
+        best = max(best, cur)
+    return best
+
+
+def level():
+    try:
+        return json.load(open("/dev/shm/audiopirx-level"))
+    except (OSError, ValueError):
+        return {}
+
+
+fa = Feeder("/run/audiopirx-vban/audio", "count")
+fb = Feeder("/run/audiopirx-sendspin/audio", "const")
+fa.start()
+fb.start()
+settings(zone1_source="vban")
+
+env = {**os.environ, "HOME": TMP, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"}
+t_start = time.monotonic()
+eng = subprocess.Popen([ENGINE, "-d", "apxout", "-r", str(RATE), "-c", "2", "-x", "4096", "-P", "1024", "-t", "40",
+                        "-V", "40"], env=env, stdout=open(os.path.join(TMP, "engine.log"), "w"),
+                       stderr=subprocess.STDOUT)
+try:
+    time.sleep(2.5)
+    check(eng.poll() is None, "DAC absent : le moteur attend sans s'arrêter")
+    check(bool(got("READY=1")), "systemd : READY=1 dès le démarrage, même sans DAC")
+    check(len(got("WATCHDOG=1")) >= 2, "systemd : WATCHDOG=1 pendant l'attente du DAC")
+    with open(ASOUNDRC, "w") as f:                    # le DAC apparaît (carte branchée)
+        f.write(RC)
+    for _ in range(100):
+        if os.path.exists(OUT) and os.path.getsize(OUT) > RATE * FB:
+            break
+        time.sleep(0.1)
+    check(os.path.exists(OUT) and os.path.getsize(OUT) > RATE * FB, "DAC apparu : ouvert seul au nouvel essai")
+    time.sleep(3)
+
+    # Au bit près : le compteur de la source A ressort tel quel
+    fr, raw = tail(1.5)
+    run = longest_count_run(fr)
+    check(run >= RATE, f"sortie au bit près : compteur intact sur {run} trames d'affilée")
+    check(all(r[0] & 0xFF == 0 for r in raw[:1000]), "24 bits utiles, octet bas nul")
+    lv = level()
+    check(lv.get("bitperfect") == 1, f"relevé du moteur : bitperfect={lv.get('bitperfect')}")
+    t_play = time.monotonic()
+    time.sleep(1.5)
+    check(len(got("WATCHDOG=1", t_play)) >= 2, "systemd : WATCHDOG=1 pendant la lecture")
+
+    # Mixage A + B (+ C par le Loopback s'il existe)
+    loop = subprocess.run(["grep", "-q", "Loopback", "/proc/asound/cards"]).returncode == 0
+    aplay = None
+    if loop and shutil.which("aplay"):
+        cdata = os.path.join(TMP, "c.raw")
+        with open(cdata, "wb") as f:
+            f.write(struct.pack("<2i", C_CONST << 8, -(C_CONST << 8)) * (RATE * 30))
+        aplay = subprocess.Popen(["aplay", "-q", "-D", "hw:CARD=Loopback,DEV=0,SUBDEV=2", "-f", "S32_LE", "-r",
+                                  str(RATE), "-c", "2", "-t", "raw", cdata], stderr=subprocess.DEVNULL)
+        time.sleep(1)
+    settings(zone1_source="vban", zone1_mix_source="sendspin", zone1_mix2_source="airplay" if aplay else "none")
+    time.sleep(2)
+    fr, _ = tail(1.0)
+    add = B_CONST + (C_CONST if aplay else 0)
+    shifted = [(l - add, r + add) for l, r in fr]
+    run = longest_count_run(shifted)
+    check(run >= RATE // 2, f"mixage A+B{'+C' if aplay else ''} : somme exacte sur {run} trames d'affilée")
+    if not aplay:
+        print("info  source C (Loopback) non vérifiée : module snd-aloop absent", flush=True)
+    else:
+        aplay.terminate()
+
+    # Changement de source : la zone passe à Sendspin seul
+    settings(zone1_source="sendspin", zone1_mix_source="none", zone1_mix2_source="none")
+    time.sleep(1.5)
+    fr, _ = tail(0.5)
+    check(all(l == B_CONST and r == -B_CONST for l, r in fr), "changement de source : Sendspin seul en sortie")
+    settings(zone1_source="vban")
+    time.sleep(1.5)
+    fr, _ = tail(0.5)
+    check(longest_count_run(fr) >= RATE // 4, "retour à VBAN : compteur de nouveau en sortie")
+
+    # Arrêt propre
+    eng.send_signal(signal.SIGTERM)
+    try:
+        code = eng.wait(5)
+    except subprocess.TimeoutExpired:
+        eng.kill()
+        code = None
+    check(code == 0, f"arrêt propre sur SIGTERM (code {code})")
+finally:
+    if eng.poll() is None:
+        eng.kill()
+    fa.stop = fb.stop = True
+    time.sleep(0.1)
+    if fails:
+        print(open(os.path.join(TMP, "engine.log")).read()[-3000:])
+
+# ------------------------------------------------ source VBAN : chien de garde
+MSGS.clear()
+vb = subprocess.Popen([VBAN, "-p", str(20000 + os.getpid() % 20000), "-s", "Stream1", "-l", "20", "-r", str(RATE),
+                       "-B", os.path.join(TMP, "vban-ring"), "-D", "null"],
+                      env={**os.environ, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"},
+                      stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+try:
+    time.sleep(2.5)
+    check(vb.poll() is None, "source VBAN en marche, sans paquet")
+    check(bool(got("READY=1")) and len(got("WATCHDOG=1")) >= 2, "source VBAN : READY=1 puis WATCHDOG=1")
+finally:
+    vb.terminate()
+    try:
+        vb.wait(5)
+    except subprocess.TimeoutExpired:
+        vb.kill()
+    ns.close()
+    shutil.rmtree(TMP, ignore_errors=True)
+
+print(f"\n{'Tout est bon' if not fails else 'À corriger'} : {fails} échec(s)")
+sys.exit(1 if fails else 0)

@@ -9,11 +9,16 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 - dépendances Python éventuelles (requirements.txt) dans un environnement à part (.venv), installées
   sous l'utilisateur nobody : le code téléchargé ne s'exécute jamais en root ;
 - paquets Debian éventuels (« apt » dans plugin.json : bibliothèque Opus, numpy, flac…) installés avec le
-  plugin depuis les dépôts du système : rien n'est installé pour un plugin tant qu'on ne l'ajoute pas.
+  plugin depuis les dépôts du système : rien n'est installé pour un plugin tant qu'on ne l'ajoute pas. Pour un
+  plugin venu d'ailleurs que le catalogue, seulement des paquets d'une liste connue (APT_ALLOWED, plus ceux des
+  plugins fournis) : apt tourne en root, un paquet quelconque donnerait la main sur tout le Pi ;
+- plugin venu d'une adresse ou d'une archive : examiné d'abord (inspect : nom, version, droits, paquets, empreinte
+  SHA-256), puis installé seulement si l'on confirme, depuis les octets mêmes qui ont été examinés.
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, zipfile
+import hashlib, hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, \
+    zipfile
 
 import audiopirx_hardware as hardware
 import audiopirx_systemd as systemd
@@ -53,6 +58,15 @@ ON_CHANGE = None                            # rappelé après installation, acti
 TYPES = ("text", "password", "number", "bool", "select", "url")
 INTERP = {"python3": "/usr/bin/python3", "sh": "/bin/sh", "bash": "/bin/bash"}
 MAX_ZIP = 20 << 20                  # archive envoyée ou téléchargée
+# Paquets Debian permis aux plugins qui ne viennent pas du catalogue (en plus de ceux des plugins fournis) :
+# bibliothèques et outils courants, sans service qui écoute le réseau ni droit particulier
+APT_ALLOWED = frozenset((
+    "python3-numpy", "python3-scipy", "python3-serial", "python3-requests", "python3-aiohttp", "python3-websockets",
+    "python3-paho-mqtt", "python3-yaml", "python3-gpiozero", "python3-lgpio", "python3-rpi-lgpio", "python3-smbus2",
+    "python3-spidev", "python3-dbus", "python3-gi", "python3-pil", "python3-mutagen", "python3-zeroconf",
+    "libopus0", "libflac12t64", "libsamplerate0", "libsndfile1", "libasound2-plugins", "flac", "sox", "opus-tools",
+    "alsa-utils", "ir-keytable", "lirc", "i2c-tools", "mpg123", "jq", "curl"))
+PENDING_S = 900                     # archive examinée : installable pendant 15 min
 MAX_UNZIPPED = 64 << 20             # contenu décompressé
 MAX_FILES = 2000
 STATUS_MAX_AGE = 30                 # s : au-delà, l'état publié par le plugin est périmé
@@ -185,7 +199,7 @@ def read_from_plugin(path, limit=1 << 16):
     """Contenu d'un fichier écrit par un plugin, ou None : fichier ordinaire seulement (ni lien, ni tube nommé
     qui bloquerait la lecture), taille bornée."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
         return None
     try:
@@ -206,6 +220,19 @@ def write_atomic(path, txt, mode=0o644):
         os.fsync(f.fileno())
     os.chmod(tmp, mode)
     os.replace(tmp, path)
+    _fsync_dir(os.path.dirname(path))
+
+
+def _fsync_dir(d):
+    """Le renommage lui-même est forcé sur la carte SD (sinon une coupure peut laisser l'ancien fichier, ou aucun)."""
+    try:
+        fd = os.open(d or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- plugin.json
@@ -821,11 +848,12 @@ def _plugin_root(d):
     raise ValueError("plugin.json introuvable à la racine de l'archive")
 
 
-def _download(url):
+def _download(url, log=True):
     mt = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url)
     if mt:                                  # adresse d'un dépôt GitHub : archive de sa branche principale
         url = f"https://github.com/{mt.group(1)}/{mt.group(2)}/archive/HEAD.zip"
-    _job_log(f"Téléchargement de {url}\n")
+    if log:
+        _job_log(f"Téléchargement de {url}\n")
     req = urllib.request.Request(url, headers={"User-Agent": "AudioPiRx"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -908,6 +936,73 @@ def _pip(src, old):
         os.chown(venv, 0, 0)
 
 
+def apt_allowed():
+    """Paquets Debian permis à un plugin venu d'ailleurs que le catalogue."""
+    allow = set(APT_ALLOWED)
+    try:
+        for e in os.listdir(CATALOG):
+            try:
+                allow.update(manifest_cached(os.path.join(CATALOG, e))["apt"])
+            except (ValueError, OSError, KeyError, TypeError):
+                pass
+    except OSError:
+        pass
+    return allow
+
+
+_PENDING = {}                       # empreinte SHA-256 -> {"t", "data", "source", "info"}
+
+
+def inspect(kind, payload):
+    """Archive d'une adresse (kind « url ») ou envoyée (« zip ») : téléchargée, ouverte et vérifiée sans rien
+    installer ni exécuter. Renvoie ce qu'il faut montrer avant de confirmer : nom, version, droits demandés,
+    paquets Debian (et ceux refusés), empreinte SHA-256 à renvoyer pour installer."""
+    if kind == "url":
+        _check_url(payload)
+        data, source = _download(payload, log=False), payload
+    else:
+        data, source = payload, "archive envoyée"
+    sha = hashlib.sha256(data).hexdigest()
+    tmp = tempfile.mkdtemp(prefix="audiopirx-inspect-")
+    try:
+        _unzip(data, os.path.join(tmp, "p"))
+        base = _plugin_root(os.path.join(tmp, "p"))
+        m = load_manifest(base)
+        pip = os.path.isfile(os.path.join(base, "requirements.txt"))
+        pip_list = []
+        if pip:
+            with open(os.path.join(base, "requirements.txt"), encoding="utf-8", errors="replace") as f:
+                pip_list = [ln.strip()[:80] for ln in f.read(1 << 14).splitlines()
+                            if ln.strip() and not ln.strip().startswith("#")][:40]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    allow = apt_allowed()
+    cur = None
+    if m["id"] in installed_ids():
+        try:
+            cur = load_manifest(os.path.join(ROOT, m["id"]))["version"]
+        except (ValueError, OSError):
+            cur = "?"
+    info = {"sha256": sha, "source": source, "size": len(data), "id": m["id"], "name": m["name"],
+            "version": m["version"], "description": m["description"], "author": m["author"],
+            "homepage": m["homepage"], "api": m["api"], "dsp": m["dsp"], "groups": m["groups"],
+            "hardware": sorted(m["hardware"]), "apt": m["apt"], "apt_refused": [p for p in m["apt"] if p not in allow],
+            "pip": pip_list, "installed": cur, "catalog": os.path.isfile(os.path.join(CATALOG, m["id"], "plugin.json"))}
+    now = time.time()
+    with LOCK:
+        for k in [k for k, v in _PENDING.items() if now - v["t"] > PENDING_S]:
+            del _PENDING[k]
+        while len(_PENDING) >= 3:
+            del _PENDING[min(_PENDING, key=lambda k: _PENDING[k]["t"])]
+        _PENDING[sha] = {"t": now, "data": data, "source": source, "info": info}
+    return info
+
+
+def _check_url(url):
+    if not isinstance(url, str) or len(url) > 500 or not re.match(r"^https?://[^\s\"'<>\\]+$", url):
+        raise ValueError("adresse http:// ou https:// attendue")
+
+
 def _install(kind, payload):
     os.makedirs(ROOT, exist_ok=True)
     stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
@@ -918,12 +1013,16 @@ def _install(kind, payload):
             shutil.copytree(src, os.path.join(stage, "p"), symlinks=True,
                             ignore=shutil.ignore_patterns("__pycache__", ".venv", ".state", ".run"))
             base = os.path.join(stage, "p")
-        else:
-            data = _download(payload) if kind == "url" else payload
-            _unzip(data, os.path.join(stage, "p"))
+        else:                               # « pending » : les octets examinés et confirmés (inspect)
+            _job_log(f"Archive {payload['source']} (SHA-256 {payload['sha256']})\n")
+            _unzip(payload["data"], os.path.join(stage, "p"))
             base = _plugin_root(os.path.join(stage, "p"))
         m = load_manifest(base)
         _job(id=m["id"], msg=f"Installation de {m['name']} {m['version']}…")
+        if kind != "catalog":
+            bad = [p for p in m["apt"] if p not in apt_allowed()]
+            if bad:
+                raise ValueError("paquets Debian refusés (hors de la liste permise aux plugins) : " + ", ".join(bad))
         _fix_perms(base)
         dest = os.path.join(ROOT, m["id"])
         _apt(m["apt"])
@@ -969,9 +1068,9 @@ def version_cmp(a, b):
 
 
 def start_install(kind, payload, downgrade=False):
-    """kind : catalog (payload : id), url (adresse d'une archive ZIP ou d'un dépôt GitHub), zip (octets).
-    Depuis le catalogue, revenir à une version plus ancienne que celle installée (envoyée par ZIP ou adresse)
-    demande downgrade=True : sinon un clic sur « Mettre à jour » pourrait défaire une mise à jour."""
+    """kind : catalog (payload : id) ou pending (payload : empreinte SHA-256 d'une archive examinée par inspect et
+    confirmée). Depuis le catalogue, revenir à une version plus ancienne que celle installée (envoyée par ZIP ou
+    adresse) demande downgrade=True : sinon un clic sur « Mettre à jour » pourrait défaire une mise à jour."""
     with LOCK:
         if JOB.get("state") == "running":
             raise RuntimeError("une installation est déjà en cours")
@@ -986,9 +1085,16 @@ def start_install(kind, payload, downgrade=False):
                 new = cur = None
             if version_cmp(new, cur) == -1:
                 raise ValueError(f"la version installée ({cur}) est plus récente que celle du catalogue ({new})")
-        if kind == "url" and (not isinstance(payload, str) or len(payload) > 500
-                              or not re.match(r"^https?://[^\s\"'<>\\]+$", payload)):
-            raise ValueError("adresse http:// ou https:// attendue")
+        if kind == "pending":
+            p = _PENDING.get(payload) if isinstance(payload, str) else None
+            if not p or time.time() - p["t"] > PENDING_S:
+                raise ValueError("archive à examiner de nouveau (examen de plus de 15 min, ou inconnu)")
+            if p["info"]["apt_refused"]:
+                raise ValueError("paquets Debian refusés : " + ", ".join(p["info"]["apt_refused"]))
+            del _PENDING[payload]
+            payload = {"data": p["data"], "source": p["source"], "sha256": p["info"]["sha256"]}
+        elif kind != "catalog":
+            raise ValueError("installation : catalogue, ou archive examinée puis confirmée")
         JOB.clear()
         JOB.update(id=None, state="running", msg="Préparation…", log="", t=time.time())
     threading.Thread(target=_install, args=(kind, payload), daemon=True).start()

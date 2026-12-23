@@ -142,7 +142,22 @@ def _write(path, text, mode=None):
         if mode is not None and hasattr(os, "fchmod"):
             os.fchmod(f.fileno(), mode)
         f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, path)
+    _fsync_dir(os.path.dirname(path))
+
+
+def _fsync_dir(d):
+    """Le renommage lui-même est forcé sur la carte SD (sinon une coupure peut laisser l'ancien fichier, ou aucun)."""
+    try:
+        fd = os.open(d or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
 
 
 def _headers(url):

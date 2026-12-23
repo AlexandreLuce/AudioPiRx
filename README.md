@@ -139,6 +139,15 @@ sudo reboot
 Puis ouvrez `http://<nom-du-pi>/` (ou son adresse IP). Les réglages du matériel sont dans `/etc/default/audiopirx`
 (relancer `sudo ./install.sh` après un changement de DAC ou de sortie) ; tout le reste se règle dans la page.
 
+**Accès à la page.** À la première ouverture, la page demande de choisir un mot de passe (8 caractères au moins), ou
+de la laisser ouverte à tout le réseau local (choix à faire explicitement). Le Pi n'en garde qu'une empreinte scrypt,
+dans `/etc/audiopirx/web-auth.json` (root seul). Chaque appareil reste connecté 30 jours après sa dernière visite
+(cookie `HttpOnly`, `SameSite=Strict`), pages des plugins comprises ; après 5 essais faux, attente de 30 s, doublée à
+chaque nouvel essai faux. Onglet Système, « Accès à la page » : changer ou retirer le mot de passe, déconnecter les
+autres appareils. Les scripts (Home Assistant…) s'identifient en HTTP « Basic » avec le même mot de passe. Mot de
+passe oublié : `sudo python3 /opt/audiopirx-web/audiopirx_auth.py --reset`, puis rechargez la page. Un mot de passe
+mis dans l'ancienne unité (`AUDIOPIRX_WEB_PASSWORD`) est repris à la mise à jour, puis retiré de l'unité.
+
 L'installation compile le moteur, installe les lecteurs des sources demandées (`snapclient`, `shairport-sync`,
 `gmediarender`, `bluez-alsa-utils`), charge le module `snd-aloop`, déclare le DAC dans `/boot/firmware/config.txt`,
 crée `/etc/alsa/conf.d/60-audiopirx.conf` et les services `audiopirx-*`.
@@ -170,6 +179,11 @@ en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
 ## Plugins
 
 Onglet Plugins de la page : installation depuis le catalogue (fourni avec AudioPiRx) ou depuis une archive ZIP.
+Une archive venue d'une adresse est d'abord examinée sans rien installer : nom, version, droits demandés, paquets
+Debian et dépendances Python, empreinte SHA-256 ; elle n'est installée (ces octets-là) qu'après confirmation. Les
+paquets Debian d'un plugin hors catalogue doivent figurer dans une liste connue (`APT_ALLOWED` de
+`web/audiopirx_plugins.py`, plus ceux des plugins fournis) : apt tourne en root. Une case de l'onglet interdit tout
+plugin hors catalogue (`PLUGIN_URL_INSTALL=0` dans `/etc/default/audiopirx`) ; la rouvrir demande le mot de passe.
 Égaliseurs, filtre et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Égaliseurs » est
 allumé (chaîne : paramétrique, 10 bandes, filtre, écho, réverbération), tant que leur plugin est activé.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
@@ -196,6 +210,8 @@ d'AudioPiTx.
 | `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
 | `/etc/default/audiopirx-eq`          | égaliseurs, filtre résonant, écho et réverbération                      |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
+| `/etc/audiopirx/web-auth.json`       | accès à la page : empreinte du mot de passe, sessions (root seul)       |
+| `*.bak` à côté de chaque réglage     | copie de secours, reprise si le fichier est vide après une coupure      |
 | `/var/lib/audiopirx/src`             | sources installées et précédentes (retour à la version d'avant)         |
 | `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |
 | `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
@@ -228,6 +244,10 @@ Il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. Avant de publi
   matrice ? Journal : `journalctl -u audiopirx-engine -n 50`.
 - **DAC USB débranché** : le moteur s'arrête, systemd le relance et il attend la carte (nouvel essai toutes les
   5 s), même rebranchée sur un autre port.
+- **Moteur, source VBAN ou page figés** : chien de garde systemd (`WatchdogSec`) ; le moteur et VBAN font signe
+  chaque seconde, la page s'interroge elle-même ; sans signe de vie (10 s, 60 s pour la page), relancés seuls.
+- **Coupure de courant** : chaque réglage est forcé sur la carte SD (`fsync`) avec une copie `.bak` ; un fichier
+  retrouvé vide au démarrage est remplacé par sa copie.
 - **DAC introuvable** : overlay dans `/boot/firmware/config.txt` (`DAC_OVERLAY`), `aplay -l`, `DAC_DEVICE`.
 - **Craquements** : « Incidents » de l'onglet Statut ; augmentez `RX_BUFSIZE` / `RX_PERIOD`.
 - **VBAN haché en Wi-Fi** : la réserve grandit seule (affichée dans Sources) ; pour partir plus haut, `VBAN_LATENCY=40`.
@@ -238,9 +258,14 @@ Il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. Avant de publi
 ```sh
 gcc -O2 -Wall -o test_dsp engine/test_dsp.c -lm && ./test_dsp     # filtres, matrice, zones, égaliseurs, latence
 python3 tests/test_web.py                                         # réglages de la page web
+python3 tests/test_api.py                                         # page de bout en bout : adresses, refus, accès
+python3 tests/test_engine.py ./audiopirx-engine ./audiopirx-vban  # moteur de bout en bout (Linux)
 ```
 
 La CI GitHub compile le moteur et la source VBAN avec `-Wall -Wextra -Werror` et lance ces tests à chaque envoi.
+`test_engine.py` remplace le DAC par une sortie ALSA « file » vers un tube cadencé en temps réel et dépose le son
+dans les anneaux VBAN et Sendspin : sortie au bit près, mixage A + B (+ C si `snd-aloop` est chargé), changement de
+source, DAC absent puis apparu, chien de garde.
 
 ---
 
