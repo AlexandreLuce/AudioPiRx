@@ -237,7 +237,7 @@ static int src_open(srcs_t *S, int i, unsigned rate, snd_pcm_uframes_t period)
     src_t *s = &S->s[i];
     snd_pcm_format_t fmt;
     snd_pcm_uframes_t per = period, buf = period * 16;
-    char dev[64], why[160];
+    char dev[80], why[160];             /* nom de carte (32) + "hw:CARD=,DEV=1,SUBDEV=" + numéro */
     int e = 0;
     snprintf(dev, sizeof dev, "hw:CARD=%s,DEV=1,SUBDEV=%d", S->card, i);
     if ((e = snd_pcm_open(&s->pcm, dev, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK)) < 0) {
