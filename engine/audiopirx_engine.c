@@ -67,7 +67,7 @@
 #include "reserve.h"
 #include "sdnotify.h"
 
-#define VERSION     "0.2.2"
+#define VERSION     "0.2.3"
 #define NSRC        8
 #define NZ          DSP_MAX_ZONES
 #define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */

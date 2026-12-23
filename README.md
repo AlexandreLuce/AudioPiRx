@@ -21,9 +21,9 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie et zones : chaîne audio, zones activées, matrice de sortie et réponse des filtres Linkwitz-Riley">
 </p>
 
-> **Version 0.2.2 (préversion), essais sur deux Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits et sur
-> une carte I2S analogique + optique (PCM5122 + WM8804), page protégée par mot de passe, Sendspin (Music Assistant),
-> AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
+> **Version 0.2.3 (préversion), essais sur deux Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits et sur
+> une carte I2S analogique + optique (PCM5122 + WM8804), les deux cartes jouant ensemble, page protégée par mot de
+> passe, Sendspin (Music Assistant), AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
 > traitement du son et la latence sont vérifiés par des tests automatiques
 > ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)). Restent à valider : rattrapage d'horloge sur de longues
 > écoutes, Bluetooth, Spotify, encodeur AC-3 (voir la [feuille de route](TODO.md)). [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
