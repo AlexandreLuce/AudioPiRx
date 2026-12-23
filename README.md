@@ -32,8 +32,8 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   ses autres lecteurs, son intact lu directement par le moteur), VBAN (AudioPiTx, Voicemeeter), Snapcast
   (multipièce synchronisé, Music Assistant), AirPlay (iPhone, Mac), DLNA (Windows, BubbleUPnP, Music Assistant),
   Bluetooth (A2DP, appairage sans code). La dernière source qui se met à jouer prend la main.
-- 🏠 **Jusqu'à 4 zones en même temps** : chaque zone écoute sa source (auto ou imposée), a son volume, et alimente
-  ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
+- 🏠 **Jusqu'à 4 zones en même temps** (nombre de zones activées choisi dans l'onglet Sortie) : chaque zone écoute
+  sa source (auto ou imposée), a son volume, et alimente ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
 - 🎚️ **Console de mixage** (onglet Mixage, dans le style de la console d'AudioPiTx) : par zone, une platine A, une
   platine B (seconde source mélangée, par exemple les annonces d'un téléphone sur la musique), un crossfader de DJ, un
   fader master gradué en dB, des vumètres et la sourdine ; égaliseurs en boutons rotatifs et faders, en service zone

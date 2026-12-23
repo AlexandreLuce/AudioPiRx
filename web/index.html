@@ -68,6 +68,18 @@ pre { background:#0b1015; padding:10px; border-radius:8px; max-height:260px; ove
 .err { color:var(--bad); } .muted { color:var(--dim); }
 .geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
 .geq input { writing-mode:vertical-lr; direction:rtl; height:120px; width:24px; min-width:0; flex:none; }
+/* Sortie : zones activées */
+.zcount { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+.zcount button { display:flex; flex-direction:column; align-items:center; gap:8px; padding:14px 8px; border-radius:14px; border:1px solid var(--line); background:var(--in);
+  color:var(--dim); font:600 14px system-ui, sans-serif; cursor:pointer; transition:.2s; }
+.zcount button b { font:800 26px/1 system-ui, sans-serif; color:var(--txt); }
+.zcount button:hover { border-color:rgba(255,255,255,.25); color:var(--txt); }
+.zcount button[aria-checked=true] { border-color:var(--acc); color:var(--txt); background:rgba(45,212,191,.1); box-shadow:0 0 18px rgba(45,212,191,.18); }
+.zdots { display:flex; gap:4px; } .zdots i { width:10px; height:10px; border-radius:50%; }
+.zcount button:not([aria-checked=true]) .zdots i { opacity:.45; }
+.zlist { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px; }
+.zitem { display:flex; flex-direction:column; gap:3px; padding:10px 12px; border-radius:12px; background:var(--in); border:1px solid var(--line); border-left:3px solid var(--z); min-width:0; }
+.zitem b { color:var(--z); font-size:14px; } .zitem span { font-size:14px; } .zitem small { color:var(--dim); font-size:12px; } .zitem small.warn { color:var(--warn); }
 /* ---------- Mixage : console, comme celle d'AudioPiTx (cartes déplaçables et repliables, boutons rotatifs, faders) */
 #tab-mix { grid-column:1 / -1; display:flex; flex-direction:column; gap:16px; } #tab-mix[hidden] { display:none; }
 #tab-mix > .card { position:relative; margin:0; padding:20px; border-radius:18px; }
@@ -259,13 +271,18 @@ footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
   <!-- ======================================================== Sortie -->
   <section class="tab" id="tab-sortie" hidden>
     <div class="card wide">
+      <h2>Zones activées</h2>
+      <div class="zcount" id="zCount" role="radiogroup" aria-label="Nombre de zones activées"></div>
+      <div class="zlist" id="zList"></div>
+      <p class="hint">Une zone joue une source (et sa source mélangée, onglet Mixage) sur ses voies du DAC. Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Une zone désactivée se tait et libère sa source.</p>
+    </div>
+    <div class="card wide">
       <h2>Modèles <span class="pill" id="hwPill"></span></h2>
       <div class="presets" id="presets"></div>
       <p class="hint">Un modèle remplit la matrice ci-dessous ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx).</p>
     </div>
     <div class="card wide">
       <h2>Matrice de sortie
-        <span class="muted" style="font-weight:400;font-size:13px">zones</span><div class="seg" id="nZones"></div>
         <span class="muted" style="font-weight:400;font-size:13px">pente</span><div class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></div>
       </h2>
       <table class="mx" id="mx"></table>
@@ -479,8 +496,6 @@ const bandTxt = o => o.src === "off" ? "—" : !o.hp && !o.lp ? "pleine bande" :
 function out(i) { const d = DSP, k = `out${i + 1}_`; return { zone: d[k + "zone"], src: d[k + "src"], hp: d[k + "hp"], lp: d[k + "lp"], gain: d[k + "gain_db"], delay: d[k + "delay_ms"], inv: d[k + "invert"], sub: d[k + "subsonic"], name: d[k + "name"] }; }
 function renderMatrix() {
   const d = DSP, n = nch(), nz = d.zones;
-  $("#nZones").innerHTML = Array.from({ length: NZ }, (_, i) => `<button data-v="${i + 1}" class="${nz === i + 1 ? "on" : ""}">${i + 1}</button>`).join("");
-  $$("#nZones button").forEach(b => b.onclick = () => setDsp({ zones: +b.dataset.v, preset: "" }));
   $$("#slope button").forEach(b => { b.classList.toggle("on", b.dataset.v === d.xo_slope); b.onclick = () => setDsp({ xo_slope: b.dataset.v }); });
   let h = `<tr><th></th>${Array.from({ length: nz }, (_, z) => `<th colspan="3" class="zh" style="border-color:${ZCOL[z]}">Zone ${z + 1}<br><span class="muted">${esc(SRC_LABEL[(ST?.engine?.zones || [])[z]?.source] || "")}</span></th>`).join("")}<th></th><th></th><th></th></tr>
     <tr><th style="text-align:left">Voie du DAC</th>${Array.from({ length: nz }, () => "<th>G</th><th>D</th><th>G+D</th>").join("")}<th>Bande</th><th>Gain · retard</th><th>Niveau</th></tr>`;
@@ -603,7 +618,20 @@ function draw() {
     curve("#e6edf3", f => db(ids.map(i => H(plans[i], f)).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0])), 1.5, [6, 5]);
   $("#legend").innerHTML = leg.join(" · ") + (Object.values(groups).some(v => v.length > 1) ? " · <b>pointillés</b> : somme des voies d'une même entrée (sans les retards)" : "");
 }
-function renderOut() { if (!DSP || !ST || $("#tab-sortie").hidden) return; renderPresets(); renderMatrix(); renderEditor(); draw(); }
+/* ---------- zones activées : 1 à 4, chacune avec sa couleur, ses voies du DAC et sa source */
+function renderZoneCount() {
+  const d = DSP, nz = d.zones, zs = ST.engine?.zones || [];
+  $("#zCount").innerHTML = Array.from({ length: NZ }, (_, i) => `<button type="button" role="radio" aria-checked="${nz === i + 1}" data-nz="${i + 1}">
+    <span class="zdots">${Array.from({ length: i + 1 }, (_, j) => `<i style="background:${ZCOL[j]}"></i>`).join("")}</span><b>${i + 1}</b> zone${i ? "s" : ""}</button>`).join("");
+  $$("#zCount [data-nz]").forEach(b => b.onclick = () => { if (+b.dataset.nz !== DSP.zones) setDsp({ zones: +b.dataset.nz, preset: "" }); });
+  $("#zList").innerHTML = Array.from({ length: nz }, (_, i) => {
+    const z = i + 1, zi = zs[i] || {}, outs = Array.from({ length: nch() }, (_, o) => o).filter(o => d[`out${o + 1}_zone`] === z && d[`out${o + 1}_src`] !== "off");
+    const src = [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || (d[`zone${z}_source`] === "auto" ? "auto · silence" : (SRC_LABEL[d[`zone${z}_source`]] || "") + " · en attente");
+    return `<div class="zitem" style="--z:${ZCOL[i]}"><b>Zone ${z}</b><span>${esc(src)}</span>
+      <small class="${outs.length ? "" : "warn"}">${outs.length ? outs.map(o => esc(d[`out${o + 1}_name`] || chanLabel(o))).join(" · ") : "aucune voie : à relier dans la matrice"}</small></div>`;
+  }).join("");
+}
+function renderOut() { if (!DSP || !ST || $("#tab-sortie").hidden) return; renderZoneCount(); renderPresets(); renderMatrix(); renderEditor(); draw(); }
 
 /* ---------- widgets de la console (repris d'AudioPiTx) : boutons rotatifs, faders, vumètres */
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
