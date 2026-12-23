@@ -1,0 +1,4 @@
+# Analyse du Python par ruff (CI) : erreurs et noms inutilisés, règles par défaut
+target-version = "py311"
+line-length = 120
+extend-exclude = ["sendspin/vendor"]

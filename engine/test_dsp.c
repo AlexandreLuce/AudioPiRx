@@ -618,7 +618,7 @@ static double tone_gain(const double tdb[MIX_NS][TONE_NB], double f)
                 if (fabs((double)a[i]) > pk)
                     pk = fabs((double)a[i]);
     }
-    return 20.0 * log10(pk / 1.0e8);
+    return 20.0 * log10(pk / 1.0e8 + 1.0e-12);
 }
 
 /* Mélange des sources d'une zone (page Mixage) : intact au bit près sans B ni C, somme exacte, arrondi doux au-delà
