@@ -4,37 +4,125 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (0.1 en cours).
+essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.2.1**,
+préversion).
 
-- [ ] **1. Premiers essais sur Raspberry Pi** (DAC I2S stéréo, Pi 3, 4 et 5)
-- [ ] **2. Réglage du rattrapage d'horloge et de la latence**
-- [ ] **3. Sortie optique multicanal AC-3 5.1**
-- [x] **4. Lecteur Sendspin pour Music Assistant** (reste : essais avec Music Assistant)
-- [ ] **5. Spotify Connect (librespot)**
-- [ ] **6. Rééchantillonneur fin pour VBAN direct**
-- [ ] **7. DAC 8 voies et cartes USB multicanal**
-- [ ] **8. Relecture des plugins repris d'AudioPiTx**
-- [ ] **9. Plugins propres au récepteur** (relais d'ampli, MIDI, enregistreur)
-- [ ] **10. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone)
-- [ ] **11. Wiki de documentation**
+## Où en est le projet (0.2.1)
+
+Essayé sur un **Raspberry Pi 3 B** (Debian 13 trixie 64 bits, Wi-Fi seul) avec un **DAC USB 16 bits** :
+installation et mise à jour par `install.sh`, moteur (une zone, 2 voies), Sendspin depuis Music Assistant, services
+AirPlay, DLNA, Snapcast et VBAN en marche, égaliseurs, filtre, écho et réverbération, page web (5 onglets), Wi-Fi et
+point d'accès de secours, sauvegarde, débranchement et rebranchement du DAC. Le traitement du son (mélange,
+correcteurs, filtres, matrice, au bit près) est vérifié par les tests automatiques (CI) et sur le Pi.
+
+Pas encore vérifié : DAC I2S, Pi 4, Pi 5, Pi Zero 2 W, système 32 bits, plusieurs zones jouant ensemble sur un vrai
+DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
+
+## Chantiers
+
+- [ ] **1. Solidité pour la production** (sécurité, fiabilité, tests) — *priorité, avant la 1.0*
+- [ ] **2. Essais sur le matériel** (DAC I2S, Pi 4, 5 et Zero 2 W, chaque source, plusieurs zones)
+- [ ] **3. Réglage du rattrapage d'horloge et de la latence**
+- [ ] **4. Sortie optique multicanal AC-3 5.1**
+- [x] **5. Lecteur Sendspin pour Music Assistant** (reste : synchronisation avec d'autres lecteurs)
+- [ ] **6. Spotify Connect (librespot)**
+- [ ] **7. Rééchantillonneur fin pour VBAN direct**
+- [ ] **8. DAC 8 voies et cartes USB multicanal**
+- [ ] **9. Relecture des plugins repris d'AudioPiTx**
+- [ ] **10. Plugins propres au récepteur** (relais d'ampli, enregistreur ; MIDI fait)
+- [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
+- [ ] **12. Wiki de documentation**
 
 ---
 
-## 1. Premiers essais sur Raspberry Pi
+## 1. Solidité pour la production
 
-Rien n'a encore été joué sur du vrai matériel : le traitement du son et la latence sont vérifiés par les tests
-automatiques (CI), le reste doit l'être sur un Pi.
+Bilan de la relecture faite pour la 0.2.1. Chaque point est classé : **P1** à faire avant la 1.0 (risque de perte de
+réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable pour la 1.0, **P3** confort.
 
-À faire :
-- installation propre sur Raspberry Pi OS Lite trixie, 32 et 64 bits ;
+### Sécurité
+
+- **P1 — Mot de passe de la page.** Aujourd'hui la page est ouverte à tout le réseau local par défaut
+  (`AUDIOPIRX_WEB_PASSWORD` vide) ; or elle peut redémarrer le Pi, changer le Wi-Fi, restaurer une sauvegarde et
+  installer des plugins. À faire : mot de passe demandé à la première ouverture (ou à l'installation), gardé haché
+  (pbkdf2 ou scrypt) dans un fichier lisible par root seul, et non plus en clair dans
+  `audiopirx-web.service` (lisible par tous) ; session par cookie `HttpOnly` / `SameSite=Strict` au lieu de
+  l'authentification HTTP « Basic » ; limite des essais.
+- **P1 — Plugins installés depuis une adresse.** Une archive ZIP quelconque peut déclarer des paquets Debian
+  installés par root (`apt-get install`). À faire : n'accepter que les paquets d'une liste connue, demander
+  confirmation (liste des paquets et des droits « api » du plugin) avant l'installation, option pour interdire les
+  adresses (catalogue fourni seul).
+- **P2 — Page et moteur en root.** La page tourne en root (port 80, systemctl, nmcli, reboot) et le moteur aussi.
+  À faire : moteur sous un utilisateur `audiopirx` (groupes `audio`, priorité temps réel par `LimitRTPRIO`) ; page
+  sous un utilisateur dédié, port 80 par `AmbientCapabilities=CAP_NET_BIND_SERVICE`, actions privilégiées par une
+  petite liste de commandes autorisées (polkit ou sudoers) ; durcissement systemd de tous les services
+  (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths` limités,
+  `RestrictAddressFamilies`).
+- **P2 — Mises à jour.** L'archive téléchargée n'est vérifiée que par le HTTPS de GitHub. À faire : empreinte
+  SHA-256 de l'archive (ou signature) publiée avec la version et vérifiée avant `install.sh`.
+- **P3 — HTTPS** (certificat auto-signé ou ACME local) pour les réseaux partagés.
+
+### Fiabilité
+
+- **P1 — Écritures sûres en cas de coupure de courant.** `write_atomic` remplace le fichier sans `fsync` : une
+  coupure au mauvais moment peut laisser un réglage vide sur la carte SD. À faire : `fsync` du fichier puis du
+  dossier ; au démarrage, fichier de réglages illisible → dernier bon fichier gardé (`.bak`) au lieu des réglages
+  d'usine.
+- **P1 — Moteur figé.** Le moteur se relance s'il s'arrête (et désormais si le DAC disparaît), mais pas s'il reste
+  bloqué (écriture ALSA qui ne revient pas, boucle). À faire : `Type=notify` + `WatchdogSec=` dans
+  `audiopirx-engine.service`, `sd_notify("WATCHDOG=1")` à chaque tour de la boucle audio ; même chose pour la source
+  VBAN et la page.
+- **P2 — Usure de la carte SD.** Journal systemd persistant et sans limite. À faire : `SystemMaxUse=` (ou journal en
+  mémoire), aucune écriture régulière hors `/run` et `/dev/shm` (à vérifier pour chaque plugin) ; option de système
+  en lecture seule (overlayfs de raspi-config) documentée.
+- **P2 — Migration des réglages.** Les nouvelles clés prennent leur valeur par défaut, mais aucune version de format
+  n'est écrite dans les fichiers de réglages : la 0.2.1 a renommé des commandes MIDI (crossfader → niveau B) à la
+  main. À faire : numéro de format dans chaque fichier, migrations testées d'une version à la suivante, et test
+  « installer 0.2.0 puis mettre à jour ».
+- **P2 — Retour en arrière automatique** si le moteur ou la page ne démarrent pas après une mise à jour (aujourd'hui
+  le bouton « version précédente » demande que la page réponde).
+- **P2 — Écoute longue** : 7 jours sans arrêt, mémoire de la page et des lecteurs stable, aucun craquement
+  (compteur `xrun`), température ; changement de source toutes les minutes pendant 24 h (script d'essai).
+- **P3 — Retour aux réglages d'usine** depuis la page (en gardant le Wi-Fi), et désinstallation (`uninstall.sh`).
+
+### Tests et intégration continue
+
+- **P1 — Essai de bout en bout du moteur en CI** : moteur lancé sur la sortie ALSA `null` (ou un fichier), son
+  déposé dans les anneaux VBAN et Sendspin, vérification de la sortie au bit près, du mélange A + B + C, du passage
+  d'une source à l'autre et du redémarrage sur DAC perdu.
+- **P1 — Essai de l'API web en CI** : serveur lancé sur un port libre avec des fichiers de réglages temporaires ;
+  chaque GET, chaque POST (refusé sans l'en-tête `X-AudioPiRx`, sans mot de passe, avec un mauvais jeton de plugin),
+  sauvegarde puis restauration à l'identique.
+- **P2 — Page web** : `node --check` du script de la page en CI, puis essai dans un navigateur sans écran
+  (Playwright) : chaque onglet s'affiche sans erreur JavaScript, avec des réponses d'API enregistrées.
+- **P2 — Analyse statique** : `shellcheck install.sh`, `ruff` sur le Python, compilation du moteur avec
+  `-fsanitize=address,undefined` pour les tests, `cppcheck`.
+- **P3 — Mesure de charge en CI** (temps de calcul par période, pour repérer une régression).
+
+### Exploitation et publication
+
+- **P2 — Journal des versions** (`CHANGELOG.md`) et procédure de publication écrite : numéros, `release.json`, CI
+  verte, essai sur un Pi, étiquette, notes.
+- **P2 — Rapport de panne** : bouton « Télécharger le diagnostic » (versions, réglages sans mots de passe, journal,
+  `aplay -l`, état des services) pour les demandes d'aide.
+- **P3 — Page sur téléphone** : relecture de chaque onglet à 360 px de large ; accessibilité (clavier, contrastes,
+  libellés des boutons rotatifs).
+
+## 2. Essais sur le matériel
+
+Fait : Pi 3 B, DAC USB 16 bits, une zone, Wi-Fi (voir « Où en est le projet »). À faire :
+- installation propre sur Raspberry Pi OS Lite trixie, 32 et 64 bits ; Pi 4, Pi 5, Pi Zero 2 W ;
+- DAC I2S (HiFiBerry DAC+, DAC8x sur Pi 5), carte USB 24 bits et 96 kHz ;
 - chaque source : VBAN (AudioPiTx, Voicemeeter), Snapcast (Music Assistant, serveur Snapcast), AirPlay (iPhone, Mac),
   DLNA (BubbleUPnP, Windows, Music Assistant), Bluetooth (Android, iPhone) ; options de ligne de commande des
   lecteurs (`snapclient`, `shairport-sync`, `gmediarender`, `bluealsa-aplay`) dans les versions de trixie ;
-- passage d'une source à l'autre en Auto, zones imposées, deux zones en même temps ;
+- passage d'une source à l'autre en Auto, zones imposées, deux à quatre zones en même temps, sources B et C
+  mélangées ;
 - voyant BitPerfect : comparaison au bit près de la sortie (boucle numérique ou carte S/PDIF) ;
-- charge du processeur, matrice 8 voies en LR8 sur un Pi Zero 2 W.
+- charge du processeur, matrice 8 voies en LR8 sur un Pi Zero 2 W ;
+- surface MIDI avec de vrais contrôleurs.
 
-## 2. Réglage du rattrapage d'horloge et de la latence
+## 3. Réglage du rattrapage d'horloge et de la latence
 
 - sens et pas du réglage « PCM Rate Shift 100000 » de snd-aloop, numéro du périphérique du réglage (0 ou 1) ;
 - coefficients du régulateur PI : temps de calage, stabilité de la réserve sur 24 h ;
@@ -44,52 +132,52 @@ automatiques (CI), le reste doit l'être sur un Pi.
   bout en bout (impulsion AudioPiTx → AudioPiRx) ;
 - compensation automatique dans `snapclient --latency` et `shairport-sync` (retard de la zone mesuré par le moteur).
 
-## 3. Sortie optique multicanal AC-3 5.1
+## 4. Sortie optique multicanal AC-3 5.1
 
 - encodeur a52 de `libasound2-plugins` (libavcodec) : réglages, ordre des voies, débit ;
 - essai avec des amplis home-cinéma ; repli automatique en PCM stéréo si l'ampli ne décode pas ;
 - étude du DTS (plugin dca) et de l'IEC 61937 en passthrough.
 
-## 4. Lecteur Sendspin pour Music Assistant
+## 5. Lecteur Sendspin pour Music Assistant
 
 Fait : lecteur `sendspin/audiopirx_sendspin.py` (aiosendspin, rôle player), PCM à la fréquence du moteur, dépôt
 juste à temps dans `/run/audiopirx-sendspin/audio` lu directement par le moteur, volume et sourdine de Music
-Assistant, appairage depuis l'onglet Statut. À faire : essais avec Music Assistant (synchronisation avec d'autres
-lecteurs, réserve minimale de 25 ms à affiner), FLAC si le réseau est faible.
+Assistant, appairage depuis l'onglet Statut ; joué depuis Music Assistant sur le Pi 3. À faire : synchronisation
+avec d'autres lecteurs Sendspin, réserve minimale de 25 ms à affiner, FLAC si le réseau est faible.
 
-## 5. Spotify Connect (librespot)
+## 6. Spotify Connect (librespot)
 
 Sous-voie 5 du Loopback ; paquet ou compilation de librespot, volume logiciel, nom `RX_NAME`.
 
-## 6. Rééchantillonneur fin pour VBAN direct
+## 7. Rééchantillonneur fin pour VBAN direct
 
 Aujourd'hui, l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé en retirant ou doublant une trame
 (inaudible sur la musique, audible sur un sinus pur). À faire : rééchantillonneur polyphasé à rapport variable, piloté
 par la réserve ; même chose pour VBAN à une autre fréquence que le moteur, sans passer par le Loopback.
 
-## 7. DAC 8 voies et cartes USB multicanal
+## 8. DAC 8 voies et cartes USB multicanal
 
 HiFiBerry DAC8x (Pi 5), cartes USB 5.1 et 7.1 : ordre des voies, noms dans la matrice, réglage `RX_CHANNELS` depuis
 la page web.
 
-## 8. Relecture des plugins repris d'AudioPiTx
+## 9. Relecture des plugins repris d'AudioPiTx
 
 Analyse audio, égaliseurs, infrarouge, alerte, WLED : textes et réglages pensés pour un récepteur, essais avec les
 zones (aujourd'hui, les plugins voient la zone 1).
 
-## 9. Plugins propres au récepteur
+## 10. Plugins propres au récepteur
 
 - relais ou prise connectée de l'ampli (allumé quand une zone joue) ;
-- ~~surface MIDI~~ : fait (plugin `midi`, repris d'AudioPiTx : zones, sources A, B et C, égaliseurs) ; à essayer avec de
-  vrais contrôleurs ;
+- ~~surface MIDI~~ : fait (plugin `midi`, repris d'AudioPiTx : zones, sources A, B et C, égaliseurs) ;
 - enregistreur du son reçu (clé USB).
 
-## 10. Égaliseurs par zone et par voie
+## 11. Égaliseurs par zone et par voie
 
-Les égaliseurs se mettent en service zone par zone (onglet Console), avec les mêmes réglages partout. À faire :
-réglages propres à chaque zone, et correction de pièce par voie de sortie (paramétrique ou FIR).
+Fait : égaliseurs en service zone par zone (onglet Console), correcteur graves / médiums / aigus par source dans
+chaque zone. À faire : réglages des égaliseurs propres à chaque zone, et correction de pièce par voie de sortie
+(paramétrique ou FIR).
 
-## 11. Wiki de documentation
+## 12. Wiki de documentation
 
 Installation pas à pas, câblage des DAC, exemples de matrices, réglage d'un système actif (coupures, retards,
-polarité, mesure).
+polarité, mesure), dépannage.
