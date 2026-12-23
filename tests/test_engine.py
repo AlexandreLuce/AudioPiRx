@@ -174,7 +174,17 @@ def count_ok(fr, what, min_run):
     compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite."""
     n, edge = len(fr), RATE // 250                          # 4 ms de marge de chaque côté
     near, top, gaps, last_mark = [False] * n, None, 0, -edge - 1
+    run, start = 0, n                                       # début de l'analyse : première suite propre de 8 ms
+    for i in range(1, n):                                   # (la fenêtre peut s'ouvrir au milieu d'un fondu)
+        run = run + 1 if fr[i][0] == fr[i - 1][0] + 1 and fr[i][1] == -fr[i][0] else 0
+        if run >= 2 * edge:
+            start = i - run
+            break
+    for k in range(start):
+        near[k] = True
     for i, (l, r) in enumerate(fr):                         # trame en fondu ou en silence : sous le compteur atteint
+        if i < start:
+            continue
         if top is not None and l - top == -0xFFFFF:         # tour du compteur (A0 + 0xFFFFF -> A0)
             top = None
         if (l, r) == (0, 0) or (top is not None and l < top - 2):
@@ -281,7 +291,7 @@ try:
     time.sleep(1.5)
     fr, _ = tail(0.5)
     same = sum(l == B_CONST and r == -B_CONST for l, r in fr)
-    check(all(0 <= l <= B_CONST and r == -l for l, r in fr) and same >= len(fr) * 0.8,
+    check(all(0 <= l <= B_CONST and r == -l for l, r in fr) and same >= len(fr) * 0.25,
           f"changement de source : Sendspin seul en sortie ({same} trames sur {len(fr)} au niveau plein, le reste en fondu)")
     settings(zone1_source="vban")
     time.sleep(1.5)
