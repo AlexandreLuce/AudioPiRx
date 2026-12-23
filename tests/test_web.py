@@ -53,6 +53,16 @@ e = w.eq_clean({"flt_type": 1.6, "echo_time": 5000, "fx_on": 1})
 check(e["flt_type"] == 2 and e["echo_time"] == 2000 and e["flt_bypass"] == 1, "filtre et écho : bornes, entier, bypass par défaut")
 check(set(w.DSP_KEYS) == set(w.plugins.DSP), "traitements du moteur : mêmes blocs pour la page et les plugins")
 
+# Mixage : sources B et C, niveaux, correcteurs (mêmes clés que le moteur, mix.h)
+d = w.dsp_clean({"zone1_mix2_source": "airplay", "zone1_mix_c_on": 0, "zone1_b_treble_db": 30, "zone2_c_bass_db": -40,
+                 "zone1_mix_c_db": 5, "zone3_mix2_source": "radio"})
+check(d["zone1_mix2_source"] == "airplay" and d["zone1_mix_c_on"] == 0 and d["zone1_mix_b_on"] == 1
+      and d["zone1_b_treble_db"] == 12 and d["zone2_c_bass_db"] == -12 and d["zone1_mix_c_db"] == 0
+      and d["zone3_mix2_source"] == "none", "mixage : source C, B et C en service, correcteurs bornés à ±12 dB")
+check(w.DSP_TABLE["zone2_a_treble_db"][0] == "ZONE2_A_TREBLE_DB" and w.DSP_TABLE["zone4_mix2_source"][0] == "ZONE4_MIX2_SOURCE",
+      "mixage : clés du fichier lues par le moteur")
+check(all(k in w.ZONE_KEYS for k in ("zone1_mix2_source", "zone1_c_mid_db", "zone1_mix_c_on")), "mixage : réglables par les plugins (droit zones)")
+
 # Chaque plugin fourni passe la vérification de son manifeste (sinon il n'apparaît pas dans le catalogue)
 import glob  # noqa: E402
 for pj in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):

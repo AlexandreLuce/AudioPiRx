@@ -5,55 +5,217 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AudioPiRx</title>
 <style>
-:root { --bg:#0a0f1c; --card:rgba(255,255,255,.045); --line:rgba(255,255,255,.09); --in:rgba(0,0,0,.25); --txt:#e8ecf4; --dim:#8a94a8; --faint:#5d677c;
-  --acc:#2dd4bf; --acc2:#38bdf8; --warn:#eab308; --bad:#ef4444; --mono:ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace; color-scheme:dark; }
-* { box-sizing:border-box; }
-body { margin:0; min-height:100vh; color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased;
-  background:radial-gradient(1200px 600px at 10% -10%, rgba(45,212,191,.13), transparent 60%), radial-gradient(900px 500px at 110% 10%, rgba(56,189,248,.10), transparent 60%), var(--bg); background-attachment:fixed; }
-header { display:flex; align-items:center; gap:14px; padding:20px 18px 0; flex-wrap:wrap; max-width:1180px; margin:0 auto; }
-.logo { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; flex:none; background:linear-gradient(135deg, var(--acc), var(--acc2)); box-shadow:0 6px 24px rgba(45,212,191,.25); }
-.logo svg { width:26px; height:26px; }
-h1 { margin:0; font-size:22px; font-weight:800; letter-spacing:.2px; } h1 span { background:linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.sub { color:var(--dim); font-size:13px; }
-nav { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
-nav button { background:none; border:0; color:var(--dim); padding:9px 16px; border-radius:10px; cursor:pointer; font:600 15px system-ui, sans-serif; transition:.2s; } nav button:hover { color:var(--txt); }
-nav button.on { color:var(--txt); background:rgba(255,255,255,.09); }
-main { max-width:1180px; margin:0 auto; padding:18px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); }
-section.tab { display:contents; } section.tab[hidden] { display:none; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; min-width:0; backdrop-filter:blur(8px); }
-.card h2 { margin:0 0 12px; font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.wide { grid-column:1 / -1; }
-.row { display:flex; align-items:center; gap:10px; margin:8px 0; flex-wrap:wrap; }
-.row > label:first-child { min-width:110px; color:var(--dim); }
-.zone .row > label:first-child { min-width:60px; }
-.zone .seg button { padding:5px 8px; font-size:14px; }
-input[type=range] { flex:1; min-width:80px; accent-color:var(--acc); }
-.val { min-width:70px; text-align:right; font-variant-numeric:tabular-nums; }
-.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
-.seg button { background:none; border:none; color:var(--dim); padding:6px 11px; cursor:pointer; font:inherit; }
-.seg button.on { background:var(--acc); color:#04201c; font-weight:600; }
-.btn { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--txt); padding:7px 13px; border-radius:10px; cursor:pointer; font:700 13px system-ui, sans-serif; transition:.2s; }
-.btn:hover { filter:brightness(1.2); } .btn.pri { background:linear-gradient(135deg, var(--acc), var(--acc2)); color:#06231f; border:0; }
-.btn[disabled] { opacity:.4; cursor:default; }
-.dot { width:9px; height:9px; border-radius:50%; background:#4b5563; display:inline-block; flex:none; }
-.dot.ok { background:#34d399; } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); } .dot.play { background:var(--acc); box-shadow:0 0 8px var(--acc); }
-.src { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
-.src:first-child { border-top:none; } .src .name { flex:1; } .src .st { color:var(--dim); font-size:13px; }
-.meter { height:9px; background:#0b1015; border-radius:5px; overflow:hidden; flex:1; position:relative; min-width:80px; }
-.meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #34d399 0 70%, var(--warn) 85%, var(--bad)); transition:width .08s; }
-.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; } .kv span { color:var(--dim); }
-.pill { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--dim); font-weight:400; }
-.pill.ok { color:#04201c; background:var(--acc); border-color:var(--acc); }
-.upd { cursor:pointer; color:#052e16; background:#4ade80; border-color:#4ade80; font-weight:700; }
-.upnotes { white-space:pre-wrap; max-height:260px; overflow:auto; font:12px/1.45 var(--mono); margin:8px 0 0; color:var(--dim); }
-.upbox { margin-top:12px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--in); font-size:13.5px; }
-.upbox.new { border-color:rgba(74,222,128,.5); } .upbox.err { border-color:rgba(239,68,68,.55); }
-.uprow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
-.uprow label { margin-left:auto; color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; }
-.zone { border-top:1px solid var(--line); padding:10px 0; } .zone:first-child { border-top:none; padding-top:0; }
-.zone h3 { margin:0 0 6px; font-size:14px; display:flex; gap:8px; align-items:center; }
-canvas { width:100%; height:230px; display:block; background:#0b1015; border-radius:8px; }
-.hint { color:var(--dim); font-size:13px; margin:6px 0 0; }
+:root{--zout:#fb923c;--zsrc:#fbbf24;--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zpl:#60a5fa;--zsv:#94a3b8;--zfx:#a78bfa;--zdac:#38bdf8;
+  --bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
+  --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--txt:var(--text);--dim:var(--muted);--acc:#2dd4bf;--acc2:#38bdf8;
+  --ok:#22c55e;--warn:#eab308;--bad:#ef4444;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif;color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,rgba(45,212,191,.13),transparent 60%),radial-gradient(900px 500px at 110% 10%,rgba(56,189,248,.10),transparent 60%),var(--bg);background-attachment:fixed}
+button{font:inherit;color:inherit}
+a{color:var(--acc)}
+
+/* ---------- En-tête (comme AudioPiTx) : nom, pastilles d'état, marche/arrêt du Pi */
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;max-width:1080px;margin:0 auto;padding:20px 16px 0}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 24px rgba(45,212,191,.25)}
+.logo svg{width:26px;height:26px}
+h1{font-size:22px;margin:0;letter-spacing:.2px;font-weight:800}
+h1 span{background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand small{font:500 12px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
+.brand small:empty{display:none}
+.pills{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;min-width:0}
+.pill{display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;white-space:nowrap}
+button.pill{font:inherit;font-size:12.5px;cursor:pointer;transition:.2s}button.pill:hover{border-color:var(--z,var(--acc))}
+.pill b{font-weight:700;color:var(--z,var(--text))}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.dot.acc,.dot.play{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.pwr{flex:none;width:34px;height:34px;padding:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--card);border:1px solid var(--line);color:var(--muted);transition:.2s}
+.pwr svg{width:17px;height:17px}
+.pwr:hover{color:#fca5a5;border-color:rgba(239,68,68,.5);box-shadow:0 0 14px rgba(239,68,68,.25)}
+
+/* ---------- Onglets toujours visibles */
+main{max-width:1080px;margin:0 auto;padding:0 16px 32px}
+.tabs{display:flex;gap:6px;margin:22px 0 18px;padding:5px;border:1px solid var(--line);border-radius:14px;overflow-x:auto;
+  position:sticky;top:8px;z-index:15;background:rgba(13,19,33,.84);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 10px 28px -12px rgba(0,0,0,.7)}
+.tabs button{flex:1;min-width:max-content;border:0;background:none;color:var(--muted);font-weight:600;padding:10px 14px;border-radius:10px;cursor:pointer;transition:.2s;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.tabs button svg{width:17px;height:17px;flex:none;opacity:.7;transition:.2s}
+.tabs button:hover{color:var(--text)}.tabs button:hover svg{opacity:1}
+.tabs button.on{color:var(--text);background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.05));box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.tabs button.on svg{opacity:1;color:var(--acc)}
+.tab{animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+
+/* ---------- Cartes, grilles, titres */
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:16px}.grid>*{min-width:0}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g12{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.g21{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.gz{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;backdrop-filter:blur(8px);min-width:0;scroll-margin-top:84px}
+.card+.card{margin-top:16px}.grid .card+.card{margin-top:0}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);margin:0 0 14px;font-weight:600}
+h2 .b{text-transform:none;letter-spacing:0}
+.hint{font-size:13px;color:var(--muted);margin:12px 0 0;line-height:1.5}
+.hint code,.upbox code{font:600 12.5px var(--mono);color:var(--text)}
+
+/* ---------- Boutons, champs, pastilles */
+.btn{border:1px solid var(--line);border-radius:11px;padding:10px 16px;font-weight:700;font-size:14px;line-height:1.2;cursor:pointer;background:rgba(255,255,255,.07);color:var(--text);
+  transition:.2s;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:hover{filter:brightness(1.2)}.btn:disabled{opacity:.5;cursor:default;filter:none}
+.btn svg{width:16px;height:16px}
+.btn.primary,.btn.pri{border:0;color:#06231f;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.btn.danger{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.35)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn.ghost{background:transparent;color:var(--muted);font-weight:600}
+.actions,.uprow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+input[type=text],input[type=number],input[type=password],input[type=url],input:not([type]),select{padding:11px 13px;border-radius:11px;border:1px solid var(--line);
+  background:var(--in);color:var(--text);font:inherit;outline:none;transition:.2s;min-width:0}
+input[type=text]:focus,input[type=number]:focus,input[type=password]:focus,input[type=url]:focus,input:not([type]):focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(45,212,191,.18)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.row > label:first-child{min-width:110px;color:var(--muted)}
+input[type=range]{flex:1;min-width:80px;accent-color:var(--acc)}
+.val{min-width:70px;text-align:right;font:500 13px var(--mono);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;flex-wrap:wrap;padding:2px;gap:2px;border-radius:9px;background:var(--in);border:1px solid var(--line)}
+.seg button{border:0;background:none;color:var(--muted);padding:5px 10px;border-radius:7px;cursor:pointer;font:600 12px/1.2 system-ui,sans-serif;white-space:nowrap}
+.seg button:hover{color:var(--text)}.seg button.on{background:rgba(255,255,255,.1);color:var(--text)}
+.b{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:rgba(255,255,255,.07);color:var(--muted)}
+.bmut{background:rgba(255,255,255,.07);color:var(--muted)}.bok{background:rgba(34,197,94,.14);color:#86efac}.bwarn{background:rgba(234,179,8,.15);color:#fde047}
+.bbad{background:rgba(239,68,68,.15);color:#fca5a5}.bacc{background:rgba(45,212,191,.14);color:#5eead4}
+table.kv{width:100%;border-collapse:collapse;font-size:14px}
+.kv td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:top}.kv tr:last-child td{border-bottom:0}
+.kv td:first-child{color:var(--muted);padding-right:14px;white-space:nowrap}.kv td:last-child{text-align:right;font-weight:600;word-break:break-word}
+.kv .muted{font-weight:400}
+.upnotes{white-space:pre-wrap;max-height:260px;overflow:auto;font:12px/1.45 var(--mono);margin:8px 0 0;color:var(--muted)}
+.upbox{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--in);border:1px solid var(--line);font-size:14px}
+.upbox b{color:var(--text)}.upbox.new,.upbox.ok{border-color:rgba(34,197,94,.4)}.upbox.err{border-color:rgba(239,68,68,.45);color:#fca5a5}
+canvas{width:100%;height:230px;display:block;background:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6)}
+pre{margin:0;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;color:#c4cad6;max-height:340px;overflow:auto;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+pre.log{max-height:380px;white-space:pre;word-break:normal}
+
+/* ---------- Sections repliables (comme AudioPiTx) */
+.zi{--z:var(--acc);width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;color:var(--z);background:color-mix(in srgb,var(--z) 16%,transparent)}
+.zi svg{width:17px;height:17px}
+.zone{--z:var(--acc);background:var(--card);border:1px solid var(--line);border-top:3px solid var(--z);border-radius:18px;margin:0 0 16px;min-width:0;scroll-margin-top:84px;backdrop-filter:blur(8px)}
+.zone.flash,.card.flash{animation:zflash 1.2s}
+@keyframes zflash{30%{box-shadow:0 0 0 2px var(--z,var(--acc)),0 0 30px color-mix(in srgb,var(--z,var(--acc)) 35%,transparent)}}
+.zhead{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;padding:15px 20px;border-bottom:1px solid var(--line);border-radius:15px 15px 0 0;cursor:pointer;user-select:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--z) 9%,transparent),transparent)}
+.zhead .zi{width:38px;height:38px;border-radius:11px;border:1px solid color-mix(in srgb,var(--z) 40%,transparent)}
+.zhead .zi svg{width:20px;height:20px}
+.ztit{flex:1 1 220px;min-width:0}
+.ztit h2{margin:0;color:var(--text);font-size:16px;letter-spacing:.2px;text-transform:none;font-weight:700}
+.ztit h2 em{font-style:normal;color:var(--z)}
+.ztit h2 small{margin-left:8px;font:500 12px var(--mono);color:var(--muted)}
+.ztit p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+#plugList .ztit p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#plugList .zone:not(.folded) .ztit p{-webkit-line-clamp:unset}
+.zhead .b{flex:none}
+.zfold{flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:9px;border:1px solid var(--line);background:var(--in);color:var(--muted);cursor:pointer;transition:.2s}
+.zfold:hover{color:var(--text);border-color:var(--z)}
+.zfold svg{width:16px;height:16px;transition:transform .2s}
+.zone.folded .zfold svg{transform:rotate(-90deg)}
+.zone.folded .zbody{display:none}
+.zone.folded .zhead{border-bottom-color:transparent;border-radius:15px}
+.zbody{padding:4px 20px 20px;transition:opacity .3s}
+.zone.zoff .zbody{opacity:.55}
+.zones{display:flex;flex-direction:column;gap:16px}.zones>.zone{margin:0}
+.zsec,.ssec{margin:18px 0 8px;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.zsec.dlhead,.ssec{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.zsec .btn,.zsec .seg,.zsec .b,.ssec .btn{letter-spacing:0;text-transform:none}
+.zsec .lab{display:inline-flex;align-items:center;gap:8px}
+.zact{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:16px}
+.zone .btn.primary,.zone .btn.pri{background:var(--z);color:#0a0f1c}
+h2.zt{display:flex;align-items:center;gap:9px;margin:4px 0 12px;color:var(--text);font-size:13px}
+h2.zt i{width:10px;height:10px;border-radius:3px;background:var(--z);box-shadow:0 0 8px var(--z)}
+h2.zt small{margin-left:auto;font-size:12px;letter-spacing:0;text-transform:none;color:var(--muted);font-weight:500;text-align:right}
+details.help{margin:14px 0 0}
+details.help>summary{display:inline-flex;align-items:center;gap:7px;list-style:none;cursor:pointer;padding:6px 12px 6px 9px;border-radius:999px;border:1px solid var(--line);
+  background:var(--in);font:600 12.5px/1.2 system-ui,sans-serif;color:var(--muted);user-select:none;transition:.2s}
+details.help>summary::-webkit-details-marker{display:none}
+details.help>summary svg{width:15px;height:15px;flex:none;color:var(--z,var(--acc))}
+details.help>summary::after{content:"";width:6px;height:6px;margin:0 2px 0 3px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+details.help>summary:hover,details.help[open]>summary{color:var(--text);border-color:color-mix(in srgb,var(--z,var(--acc)) 45%,var(--line))}
+details.help[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
+details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--in);border:1px solid var(--line);
+  border-left:3px solid color-mix(in srgb,var(--z,var(--acc)) 55%,transparent);line-height:1.6}
+
+/* ---------- Chaîne audio (onglet Sortie) */
+.flow{display:flex;align-items:center;margin:0 0 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow-x:auto}
+.fnode{--z:var(--muted);display:flex;align-items:center;gap:10px;flex:none;padding:8px 12px 8px 8px;border-radius:12px;border:1px solid var(--line);background:var(--in);cursor:pointer;text-align:left;transition:.2s}
+.fnode:hover{border-color:var(--z);box-shadow:0 0 16px color-mix(in srgb,var(--z) 28%,transparent)}
+.fnode b{display:block;font-size:13px;line-height:1.25}
+.fnode small{display:block;font:500 11px/1.35 var(--mono);color:var(--muted);white-space:nowrap}
+.fnode .dot{margin-left:6px}
+.fnode.off{opacity:.55}.fnode.off b{color:var(--muted)}
+.farrow{position:relative;flex:1 0 18px;min-width:18px;height:2px;margin:0 6px;background:rgba(255,255,255,.2)}
+.farrow::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:8px solid rgba(255,255,255,.35);border-right:0}
+
+/* ---------- Statut : mesures */
+.metric .k{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px}
+.metric .k .b{margin-left:auto}
+.metric .v{font-size:32px;font-weight:700;margin:6px 0 2px;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metric .v small{font-size:15px;color:var(--muted);font-weight:500;margin-left:6px;letter-spacing:0}
+.metric .v .none{color:var(--faint)}
+.metric .d{font-size:13px;color:var(--muted)}
+.metric.zm{border-top:2px solid color-mix(in srgb,var(--z) 70%,transparent)}
+.metric[data-go]{cursor:pointer;transition:border-color .2s}.metric[data-go]:hover{border-color:color-mix(in srgb,var(--z,var(--acc)) 55%,var(--line))}
+.mbar{height:6px;border-radius:6px;background:rgba(255,255,255,.07);margin-top:12px;overflow:hidden}
+.mbar i{display:block;height:100%;width:0;border-radius:6px;transition:width .8s,background .8s}
+.ico{width:18px;height:18px;opacity:.85;flex:none}
+.lvls{margin-top:12px}
+.lvl{display:grid;grid-template-columns:14px minmax(0,1fr) 52px;align-items:center;gap:10px;margin:6px 0}
+.lvl.wide{grid-template-columns:minmax(0,130px) minmax(0,1fr) 52px}
+.lvl>b{font:700 11px/1.2 var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvl.wide>b{font:600 13px/1.2 system-ui,sans-serif}
+.lbar{position:relative;height:12px;border-radius:3px;overflow:hidden;background:linear-gradient(90deg,#15803d 0%,#22c55e 50%,#84cc16 72%,#eab308 84%,#f97316 92%,#ef4444 97%)}
+.lbar::after{content:"";position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(90deg,transparent 0 5px,rgba(7,11,21,.9) 5px 6px)}
+.lbar .mask{position:absolute;top:0;right:0;bottom:0;width:100%;background:#0c1220;transition:width .12s linear}
+.lvl .mv{font:500 12px/1 var(--mono);color:var(--acc);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lvl.off .mv{color:var(--faint)}
+.srow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);transition:.2s}
+.srow+.srow{margin-top:8px}
+.srow.on{border-color:color-mix(in srgb,var(--z) 55%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--z) 16%,transparent)}
+.srow.dis{opacity:.55}
+.rinfo{flex:1 1 220px;min-width:0}.rinfo b{display:block;font-size:14px}
+.rinfo small{display:block;font:500 11.5px/1.4 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Plugins */
+.plgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.fhelp{display:block;font-size:12px;color:var(--faint);font-weight:400}
+.plstate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.plstate .pltxt{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.plstate a{margin-left:auto;font-size:13px;font-weight:700}
+.plwarn{margin:12px 0 0;padding:9px 12px;border-radius:11px;background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.3);color:#fde047;font-size:13px}
+.plwarn.err{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.35);color:#fca5a5}
+.placts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+details.pllog{margin-top:16px}
+details.pllog summary{cursor:pointer;font:700 11px/1 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+details.pllog pre{margin-top:10px}
+.plfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.plfoot small{margin-right:auto;color:var(--faint);font:500 12px var(--mono);overflow-wrap:anywhere}
+.cat{display:flex;align-items:center;gap:12px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line)}
+.cat .zi{--z:var(--zpl)}.cinfo{flex:1;min-width:0}
+.cinfo b{display:block;font-size:14px}.cinfo b small{margin-left:6px;font:500 11.5px var(--mono);color:var(--muted)}
+.cinfo span{display:block;font-size:12.5px;color:var(--muted)}
+.cinfo em{display:block;margin-top:3px;font:500 11.5px var(--mono);font-style:normal;color:var(--faint)}
+.pladd{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}.pladd input{flex:1 1 260px}
+footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
+@media(max-width:900px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.flow{flex-direction:column;align-items:stretch}.fnode{width:100%}
+  .farrow{flex:none;width:2px;height:16px;min-width:0;margin:3px auto}.farrow::after{right:-5px;top:auto;bottom:-3px;border:6px solid transparent;border-top:8px solid rgba(255,255,255,.35);border-bottom:0}
+  .g12,.g21,.plgrid{grid-template-columns:1fr}}
+@media(max-width:520px){header{padding:14px 10px 0}main{padding:0 10px 32px}.card{padding:16px}.pwr{margin-left:auto}
+  .pills{order:3;margin-left:0;width:100%;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .pills::-webkit-scrollbar{display:none}.pill{flex:none}
+  .tabs{gap:2px}.tabs button{padding:10px 9px;font-size:14px}.g3{grid-template-columns:1fr 1fr;gap:10px}.g3>:nth-child(3):last-child{grid-column:1/-1}
+  .metric{padding:14px}.metric .v{font-size:24px}.metric .d{font-size:12px}
+  .zhead{padding:13px 14px}.zbody{padding:4px 14px 16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* Matrice */
 .mx { width:100%; border-collapse:collapse; font-size:14px; }
 .mx th { font-weight:500; color:var(--dim); font-size:12px; padding:4px; text-align:center; }
@@ -65,12 +227,7 @@ canvas { width:100%; height:230px; display:block; background:#0b1015; border-rad
 .mx tr.sel td { background:#1e2833; }
 .ed { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:4px 18px; }
 .ed .row { flex-wrap:nowrap; } .ed .val { min-width:118px; }
-.presets { display:flex; flex-wrap:wrap; gap:8px; } .presets .btn small { display:block; color:var(--dim); font-size:11px; }
-.plug { border-top:1px solid var(--line); padding:12px 0; } .plug:first-child { border-top:none; }
-.plug .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .plug .top b { flex:1; }
-.plug form { display:grid; gap:8px; margin-top:8px; } .plug form label { display:grid; gap:2px; color:var(--dim); font-size:13px; }
-input[type=text], input[type=number], input[type=password], select { background:#0b1015; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
-pre { background:#0b1015; padding:10px; border-radius:8px; max-height:260px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+.presets { display:flex; flex-wrap:wrap; gap:8px; } .presets .btn { flex-direction:column; gap:2px; } .presets .btn small { display:block; color:var(--dim); font-size:11px; font-weight:500; } .presets .btn.pri small { color:#0a0f1c; opacity:.7; }
 .err { color:var(--bad); } .muted { color:var(--dim); }
 .geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
 .geq input { writing-mode:vertical-lr; direction:rtl; height:120px; width:24px; min-width:0; flex:none; }
@@ -90,7 +247,7 @@ pre { background:#0b1015; padding:10px; border-radius:8px; max-height:260px; ove
 #tab-mix { grid-column:1 / -1; display:flex; flex-direction:column; gap:16px; } #tab-mix[hidden] { display:none; }
 #tab-mix > .card { position:relative; margin:0; padding:20px; border-radius:18px; }
 .chead { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
-.chead h2 { margin:0; position:relative; font-size:13px; text-transform:uppercase; letter-spacing:1.2px; color:var(--dim); font-weight:600; }
+.chead h2 { margin:0; position:relative; }
 .chead h2 .zn { color:var(--z); }
 .tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .grip { position:absolute; left:-20px; top:50%; width:20px; height:40px; margin-top:-20px; padding:0; border:0; border-radius:8px; background:none;
@@ -119,6 +276,52 @@ body.grabbing, body.grabbing * { cursor:grabbing !important; }
 .zchip[aria-pressed=true]::before { background:var(--z); box-shadow:0 0 7px var(--z); }
 .zchip[aria-pressed=true] small { color:var(--dim); }
 .mixbar .btn { margin-left:auto; }
+/* ---------- Système (comme AudioPiTx) */
+.pwrcard{display:flex;flex-direction:column}.pwrcard .actions{margin-top:auto;padding-top:16px}
+.svct{width:100%;border-collapse:collapse;font-size:13.5px}
+.svct th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.svct td{padding:6px 8px;border-bottom:1px solid var(--line)}.svct tr:last-child td{border-bottom:0}.svct td:first-child{font:500 12.5px var(--mono)}
+.wnet{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;width:100%;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);
+  color:var(--text);font:inherit;text-align:left}
+.wnet.on{border-color:color-mix(in srgb,var(--zwf) 60%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--zwf) 16%,transparent)}
+button.wnet{cursor:pointer;transition:.2s}button.wnet:hover{border-color:var(--zwf)}
+.wnet .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sig{font:600 12px var(--mono);color:var(--muted);white-space:nowrap}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.fgrid.four{grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.9fr)}
+.fgrid label,.plgrid label{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;font-size:13px;color:var(--muted);font-weight:600;min-width:0}
+.fgrid input,.fgrid select,.plgrid input,.plgrid select{width:100%}
+.pwf{position:relative;display:block}.pwf input{width:100%;padding-right:44px}
+.pwshow{position:absolute;right:6px;top:50%;margin-top:-16px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.pwshow svg{width:17px;height:17px}.pwshow:hover{color:var(--text)}
+.chk{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.chk input{width:auto;margin:0;accent-color:var(--z,var(--acc))}
+form .dirty{margin-right:auto;font-size:12.5px;font-weight:600;color:var(--warn);visibility:hidden}form.dirty .dirty{visibility:visible}
+form [type=reset]{display:none}form.dirty [type=reset]{display:inline-flex}
+.bkrep{margin:8px 0 0;padding-left:18px;font-size:13.5px}.bkrep li{margin:3px 0}.bkrep li.ok{color:#86efac}.bkrep li.warn{color:#fde047}.bkrep li.info{color:var(--muted)}
+/* dialogue, écran d'arrêt, notifications */
+dialog{background:#0f1626;color:var(--text);border:1px solid var(--line);border-radius:20px;padding:24px;width:min(92vw,440px);box-shadow:0 24px 70px rgba(0,0,0,.65)}
+dialog::backdrop{background:rgba(3,6,12,.72);backdrop-filter:blur(4px)}
+dialog h3{margin:0 0 10px;font-size:18px;display:flex;align-items:center;gap:10px}
+dialog h3 svg{width:22px;height:22px;color:#fca5a5;flex:none}
+dialog p{margin:0 0 8px;color:var(--muted);font-size:14px}
+dialog .actions{justify-content:flex-end;margin-top:20px}
+#halt{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;text-align:center;
+  background:radial-gradient(800px 500px at 50% 30%,rgba(45,212,191,.08),transparent 70%),var(--bg)}
+#halt .ring{width:110px;height:110px;margin:0 auto 22px;border-radius:50%;display:grid;place-items:center;color:var(--muted);
+  background:radial-gradient(circle at 50% 30%,#1c2638,#0b111d 72%);box-shadow:0 0 0 6px #0b111d,0 0 0 7px rgba(255,255,255,.12),0 14px 30px rgba(0,0,0,.6)}
+#halt .ring svg{width:44px;height:44px}
+#halt.wait .ring{color:var(--warn);animation:pulse 1.4s infinite}
+#halt.off .ring{color:var(--bad);box-shadow:0 0 0 6px #0b111d,0 0 0 7px rgba(239,68,68,.6),0 0 30px rgba(239,68,68,.3)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #0b111d,0 0 0 7px rgba(234,179,8,.8),0 0 26px rgba(234,179,8,.35)}}
+#halt h2{font-size:22px;letter-spacing:0;text-transform:none;color:var(--text);margin:0 0 10px}
+#halt p{color:var(--muted);max-width:440px;margin:0 auto 6px}
+#toasts{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;
+  width:max-content;max-width:min(92vw,460px);pointer-events:none}
+.toast{padding:12px 18px;border-radius:12px;background:#111827;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);font-weight:600;animation:tin .3s}
+.toast b{display:block}.toast span{display:block;color:var(--muted);font-weight:400;margin-top:2px;font-size:13.5px}
+.toast.ok{border-color:rgba(45,212,191,.5)}.toast.err{border-color:rgba(239,68,68,.6);color:#fca5a5}
+@keyframes tin{from{transform:translateY(30px);opacity:0}}
+@media (max-width:760px){.fgrid,.fgrid.four{grid-template-columns:1fr}}
 /* interrupteurs, voyants, préréglages, kill */
 .sw { display:inline-flex; align-items:center; gap:10px; border:0; background:none; padding:0; cursor:pointer; font:600 14px system-ui, sans-serif; color:var(--txt); }
 .sw i { position:relative; width:46px; height:26px; border-radius:13px; background:var(--in); border:1px solid var(--line); transition:.2s; flex:none; }
@@ -144,6 +347,27 @@ body.grabbing, body.grabbing * { cursor:grabbing !important; }
 .shape button[aria-pressed=true] { background:rgba(255,255,255,.1); color:var(--txt); } .shape span { color:var(--faint); cursor:default; }
 .byptag { display:none; margin-left:8px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; background:rgba(234,179,8,.15); color:#fde047; }
 .byp .byptag { display:inline-block; }
+.hpre .prerec { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; margin-left:2px; font:700 11px system-ui, sans-serif; letter-spacing:.04em; }
+.prerec i { width:7px; height:7px; border-radius:50%; background:#ef4444; opacity:.55; }
+.hpre .prerec[aria-pressed=true] { background:rgba(239,68,68,.15); color:#fecaca; }
+.prerec[aria-pressed=true] i { opacity:1; animation:recblink .8s steps(2) infinite; }
+@keyframes recblink { 50% { opacity:.15; } }
+.hpre.arm button[data-n] { border-color:#ef4444; }
+.hpre button[data-n][aria-current=true] { background:var(--pc, var(--acc)); color:#0a0f1c; }
+.hpre button:disabled { opacity:.4; cursor:default; }
+#peqCard .hpre { --pc:#fbbf24; } #geqCard .hpre { --pc:#2dd4bf; } #fltCard .hpre { --pc:#f472b6; } #fxCard .hpre { --pc:#a78bfa; }
+.prename { max-width:170px; color:var(--dim); font:500 12px/1.3 var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.prename.arm { color:#fca5a5; }
+.preline { display:flex; align-items:center; gap:10px; margin-top:12px; } .preline > span:first-child { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); }
+.preline .prename { max-width:none; }
+#fxSvg { display:block; width:100%; height:auto; margin:4px 0 14px; background:var(--in); border:1px solid var(--line); border-radius:12px; }
+#fxSvg .gl { stroke:rgba(255,255,255,.055); stroke-width:1; } #fxSvg .gl.z { stroke:rgba(255,255,255,.2); }
+#fxSvg text { fill:var(--faint); font:11px var(--mono); }
+#fxRev { fill:rgba(34,211,238,.12); stroke:#22d3ee; stroke-width:1.6; transition:opacity .3s; }
+#fxRevHf { fill:none; stroke:#22d3ee; stroke-width:1.4; stroke-dasharray:4 4; opacity:.7; }
+#fxTaps line { stroke-width:3; stroke-linecap:round; transition:opacity .3s; }
+#fxTaps line.l { stroke:#a78bfa; } #fxTaps line.r { stroke:#f472b6; } #fxTaps line.d { stroke:rgba(255,255,255,.35); }
+#fxCard.byp #fxRev, #fxCard.byp #fxTaps, #fxCard.byp #fxRevHf { opacity:.25; }
 /* boutons rotatifs */
 .kw { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
 .knob { position:relative; width:96px; height:96px; border-radius:50%; touch-action:none; cursor:ns-resize; outline:none; flex:none; }
@@ -201,27 +425,28 @@ body.grabbing, body.grabbing * { cursor:grabbing !important; }
 .vu .m { position:absolute; left:0; right:0; top:0; height:100%; background:#0c1220; transition:height .09s linear; }
 .vu .h { position:absolute; left:0; right:0; bottom:0; height:2px; background:#fff; box-shadow:0 0 5px #fff; z-index:2; opacity:0; }
 .vlab { display:flex; gap:4px; font:700 9px/1 var(--mono); color:var(--faint); } .vlab span { width:10px; text-align:center; }
-/* tranche d'une zone : platine A, platine B, crossfader ; à droite, le master */
-.mixer { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:14px; }
+/* tranche d'une zone : sources A, B, C (niveau, correcteur graves / médiums / aigus) ; à droite, le master */
+.mixer { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)) auto; gap:14px; }
 .deck { --c:var(--z); display:flex; flex-direction:column; align-items:center; gap:12px; padding:14px 12px; border-radius:16px; min-width:0;
   background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); transition:opacity .3s, filter .3s; }
-.deck.b { --c:#38bdf8; }
-.deck.off .dk { opacity:.35; filter:saturate(.2); pointer-events:none; }
+.deck.db { --c:#38bdf8; } .deck.dc { --c:#a3e635; }
+.deck.off .dk, .deck.off .tone { opacity:.35; filter:saturate(.2); pointer-events:none; }
+.deck.dis select { opacity:.5; }
 .deck h3, .pband h3, .master h3 { margin:0; width:100%; display:flex; align-items:center; gap:7px; font:700 11px/1 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .deck h3 b, .pband h3 b { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:5px; background:var(--c); color:#0a0f1c; font-size:10px; letter-spacing:0; flex:none; }
 .deck h3 small { margin-left:auto; font:500 11px var(--mono); letter-spacing:0; text-transform:none; color:var(--dim); overflow:hidden; text-overflow:ellipsis; }
+.deck h3 .led { margin-left:6px; }
 .deck select { width:100%; padding:9px 11px; border-radius:11px; border:1px solid var(--line); background:var(--in); color:var(--txt); font:600 14px system-ui, sans-serif; }
 .deck select:focus { border-color:var(--c); outline:none; box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
 .dk { display:flex; align-items:center; gap:18px; transition:opacity .3s, filter .3s; }
-.xfrow { grid-column:1 / 3; --c:#e2e8f0; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:6px 14px 10px;
-  border-radius:16px; background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(255,255,255,.03)); border:1px solid var(--line); transition:opacity .3s; }
-.xfrow.off { opacity:.4; pointer-events:none; }
-.xfrow > b { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:6px; font:800 11px system-ui, sans-serif; color:#0a0f1c; }
-.xfrow .fw small { margin-top:-2px; }
-.master { --c:var(--z); grid-column:3; grid-row:1 / 3; display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 16px; border-radius:16px;
+.tone { display:flex; justify-content:center; gap:4px; width:100%; padding-top:10px; border-top:1px dashed var(--line); transition:opacity .3s, filter .3s; }
+.tone .knob.sm { width:50px; height:50px; }
+.master { --c:var(--z); display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 16px; border-radius:16px;
   background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); }
 .master .mrow { display:flex; align-items:flex-start; gap:8px; }
 .master .kill { width:110px; }
+@media (max-width:1000px) { .mixer { grid-template-columns:repeat(3, minmax(0,1fr)); } .master { grid-column:1 / -1; flex-direction:row; justify-content:center; flex-wrap:wrap; }
+  .master .mrow .fd.v { height:150px; } .master .vu { height:150px; } }
 /* égaliseurs */
 .pbands { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; }
 .pband { --c:var(--acc); display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 8px 12px; border-radius:16px; min-width:0;
@@ -256,81 +481,103 @@ body.grabbing, body.grabbing * { cursor:grabbing !important; }
 .gfd h3 { margin:0; font:700 12px/1 var(--mono); color:var(--c); }
 .gfd .kval { font-size:12px; }
 @media (max-width:1000px) { .pbands { grid-template-columns:repeat(4, minmax(0,1fr)); } .pband.out { grid-column:1 / -1; } .gbands { grid-template-columns:repeat(5, minmax(0,1fr)); } }
-@media (max-width:760px) { .mixer { grid-template-columns:1fr 1fr; } .master { grid-column:1 / -1; grid-row:auto; flex-direction:row; justify-content:center; flex-wrap:wrap; }
+@media (max-width:760px) { .mixer { grid-template-columns:1fr; }
   .pbands { grid-template-columns:repeat(2, minmax(0,1fr)); } .knob { width:84px; height:84px; } .knob.sm { width:50px; height:50px; } .grip { left:-16px; width:16px; } }
-footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#0a0f1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 13 3-10 2 3h4"/></svg></div>
-  <div><h1>AudioPi<span>Rx</span></h1><div class="sub" id="sub">récepteur audio · connexion…</div></div>
-  <button class="pill upd" type="button" id="pUpd" hidden title="Mise à jour d'AudioPiRx disponible (onglet Statut)">Mise à jour</button>
-  <nav id="nav">
-    <button data-tab="statut" class="on">Statut</button>
-    <button data-tab="sortie">Sortie</button>
-    <button data-tab="mix">Mixage</button>
-    <button data-tab="plugins">Plugins</button>
-  </nav>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 13 3-10 2 3h4"/></svg></div>
+  <div class="brand"><h1>AudioPi<span>Rx</span></h1><small id="sub">connexion…</small></div>
+  <div class="pills" id="pills">
+    <span id="pZones" style="display:contents"></span>
+    <button class="pill" type="button" id="pDsp" data-go="t-mix"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pFmt" data-go="zMx" title="Sortie : matrice des voies du DAC"><span>…</span></button>
+    <button class="pill" type="button" id="pUpd" data-go="upCard" style="--z:var(--zup)" title="Mise à jour d'AudioPiRx" hidden><i class="dot ok"></i><span>Mise à jour</span></button>
+  </div>
+  <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
 </header>
+
 <main>
+  <nav class="tabs" id="nav" role="tablist">
+    <button type="button" role="tab" data-tab="mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
+    <button type="button" role="tab" data-tab="statut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
+    <button type="button" role="tab" data-tab="sortie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg><span>Sortie &amp; zones</span></button>
+    <button type="button" role="tab" data-tab="plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
+    <button type="button" role="tab" data-tab="systeme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
+  </nav>
+
   <!-- ======================================================== Statut -->
-  <section class="tab" id="tab-statut">
-    <div class="card">
-      <h2><i class="dot" id="engDot"></i>Zones <span class="pill" id="bp"></span></h2>
-      <div id="zones"></div>
-      <p class="hint">Chaque zone joue sa source sur ses voies du DAC (onglet Sortie). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p>
+  <section class="tab" id="tab-statut" hidden>
+    <h2 class="zt" style="--z:var(--acc)"><i></i>Zones<small id="stZ"></small></h2>
+    <div class="grid gz" id="stZones"></div>
+
+    <h2 class="zt" style="--z:var(--zsrc)"><i></i>Sources<small id="stS"></small></h2>
+    <div class="card" style="--z:var(--zsrc);margin-bottom:16px"><div id="srcList"></div>
+      <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Zones et sources</summary><p class="hint">Chaque zone joue ses sources sur ses voies du DAC (onglet Sortie &amp; zones). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Les sources 2 et 3 d'une zone (console) se mélangent à la première. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p></details></div>
+
+    <h2 class="zt" style="--z:var(--zout)"><i></i>Sortie<small id="stO"></small></h2>
+    <div class="grid g21">
+      <div class="card"><h2>Voies du DAC</h2><div id="dacMeters"></div></div>
+      <div class="card"><h2>DAC</h2><table class="kv" id="rxInfo"></table></div>
     </div>
-    <div class="card">
-      <h2>Sources</h2>
-      <div id="srcList"></div>
-    </div>
-    <div class="card">
-      <h2>Voies du DAC</h2>
-      <div id="dacMeters"></div>
-      <div class="kv" id="rxInfo" style="margin-top:12px"></div>
-    </div>
-    <div class="card" id="upCard">
-      <h2>Mises à jour <span class="pill" id="upB">—</span></h2>
-      <div class="kv" id="upKv"></div>
-      <div class="upbox new" id="upNew" hidden></div>
-      <div class="upbox" id="upJob" hidden></div>
-      <div class="uprow">
-        <button class="btn" type="button" id="upCheck">Vérifier maintenant</button>
-        <button class="btn pri" type="button" id="upInstall" hidden>Installer la mise à jour</button>
-        <button class="btn" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
-        <label><input type="checkbox" id="upAuto"> vérifier chaque jour</label>
+
+    <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi<small id="stPi"></small></h2>
+    <div class="grid g3">
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU du moteur audio</div>
+        <div class="v" id="mCpu">—</div><div class="d" id="mCpuD">—</div><div class="mbar"><i id="mCpuB"></i></div>
       </div>
-      <details><summary class="muted">Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiRx et compare ses composants (page web, moteur audio, VBAN, Sendspin, plugins fournis) à ceux installés : une version republiée sous le même numéro est vue aussi. Rien d'autre n'est envoyé que cette demande. Le dépôt étant privé, GitHub demande un jeton en lecture seule (droit « Contents », sur ce seul dépôt), à écrire sur le Pi dans <code>/etc/default/audiopirx-update</code> (<code>UPDATE_TOKEN="…"</code>, fichier lisible par root seul) : il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. <b>Installer la mise à jour</b> télécharge la version puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, son coupé une à deux minutes, page rechargée à la fin. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0Z"/></svg>Température</div>
+        <div class="v" id="mTemp">—</div><div class="d" id="mTempD">—</div><div class="mbar"><i id="mTempB"></i></div>
+      </div>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Allumé depuis</div>
+        <div class="v" id="mUp">—</div><div class="d" id="mUpD">—</div>
+      </div>
     </div>
   </section>
 
-  <!-- ======================================================== Sortie -->
+  <!-- ======================================================== Sortie & zones -->
   <section class="tab" id="tab-sortie" hidden>
-    <div class="card wide">
-      <h2>Zones activées</h2>
-      <div class="zcount" id="zCount" role="radiogroup" aria-label="Nombre de zones activées"></div>
-      <div class="zlist" id="zList"></div>
-      <p class="hint">Une zone joue une source (et sa source mélangée, onglet Mixage) sur ses voies du DAC. Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Une zone désactivée se tait et libère sa source.</p>
-    </div>
-    <div class="card wide">
-      <h2>Modèles <span class="pill" id="hwPill"></span></h2>
-      <div class="presets" id="presets"></div>
-      <p class="hint">Un modèle remplit la matrice ci-dessous ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx).</p>
-    </div>
-    <div class="card wide">
-      <h2>Matrice de sortie
-        <span class="muted" style="font-weight:400;font-size:13px">pente</span><div class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></div>
-      </h2>
-      <table class="mx" id="mx"></table>
-      <p class="hint">Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande (passe-haut, passe-bas), son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p>
-      <div id="editor"></div>
-    </div>
-    <div class="card wide">
-      <h2>Réponse des voies <span class="pill">Linkwitz-Riley</span></h2>
-      <canvas id="cv" width="1100" height="240"></canvas>
-      <p class="hint" id="legend"></p>
-    </div>
+    <nav class="flow" id="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages"></nav>
+
+    <section class="zone" id="zZones" style="--z:var(--acc)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>
+        <div class="ztit"><h2>Zones <em>activées</em></h2><p>Chaque zone mélange jusqu'à trois sources et les joue sur ses voies du DAC</p></div>
+        <span class="b bmut" id="zZB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Nombre de zones</div>
+        <div class="zcount" id="zCount" role="radiogroup" aria-label="Nombre de zones activées"></div>
+        <div class="zsec">Sources et voies de chaque zone</div>
+        <div class="zlist" id="zList"></div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Zones</summary><p class="hint">Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Les sources, niveaux et correcteurs de chaque zone se règlent dans la console. Une zone désactivée se tait et libère ses sources.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zMx" style="--z:var(--zout)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span>
+        <div class="ztit"><h2>Matrice de <em>sortie</em></h2><p>Chaque voie du DAC : son entrée, sa bande (passe-haut, passe-bas), son gain, son retard</p></div>
+        <span class="b bmut" id="hwPill"></span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Modèles</div>
+        <div class="presets" id="presets"></div>
+        <div class="zsec dlhead"><span>Matrice</span><span class="lab">pente <span class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></span></span></div>
+        <table class="mx" id="mx"></table>
+        <div id="editor"></div>
+        <div class="zsec dlhead"><span>Réponse des voies</span><span class="b bmut">Linkwitz-Riley</span></div>
+        <canvas id="cv" width="1100" height="240"></canvas>
+        <p class="hint" id="legend"></p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Matrice et modèles</summary><p class="hint">Un modèle remplit la matrice ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx). Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande, son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p></details>
+      </div>
+    </section>
   </section>
 
   <!-- ======================================================== Mixage -->
@@ -340,26 +587,26 @@ footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
     <!-- une carte par zone, créée par le script, avant les égaliseurs -->
     <div class="card" id="peqCard" hidden>
       <div class="chead"><h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
-        <div class="tools"><span class="pill" id="peqSt"></span>
-          <div class="hpre" data-plug="peq" role="group" aria-label="Préréglages de l'égaliseur paramétrique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+        <div class="tools"><span class="b bmut" id="peqSt"></span>
+          <div class="hpre" data-plug="peq" role="group" aria-label="Préréglages de l'égaliseur paramétrique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="peq"></span>
           <button class="btn" type="button" id="peqFlat" title="Quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées)">Remise à zéro</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="peqByp"><i></i>Bypass</button></div></div>
       <div class="pbands" id="pbands"></div>
     </div>
     <div class="card" id="geqCard" hidden>
       <div class="chead"><h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
-        <div class="tools"><span class="pill" id="geqSt"></span>
-          <div class="hpre" data-plug="eq10" role="group" aria-label="Préréglages de l'égaliseur 10 bandes" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+        <div class="tools"><span class="b bmut" id="geqSt"></span>
+          <div class="hpre" data-plug="eq10" role="group" aria-label="Préréglages de l'égaliseur 10 bandes" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="eq10"></span>
           <button class="btn" type="button" id="geqFlat" title="Dix bandes à 0 dB">À plat</button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="geqByp"><i></i>Bypass</button></div></div>
       <div class="gbands" id="gbands"></div>
     </div>
     <div class="card" id="fltCard" hidden>
       <div class="chead"><h2>Filtre résonant<span class="byptag">BYPASS</span></h2>
-        <div class="tools"><span class="pill" id="fltSt"></span>
+        <div class="tools"><span class="b bmut" id="fltSt"></span>
           <div class="shape" role="group" aria-label="Type de filtre"><button type="button" data-ftype="0">Passe-bas</button><button type="button" data-ftype="1">Passe-haut</button><button type="button" data-ftype="2">Passe-bande</button></div>
           <div class="shape" role="group" aria-label="Pente du filtre" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
-          <div class="hpre" data-plug="filter" role="group" aria-label="Préréglages du filtre résonant" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+          <div class="hpre" data-plug="filter" role="group" aria-label="Préréglages du filtre résonant" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="filter"></span>
           <button class="sw" type="button" role="switch" aria-checked="true" id="fltByp"><i></i>Bypass</button></div></div>
       <div class="fltrow">
         <svg id="fltSvg" viewBox="0 0 640 200" aria-label="Réponse du filtre : glisser pour régler la fréquence (horizontalement) et la résonance (verticalement)">
@@ -370,9 +617,12 @@ footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
     </div>
     <div class="card" id="fxCard" hidden>
       <div class="chead"><h2>Écho et réverbération<span class="byptag">BYPASS</span><span class="fxlive" id="fxLive" title="Le bypass coupe les envois : les répétitions et la traîne déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
-        <div class="tools"><span class="pill" id="fxSt"></span>
-          <div class="hpre" data-plug="echo" role="group" aria-label="Préréglages de l'écho et de la réverbération" title="Préréglages du plugin : petite pièce, grande salle, cathédrale, écho à bande, ping-pong"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button><button type="button" data-n="5">5</button></div>
+        <div class="tools"><span class="b bmut" id="fxSt"></span>
+          <div class="hpre" data-plug="echo" role="group" aria-label="Préréglages de l'écho et de la réverbération" title="Préréglages du plugin : petite pièce, grande salle, cathédrale, écho à bande, ping-pong"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button><button type="button" data-n="5">5</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="btn" type="button" id="fxReset" title="Remet l'écho et la réverbération à leurs réglages par défaut (bypass gardé)">Par défaut</button>
           <button class="sw" type="button" role="switch" aria-checked="true" id="fxByp"><i></i>Bypass</button></div></div>
+      <svg id="fxSvg" viewBox="0 0 640 150" aria-label="Réponse dans le temps : son direct, échos et traîne de la réverbération">
+        <g id="fxGrid"></g><path id="fxRev"/><path id="fxRevHf"/><g id="fxTaps"></g></svg>
       <div class="fxrow">
         <div class="fxsec">
           <div class="fxh"><h3>Écho</h3>
@@ -385,23 +635,172 @@ footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
           <div class="fxk"><div data-ke="rev_level"></div><div data-ke="rev_size"></div><div data-ke="rev_time"></div><div data-ke="rev_damp"></div><div data-ke="rev_pre"></div></div>
         </div>
       </div>
+      <div class="preline"><span>Préréglage</span><span class="prename" data-pname="echo"></span></div>
       <div id="fxInfo"></div>
     </div>
     <div class="card" id="mixHint">
-      <p class="hint" style="margin:0">Chaque zone joue sa source (platine A) et peut y mélanger une seconde source (platine B) : la musique de Music Assistant et les annonces d'un téléphone en Bluetooth, par exemple. Le crossfader passe de l'une à l'autre ; au milieu, les deux sont à plein niveau. Une source mélangée est réservée à sa zone. Boutons rotatifs et faders : glisser, molette, flèches du clavier ; double-clic pour revenir à la valeur par défaut. Les cartes se déplacent par leur poignée (à gauche du titre) et se replient d'un clic sur le titre ; leur ordre est retenu dans ce navigateur. Une zone sans mélange, à 0 dB et sans égaliseurs, garde un son identique au bit près.</p>
+      <p class="hint" style="margin:0">Chaque zone joue sa source A et peut y mélanger deux autres sources, B et C : la musique de Music Assistant, les annonces d'un téléphone en Bluetooth et un second lecteur, par exemple. Chaque source a son niveau et son correcteur graves (100 Hz), médiums (1 kHz) et aigus (10 kHz), à ±12 dB ; le voyant ON / OFF de B et de C les met hors service sans perdre leur choix. Une source mélangée est réservée à sa zone. Boutons rotatifs et faders : glisser, molette, flèches du clavier ; double-clic pour revenir à la valeur par défaut. Les cartes se déplacent par leur poignée (à gauche du titre) et se replient d'un clic sur le titre ; leur ordre est retenu dans ce navigateur. Une zone sans mélange, à 0 dB, correcteur à plat et sans égaliseurs, garde un son identique au bit près.</p>
       <p class="hint" id="eqNone" hidden>Aucun traitement : installez et activez un plugin « Égaliseur paramétrique », « Égaliseur 10 bandes », « Filtre résonant » ou « Écho et réverbération » (onglet Plugins). Leurs réglages s'appliquent aux zones dont l'interrupteur « Égaliseurs » est allumé.</p>
     </div>
   </section>
 
+  <!-- ======================================================== Système (comme AudioPiTx) -->
+  <section class="tab" id="tab-systeme" hidden>
+    <div class="grid">
+      <div class="card pwrcard">
+        <h2>Moteur audio · sources, zones, traitements</h2>
+        <table class="kv" id="sSvc"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-svc="start">Démarrer</button>
+          <button class="btn" type="button" data-svc="stop">Arrêter</button>
+          <button class="btn" type="button" data-svc="restart">Redémarrer</button>
+        </div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur reçoit toutes les sources, les mélange dans les zones (niveaux, correcteurs), applique égaliseurs, filtre et effets, puis la matrice de sortie, et joue sur le DAC. L'arrêter coupe le son de toutes les zones ; les lecteurs (AirPlay, Snapcast, Sendspin…) restent en marche et reprennent seuls à son retour. Si le DAC disparaît (carte USB débranchée), le moteur redémarre seul et attend son retour.</p></details>
+      </div>
+      <div class="card pwrcard">
+        <h2>Raspberry Pi</h2>
+        <table class="kv" id="sHost"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-power="reboot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>Redémarrer</button>
+          <button class="btn danger" type="button" data-power="poweroff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Éteindre</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="--z:var(--zsv);margin-bottom:16px">
+      <div class="chead"><h2>Services</h2><span class="b bmut" id="sSvcB">—</span></div>
+      <table class="svct" id="sSvcs"></table>
+      <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Services</summary><p class="hint">Chaque source a son service, mis en marche ou arrêté depuis l'onglet Statut ; les plugins ont les leurs (onglet Plugins). « Au démarrage » : lancé quand le Pi démarre.</p></details>
+    </div>
+
+    <section class="zone" id="wfCard" style="--z:var(--zwf)" hidden>
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
+        <div class="ztit"><h2><em>Wi-Fi</em></h2><p>Réseaux, connexion et point d'accès de secours</p></div>
+        <span class="b bmut" id="wfB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Connexion</div>
+        <table class="kv" id="wfKv"></table>
+        <div class="upbox" id="wfJob" hidden></div>
+        <div class="ssec"><span>Réseaux connus</span><button class="btn sm" type="button" id="wfScanBtn">Rechercher les réseaux</button></div>
+        <div id="wfKnown"></div>
+        <div id="wfScan"></div>
+        <div class="zsec">Ajouter un réseau</div>
+        <form id="wfAdd" autocomplete="off">
+          <div class="fgrid">
+            <label>Nom du réseau (SSID)<input type="text" id="wfSsid" maxlength="32" required placeholder="Choisir dans la recherche ou saisir"></label>
+            <label>Mot de passe<span class="pwf"><input id="wfPsk" type="password" maxlength="64" placeholder="Vide : réseau ouvert" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+          </div>
+          <label class="chk"><input type="checkbox" id="wfHidden"> Réseau masqué (n'apparaît pas dans la recherche)</label>
+          <div class="zact"><button class="btn sm" type="submit">Enregistrer</button><button class="btn primary" type="button" id="wfSaveGo">Enregistrer et se connecter</button></div>
+        </form>
+        <div class="zsec">Point d'accès de secours</div>
+        <form id="wfAp" autocomplete="off">
+          <div class="fgrid four">
+            <label>Secours<select name="enabled"><option value="1">Activé</option><option value="0">Désactivé</option></select></label>
+            <label>Nom du point d'accès<input type="text" name="ssid" maxlength="32" required></label>
+            <label>Mot de passe (8 caractères min.)<span class="pwf"><input name="password" type="password" minlength="8" maxlength="63" required><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+            <label>Ouvert après<select name="delay" id="apDelay"></select></label>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span><button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div>
+        </form>
+        <div class="upbox" id="wfApBox"></div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="apUp">Ouvrir le point d'accès maintenant</button>
+          <button class="btn sm" type="button" id="apRetry" hidden>Retenter les réseaux connus</button>
+          <button class="btn sm" type="button" id="apDown" hidden>Fermer le point d'accès</button></div>
+        <div class="zsec">Pays (réglementation radio)</div>
+        <div class="actions" style="margin-top:8px"><select id="wfCountry" aria-label="Pays" style="min-width:220px"></select><button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button></div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Point d'accès de secours</summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopirx</span>.local</code>). Le son reçu en Wi-Fi arrive régulièrement : l'économie d'énergie de la carte est coupée sur tous les réseaux.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="upCard" style="--z:var(--zup)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
+        <div class="ztit"><h2><em>Mises à jour</em></h2><p>Dernière version publiée, installation d'un clic, retour à la version précédente</p></div>
+        <span class="b bmut" id="upB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="upKv"></table>
+        <div class="upbox new" id="upNew" hidden></div>
+        <div class="upbox" id="upJob" hidden></div>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn sm" type="button" id="upCheck">Vérifier maintenant</button>
+          <button class="btn primary" type="button" id="upInstall" hidden>Installer la mise à jour</button>
+          <button class="btn sm" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiRx et compare ses composants (page web, moteur audio, VBAN, Sendspin, plugins fournis) à ceux installés : une version republiée sous le même numéro est vue aussi. Rien d'autre n'est envoyé que cette demande. Le dépôt étant privé, GitHub demande un jeton en lecture seule (droit « Contents », sur ce seul dépôt), à écrire sur le Pi dans <code>/etc/default/audiopirx-update</code> (<code>UPDATE_TOKEN="…"</code>, fichier lisible par root seul) : il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. <b>Installer la mise à jour</b> télécharge la version puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, son coupé une à deux minutes, page rechargée à la fin. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="bkCard" style="--z:var(--zbk)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2><p>Exporter vers un fichier, restaurer sur ce Pi ou sur un autre</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Exporter</div>
+        <label class="chk"><input type="checkbox" id="bkSecrets"> Inclure les mots de passe (plugins, Wi-Fi)</label>
+        <div class="actions" style="margin-top:12px"><button class="btn primary" type="button" id="bkExport">Exporter la configuration</button></div>
+        <div class="zsec">Restaurer</div>
+        <div class="actions" style="margin-top:8px"><label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+        <div class="upbox" id="bkSum" hidden></div>
+        <ul class="bkrep" id="bkRep" hidden></ul>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les sources en marche, les zones et le mixage (sources, niveaux, correcteurs, volumes), la matrice de sortie, les égaliseurs, le filtre et les effets, le Wi-Fi (point d'accès de secours, pays, réseaux connus) et les plugins installés avec leurs réglages. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, sa carte son (DAC, voies), son identité Sendspin et le jeton des mises à jour ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiRx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
+      </div>
+    </section>
+
+    <div class="grid g12">
+      <div class="card"><h2>DAC · valeurs réelles d'ALSA</h2><pre id="sDac">—</pre></div>
+      <div class="card"><h2>Moteur audio en cours</h2><table class="kv" id="sEng"></table></div>
+    </div>
+    <div class="card"><h2>Journal du moteur audio et des sources</h2><pre class="log" id="sLog">—</pre></div>
+  </section>
+
   <!-- ======================================================== Plugins -->
   <section class="tab" id="tab-plugins" hidden>
-    <div class="card wide"><h2>Plugins installés</h2><div id="plugList" class="muted">…</div></div>
-    <div class="card wide"><h2>Catalogue</h2><div id="plugCat"></div>
-      <div class="row"><input id="plugUrl" type="text" placeholder="Adresse d'une archive ZIP de plugin (https://…)" style="flex:1"><button class="btn" id="plugUrlGo">Installer</button></div>
-      <p class="hint" id="plugJob"></p></div>
+    <div class="zones" id="plugList"></div>
+    <section class="zone" id="zPlAdd" style="--z:var(--zpl);margin-top:16px">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <div class="ztit"><h2>Ajouter un <em>plugin</em></h2><p>Plugins fournis avec AudioPiRx, ou archive ZIP d'un plugin</p></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Catalogue</div>
+        <div id="plugCat"></div>
+        <div class="zsec">Depuis une adresse</div>
+        <div class="pladd"><input id="plugUrl" type="url" placeholder="Adresse d'une archive ZIP de plugin (https://…)"><button class="btn" type="button" id="plugUrlGo">Installer</button></div>
+        <div id="plugJob"></div>
+      </div>
+    </section>
   </section>
+
+  <footer id="foot">AudioPiRx</footer>
 </main>
-<footer id="foot">AudioPiRx</footer>
+
+<dialog id="dlg">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="dlgT">Raspberry Pi</span></h3>
+  <p>Le son de toutes les zones sera coupé.</p>
+  <p id="dlgP2">Après l'extinction, attendez que la LED verte du Pi ne clignote plus avant de débrancher l'alimentation. Pour le rallumer : rebrancher l'alimentation.</p>
+  <div class="actions">
+    <button class="btn" type="button" id="dlgNo">Annuler</button>
+    <button class="btn" type="button" id="dlgReboot">Redémarrer</button>
+    <button class="btn danger" type="button" id="dlgOff">Éteindre</button>
+  </div>
+</dialog>
+<div id="halt" hidden><div>
+  <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div>
+  <h2 id="haltT">Arrêt en cours…</h2>
+  <p id="haltP"></p>
+</div></div>
+<div id="toasts" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -410,7 +809,7 @@ const nf = (v, d = 1) => Number(v).toLocaleString("fr-FR", { minimumFractionDigi
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const hz = f => f >= 1000 ? nf(f / 1000, f >= 10000 ? 1 : 2) + " kHz" : Math.round(f) + " Hz";
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-AudioPiRx": "1" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -420,14 +819,60 @@ const NOUT = 8, NZ = 4, ZCOL = ["#2dd4bf", "#f472b6", "#fbbf24", "#a78bfa"];
 const OCOL = ["#fb923c", "#60a5fa", "#34d399", "#f472b6", "#facc15", "#a78bfa", "#f87171", "#22d3ee"];
 const SRC_LABEL = { vban: "VBAN", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", sendspin: "Sendspin", bluetooth: "Bluetooth" };
 
-/* ---------- onglets */
-$$("#nav button").forEach(b => b.onclick = () => {
-  $$("#nav button").forEach(x => x.classList.toggle("on", x === b));
-  $$("section.tab").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
-  if (b.dataset.tab === "plugins") loadPlugins();
-  if (b.dataset.tab === "sortie") renderOut();
-  if (b.dataset.tab === "mix") { mixSig = ""; renderMix(); pollEq(); }
+/* ---------- onglets (comme AudioPiTx : la console d'abord, l'onglet choisi est retenu) */
+const TAB_KEY = "audiopirx-onglet";
+let CUR = "mix";
+function showTab(t) {
+  if (!document.getElementById("tab-" + t)) t = "mix";
+  CUR = t;
+  $$("#nav button").forEach(x => { x.classList.toggle("on", x.dataset.tab === t); x.setAttribute("aria-selected", x.dataset.tab === t); });
+  $$("section.tab").forEach(s => s.hidden = s.id !== "tab-" + t);
+  try { localStorage.setItem(TAB_KEY, t); } catch (_) {}
+  if (t === "plugins") loadPlugins();
+  if (t === "sortie") { lastOut = ""; renderOut(); }
+  if (t === "mix") { mixSig = ""; renderMix(); pollEq(); }
+  if (ST) renderStatus();
+  sysTab(t);
+}
+$$("#nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- sections repliables (repli retenu dans ce navigateur) et liens « aller à » des pastilles */
+const FOLD_KEY = "audiopirx-replie";
+let FOLDED = new Set();
+try { FOLDED = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch (_) {}
+function zFold(zone, f, save) {
+  zone.classList.toggle("folded", f);
+  const b = zone.querySelector(".zfold");
+  if (b) { b.setAttribute("aria-expanded", !f); b.title = f ? "Déplier" : "Réduire"; }
+  if (save) { f ? FOLDED.add(zone.id) : FOLDED.delete(zone.id); try { localStorage.setItem(FOLD_KEY, JSON.stringify([...FOLDED])); } catch (_) {} }
+}
+$$(".zone").forEach(z => zFold(z, FOLDED.has(z.id)));
+document.addEventListener("click", e => {
+  const head = e.target.closest(".zhead");
+  if (head && !(e.target.closest("button, a, input, select, label") && !e.target.closest(".zfold"))) {
+    const z = head.closest(".zone"); zFold(z, !z.classList.contains("folded"), true); return;
+  }
+  const g = e.target.closest("[data-go]");
+  if (g) { e.preventDefault(); go(g.dataset.go); }
 });
+function go(id) {
+  if (id.startsWith("t-")) { showTab(id.slice(2)); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (id.startsWith("mz")) {                     // zone de la console : affichée si elle était masquée
+    const z = +id.slice(2);
+    if (MIX_ST.hidden.includes(z)) { MIX_ST.hidden = MIX_ST.hidden.filter(x => x !== z); mixSave(); }
+    showTab("mix");
+  }
+  const el = document.getElementById(id);
+  if (!el) return;
+  const tab = el.closest("section.tab");
+  if (tab && tab.hidden) showTab(tab.id.slice(4));
+  if (el.classList.contains("zone") && el.classList.contains("folded")) zFold(el, false, true);
+  if (el.classList.contains("card") && el.classList.contains("folded")) mixFold(el, false);
+  requestAnimationFrame(() => {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  });
+}
 
 /* ---------- voies du matériel */
 function nch() { return ST ? ST.channels : 2; }
@@ -440,70 +885,123 @@ function chanLabel(i) {
 }
 const subIndex = () => (ST && (ST.output === "ac3" || (ST.output === "usb" && nch() >= 6))) ? 5 : 2;
 
-/* ---------- statut */
-function bar(db) { return `<div class="meter"><i style="width:${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%"></i></div><span class="val">${db > -120 ? nf(db) + " dB" : "—"}</span>`; }
+/* ---------- en-tête, onglet Statut, chaîne audio */
+const SCOL = { vban: "#2dd4bf", snapcast: "#fb923c", airplay: "#60a5fa", dlna: "#f472b6", sendspin: "#a78bfa", bluetooth: "#38bdf8" };
+const SVG = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const SICON = {
+  vban: SVG('<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>'),
+  snapcast: SVG('<rect x="2.5" y="4" width="8" height="16" rx="2"/><circle cx="6.5" cy="14" r="2.2"/><path d="M6.5 8h.01"/><rect x="13.5" y="4" width="8" height="16" rx="2"/><circle cx="17.5" cy="14" r="2.2"/><path d="M17.5 8h.01"/>'),
+  airplay: SVG('<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7z"/>'),
+  dlna: SVG('<rect x="5" y="3" width="14" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/>'),
+  sendspin: SVG('<path d="M20.5 13a8.5 8.5 0 0 1-15.1 4.6M3.5 11a8.5 8.5 0 0 1 15.1-4.6"/><path d="M19 2.5v4.2h-4.2M5 21.5v-4.2h4.2"/>'),
+  bluetooth: SVG('<path d="m7 7 10 10-5 5V2l5 5L7 17"/>'),
+};
+const NOTE = SVG('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>');
+const FICON = {
+  zones: SVG('<path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'),
+  eq: SVG('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+  mx: SVG('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),
+  dac: SVG('<rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/>'),
+};
+const srcName = id => SRC_LABEL[id] || id;
+const setHtml = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
+const lvl = (lab, db, cls) => {
+  const p = Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+  return `<div class="lvl${cls ? " " + cls : ""}${db > -120 ? "" : " off"}"><b title="${esc(lab)}">${esc(lab)}</b><div class="lbar"><i class="mask" style="width:${100 - p}%"></i></div><span class="mv">${db > -120 ? nf(db) : "—"}</span></div>`;
+};
+const zoneOuts = (d, z) => Array.from({ length: nch() }, (_, i) => i).filter(i => d[`out${i + 1}_zone`] === z && d[`out${i + 1}_src`] !== "off");
+const zoneSrcs = zi => [zi.source, zi.mix, zi.mix2].filter(Boolean).map(srcName);
+const fmtBits = f => { const m = /(\d+)/.exec(f || ""); return m ? m[1] + " bits" : f || "?"; };
+let PIMODEL = "";
 function renderStatus() {
-  const s = ST, e = s.engine, d = DSP || s.dsp;
-  $("#sub").textContent = `${s.name} · ${s.host} · récepteur audio`;
-  $("#foot").textContent = `AudioPiRx${s.release ? " " + s.release : ""} · page ${s.version}` + (e ? ` · moteur ${e.version}` : " · moteur arrêté");
+  const s = ST, e = s.engine, d = DSP || s.dsp, dac = e?.dac || {}, zs = e?.zones || [];
+  if (s.model) PIMODEL = s.model;
+  $("#sub").textContent = `${s.name} · ${s.host}`;
+  $("#foot").textContent = `AudioPiRx${s.release ? " " + s.release : ""} · page ${s.version}` + (e ? ` · moteur ${e.version}` : " · moteur arrêté") + (PIMODEL ? " · " + PIMODEL : "");
   upFromStatus(s.update);
-  const playing = !!e && (e.zones || []).some(z => z.on && z.source);
-  $("#engDot").className = "dot " + (!e ? "bad" : playing ? "play" : "");
-  $("#bp").className = "pill" + (playing && e.bitperfect ? " ok" : "");
-  $("#bp").textContent = !e ? "moteur arrêté" : !playing ? "silence" : e.bitperfect ? "BitPerfect" : "traité";
-  const zs = e?.zones || [], srcs = ["auto", ...s.sources.map(x => x.id)];
-  let h = "";
-  for (let z = 1; z <= d.zones; z++) {
-    const zi = zs[z - 1] || {}, pref = d[`zone${z}_source`], vol = d[`zone${z}_volume_db`];
-    h += `<div class="zone"><h3><i class="dot" style="background:${ZCOL[z - 1]}"></i>Zone ${z}
-        <span class="muted" style="font-weight:400">${zi.source || zi.mix ? "écoute " + [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") : "aucune source"}</span>
-        ${zi.source && zi.latency_ms ? `<span class="pill" title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC">${nf(zi.latency_ms, 0)} ms</span>` : ""}</h3>
-      <div class="row"><div class="seg">${srcs.map(p => `<button data-z="${z}" data-src="${p}" class="${pref === p ? "on" : ""}">${p === "auto" ? "Auto" : SRC_LABEL[p]}</button>`).join("")}</div></div>
-      <div class="row"><label>Volume</label><input type="range" data-zvol="${z}" min="-80" max="0" step="0.5" value="${vol}"><span class="val">${vol <= -80 ? "coupé" : nf(vol) + " dB"}</span></div>
-      <div class="row"><label>G</label>${bar(zi.in ? zi.in[0][0] : -120)}</div>
-      <div class="row"><label>D</label>${bar(zi.in ? zi.in[1][0] : -120)}</div></div>`;
-  }
-  if (!document.activeElement || !document.activeElement.dataset.zvol) {
-    $("#zones").innerHTML = h;
-    $$("#zones [data-src]").forEach(b => b.onclick = () => setDsp({ [`zone${b.dataset.z}_source`]: b.dataset.src }));
-    $$("#zones [data-zvol]").forEach(r => r.oninput = () => setDsp({ [`zone${r.dataset.zvol}_volume_db`]: +r.value }));
-  }
+  const playing = !!e && zs.some((z, i) => i < d.zones && zoneSrcs(z).length);
+  setHtml($("#pZones"), Array.from({ length: d.zones }, (_, i) => {
+    const z = i + 1, list = zoneSrcs(zs[i] || {}), c = ZCOL[i];
+    return `<button class="pill" type="button" data-go="mz${z}" style="--z:${c}" title="Zone ${z} : console"><i class="dot" style="${list.length ? `background:${c};box-shadow:0 0 8px ${c}` : ""}"></i><span><b>Zone ${z}</b> · ${list.length ? esc(list.join(" + ")) : "silence"}</span></button>`;
+  }).join(""));
+  const pd = $("#pDsp");
+  pd.dataset.go = e ? "t-mix" : "t-systeme";
+  pd.querySelector(".dot").className = "dot " + (!e ? "bad" : !playing ? "" : e.bitperfect ? "ok" : "acc");
+  pd.querySelector("span").textContent = !e ? "Moteur arrêté" : !playing ? "Silence" : e.bitperfect ? "Son au bit près" : "Son traité";
+  pd.title = !e ? "Moteur audio arrêté : onglet Système" : e.bitperfect ? "Le DAC reçoit le son des sources au bit près" : "Niveaux, correcteurs, égaliseurs, effets ou matrice modifient le son : console";
+  $("#pFmt span").textContent = e ? `${nf(e.rate / 1000, e.rate % 1000 ? 1 : 0)} kHz · ${fmtBits(dac.fmt)} · ${nch()} voies` : `${nch()} voies`;
+  if (CUR === "statut") renderStatTab(s, e, d, zs);
+  if (CUR === "sortie") renderFlow(s, e, d, zs);
+}
+function renderStatTab(s, e, d, zs) {
   const es = {}; (e?.sources || []).forEach(x => es[x.name] = x);
-  $("#srcList").innerHTML = s.sources.map(x => {
+  const dac = e?.dac || {};
+  $("#stZ").textContent = !e ? "moteur audio arrêté" : `${d.zones} zone${d.zones > 1 ? "s" : ""} · ${e.bitperfect ? "son au bit près" : "son traité"}`;
+  setHtml($("#stZones"), Array.from({ length: d.zones }, (_, i) => {
+    const z = i + 1, zi = zs[i] || {}, k = `zone${z}_`, list = zoneSrcs(zi), outs = zoneOuts(d, z).length, vol = d[k + "volume_db"], pref = d[k + "source"];
+    return `<div class="card metric zm" style="--z:${ZCOL[i]}" data-go="mz${z}" title="Régler la zone ${z} dans la console">
+      <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:${ZCOL[i]}"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg>Zone ${z}
+        <span class="b ${outs ? "bmut" : "bwarn"}">${outs ? `${outs} voie${outs > 1 ? "s" : ""}` : "aucune voie"}</span></div>
+      <div class="v">${list.length ? esc(list[0]) + (list.length > 1 ? `<small>+ ${esc(list.slice(1).join(" + "))}</small>` : "") : '<span class="none">Silence</span>'}</div>
+      <div class="d">${list.length ? `retard ${nf(zi.latency_ms || 0, 0)} ms` : pref === "auto" ? "attend une source" : `attend ${esc(srcName(pref))}`} · volume ${vol <= -80 ? "coupé" : nf(vol) + " dB"}</div>
+      <div class="lvls">${lvl("G", zi.in ? zi.in[0][0] : -120)}${lvl("D", zi.in ? zi.in[1][0] : -120)}</div></div>`;
+  }).join(""));
+  const on = s.sources.filter(x => x.enabled).length, snd = s.sources.filter(x => es[x.id]?.state === "sound").length;
+  $("#stS").textContent = `${on} en marche · ${snd} en lecture`;
+  setHtml($("#srcList"), s.sources.map(x => {
     const r = es[x.id] || {}, run = Object.values(x.services).every(v => v === "active");
-    let st = !x.installed ? "non installée" : !x.enabled ? "arrêtée" : !run ? "service en panne" :
-      r.state === "sound" ? (r.zone ? `joue · zone ${r.zone}` : "joue, aucune zone") : r.state === "open" ? "ouverte, silence" : r.state === "error" ? "format refusé" : "en attente";
+    let st = !x.installed ? "logiciel non installé" : !x.enabled ? "arrêtée" : !run ? "service en panne" :
+      r.state === "sound" ? (r.zone ? `joue dans la zone ${r.zone}` : "joue, dans aucune zone") : r.state === "open" ? "ouverte, silence" : r.state === "error" ? "format refusé" : "en attente";
     if (x.id === "vban" && s.vban && s.vban.sender && r.state && r.state !== "idle") st += ` · ${esc(s.vban.sender)} · ${esc(s.vban.format)}`;
     if (x.id === "sendspin" && s.sendspin && x.enabled) st += s.sendspin.connected ? ` · ${esc(s.sendspin.server || "Music Assistant")}` : " · aucun serveur";
     if (r.direct) st += " · direct";
     if (r.state && r.state !== "idle" && r.reserve_ms) st += ` · réserve ${nf(r.reserve_ms, 0)} ms`;
-    const dot = !x.enabled ? "" : !run ? "bad" : r.zone && r.state === "sound" ? "play" : r.state === "sound" ? "ok" : r.state === "error" ? "warn" : "";
-    return `<div class="src"><i class="dot ${dot}"></i><span class="name">${x.label}</span><span class="st">${st}</span>
-      ${x.id === "sendspin" && s.sendspin && !s.sendspin.unpaired ? `<button class="btn" data-pair="${s.sendspin.pairing_window ? "cancel" : "pair"}" title="${s.sendspin.pairing_code ? "Code à saisir dans Music Assistant : " + esc(s.sendspin.pairing_code) : "Autoriser un serveur Music Assistant"}">${s.sendspin.pairing_code ? "Code " + esc(s.sendspin.pairing_code) : s.sendspin.pairing_window ? "Annuler" : "Appairer"}</button>` : ""}
-      <button class="btn" data-sid="${x.id}" data-on="${x.enabled ? 0 : 1}" ${x.installed || x.enabled ? "" : "disabled"}>${x.enabled ? "Arrêter" : "Démarrer"}</button></div>`;
-  }).join("");
-  $$("#srcList [data-pair]").forEach(b => b.onclick = async () => {
-    try { await api("/api/sendspin", { cmd: b.dataset.pair }); } catch (err) { alert(err.message); }
-    setTimeout(poll, 600);
-  });
-  $$("#srcList [data-sid]").forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { await api("/api/source", { id: b.dataset.sid, enabled: +b.dataset.on }); } catch (err) { alert(err.message); }
-    poll();
-  });
+    const [bc, bt] = !x.installed ? ["bmut", "absente"] : !x.enabled ? ["bmut", "arrêtée"] : !run ? ["bbad", "en panne"] : r.state === "sound" ? (r.zone ? ["bok", `zone ${r.zone}`] : ["bwarn", "sans zone"])
+      : r.state === "error" ? ["bwarn", "format refusé"] : ["bmut", "en attente"];
+    const ss = s.sendspin, pair = x.id === "sendspin" && ss && !ss.unpaired
+      ? `<button class="btn sm" type="button" data-pair="${ss.pairing_window ? "cancel" : "pair"}" title="${ss.pairing_code ? "Code à saisir dans Music Assistant : " + esc(ss.pairing_code) : "Autoriser un serveur Music Assistant"}">${ss.pairing_code ? "Code " + esc(ss.pairing_code) : ss.pairing_window ? "Annuler" : "Appairer"}</button>` : "";
+    return `<div class="srow${x.enabled && run && r.state === "sound" ? " on" : ""}${x.installed || x.enabled ? "" : " dis"}" style="--z:${SCOL[x.id] || "var(--acc)"}">
+      <span class="zi">${SICON[x.id] || NOTE}</span><div class="rinfo"><b>${esc(x.label)}</b><small>${st}</small></div>
+      <span class="b ${bc}">${bt}</span>${pair}
+      <button class="sw go" type="button" role="switch" aria-checked="${x.enabled}" data-sid="${x.id}" data-on="${x.enabled ? 0 : 1}" ${x.installed || x.enabled ? "" : "disabled"} title="${x.enabled ? "Arrêter" : "Démarrer"} ${esc(x.label)}"><i></i>${x.enabled ? "Marche" : "Arrêt"}</button></div>`;
+  }).join(""));
   const dl = e?.dacl || [];
-  $("#dacMeters").innerHTML = Array.from({ length: nch() }, (_, i) => {
-    const nm = d[`out${i + 1}_name`], src = d[`out${i + 1}_src`];
-    return `<div class="row"><label title="${esc(chanLabel(i))}">${esc(nm || chanLabel(i))}${src === "off" ? " <span class='muted'>(muette)</span>" : ""}</label>${bar(dl[i] ? dl[i][0] : -120)}</div>`;
-  }).join("");
-  const dac = e?.dac || {};
-  $("#rxInfo").innerHTML = [
+  setHtml($("#dacMeters"), Array.from({ length: nch() }, (_, i) => {
+    const nm = d[`out${i + 1}_name`], off = d[`out${i + 1}_src`] === "off";
+    return lvl((nm || chanLabel(i)) + (off ? " (muette)" : ""), dl[i] ? dl[i][0] : -120, "wide");
+  }).join(""));
+  $("#stO").textContent = e ? `${nf(e.rate / 1000, e.rate % 1000 ? 1 : 0)} kHz · ${fmtBits(dac.fmt)} · ${nch()} voies` : "moteur audio arrêté";
+  setHtml($("#rxInfo"), kvHtml([
     ["Sortie", `${esc({ i2s: "DAC I2S", usb: "carte USB", spdif: "S/PDIF (PCM)", ac3: "S/PDIF, Dolby Digital 5.1" }[s.output] || s.output)} · ${nch()} voies`],
     ["Carte", (s.dac ? esc(s.dac) + " · " : "") + esc(dac.dev || "—")],
-    ["Format", e ? `${nf(e.rate / 1000, 1)} kHz · ${dac.fmt}` : "—"],
+    ["Format", e ? `${nf(e.rate / 1000, 1)} kHz · ${esc(dac.fmt)}` : "—"],
     ["Tampon du DAC", e ? `${nf(e.latency_ms, 1)} ms · période ${dac.period}` : "—"],
-    ["Incidents", e ? `DAC ${dac.xrun} · écrêtages ${e.clips}` : "—"],
-  ].map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("");
+    ["Incidents", e ? (dac.xrun || e.clips ? `<span class="b bwarn">DAC ${dac.xrun} · écrêtages ${e.clips}</span>` : '<span class="b bok">aucun</span>') : "—"],
+  ]));
+}
+$("#srcList").onclick = async ev => {
+  const p = ev.target.closest("[data-pair]"), b = ev.target.closest("[data-sid]");
+  if (p) { try { await api("/api/sendspin", { cmd: p.dataset.pair }); } catch (err) { toast("Sendspin", err.message, "err"); } setTimeout(poll, 600); }
+  if (b && !b.disabled) {
+    b.disabled = true;
+    try { await api("/api/source", { id: b.dataset.sid, enabled: +b.dataset.on }); } catch (err) { toast("Source refusée", err.message, "err"); }
+    poll();
+  }
+};
+function renderFlow(s, e, d, zs) {
+  const es = {}; (e?.sources || []).forEach(x => es[x.name] = x);
+  const on = s.sources.filter(x => x.enabled), snd = on.filter(x => es[x.id]?.state === "sound");
+  const zon = zs.filter((z, i) => i < d.zones && zoneSrcs(z).length).length;
+  const eqz = Array.from({ length: d.zones }, (_, i) => i + 1).filter(z => d[`zone${z}_eq`]);
+  const outs = Array.from({ length: nch() }, (_, i) => i).filter(i => d[`out${i + 1}_src`] !== "off").length;
+  const dac = e?.dac || {}, arrow = '<span class="farrow"></span>';
+  const node = (go, z, icon, t, sub, dot, off) => `<button class="fnode${off ? " off" : ""}" type="button" data-go="${go}" style="--z:${z}"><span class="zi">${icon}</span><span><b>${t}</b><small>${sub}</small></span>${dot != null ? `<i class="dot ${dot}"></i>` : ""}</button>`;
+  setHtml($("#flow"), node("t-statut", "var(--zsrc)", NOTE, "Sources", `${on.length} en marche · ${snd.length} joue${snd.length > 1 ? "nt" : ""}`, snd.length ? "ok" : "", !on.length) + arrow
+    + node("zZones", "var(--acc)", FICON.zones, "Zones", `${d.zones} active${d.zones > 1 ? "s" : ""} · ${zon} joue${zon > 1 ? "nt" : ""}`, zon ? "acc" : "") + arrow
+    + node("t-mix", "var(--zfx)", FICON.eq, "Console", eqz.length ? `égaliseurs : ${eqz.map(z => "z" + z).join(" ")}` : "niveaux, correcteurs", null) + arrow
+    + node("zMx", "var(--zout)", FICON.mx, "Matrice", `${outs} voie${outs > 1 ? "s" : ""} sur ${nch()}`, null) + arrow
+    + node("t-systeme", "var(--zdac)", FICON.dac, "DAC", e ? `${nf(e.rate / 1000, e.rate % 1000 ? 1 : 0)} kHz · ${fmtBits(dac.fmt)}` : "moteur arrêté", e ? (dac.xrun ? "warn" : "ok") : "bad"));
+  $("#zZB").textContent = `${d.zones} zone${d.zones > 1 ? "s" : ""}`;
 }
 
 /* ---------- réglages de sortie : envoi groupé */
@@ -553,7 +1051,7 @@ function presets() {
 }
 function renderPresets() {
   const P = presets();
-  $("#hwPill").textContent = `${nch()} voies · ${chanLabel(0)}…`;
+  $("#hwPill").textContent = `${nch()} voies`;
   $("#presets").innerHTML = P.map(([id, t, sub]) => `<button class="btn ${DSP.preset === id ? "pri" : ""}" data-p="${id}">${t}<small>${sub}</small></button>`).join("");
   $$("#presets [data-p]").forEach(b => b.onclick = () => {
     const p = P.find(x => x[0] === b.dataset.p);
@@ -697,7 +1195,7 @@ function renderZoneCount() {
   $$("#zCount [data-nz]").forEach(b => b.onclick = () => { if (+b.dataset.nz !== DSP.zones) setDsp({ zones: +b.dataset.nz, preset: "" }); });
   $("#zList").innerHTML = Array.from({ length: nz }, (_, i) => {
     const z = i + 1, zi = zs[i] || {}, outs = Array.from({ length: nch() }, (_, o) => o).filter(o => d[`out${o + 1}_zone`] === z && d[`out${o + 1}_src`] !== "off");
-    const src = [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || (d[`zone${z}_source`] === "auto" ? "auto · silence" : (SRC_LABEL[d[`zone${z}_source`]] || "") + " · en attente");
+    const src = [zi.source, zi.mix, zi.mix2].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || (d[`zone${z}_source`] === "auto" ? "auto · silence" : (SRC_LABEL[d[`zone${z}_source`]] || "") + " · en attente");
     return `<div class="zitem" style="--z:${ZCOL[i]}"><b>Zone ${z}</b><span>${esc(src)}</span>
       <small class="${outs.length ? "" : "warn"}">${outs.length ? outs.map(o => esc(d[`out${o + 1}_name`] || chanLabel(o))).join(" · ") : "aucune voie : à relier dans la matrice"}</small></div>`;
   }).join("");
@@ -843,7 +1341,7 @@ function vuSet(el, db) {
 }
 const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? " sm" : ""}"><i class="m"></i><i class="h"></i></div>`).join("");
 
-/* ---------- Mixage : une carte par zone (platine A, platine B, crossfader, master), égaliseurs ;
+/* ---------- Mixage : une carte par zone (sources A, B et C avec correcteurs, master), égaliseurs ;
    cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
 const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
 const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "fxCard"];
@@ -983,27 +1481,26 @@ MIXP.addEventListener("keydown", e => {
   c.scrollIntoView({ block: "nearest", behavior: REDUCED.matches ? "auto" : "smooth" });
 });
 
-/* tranches des zones */
+/* tranches des zones : sources A, B, C, chacune avec son niveau et son correcteur ; master */
 const VOL_TAPER = [[-80, 0], [-60, .07], [-40, .24], [-30, .37], [-20, .54], [-10, .76], [0, 1]];
-const lin = db => db <= -80 ? 0 : Math.pow(10, db / 20), dbOf = g => g <= 0.0001 ? -80 : Math.max(-80, 20 * Math.log10(g));
-function xfPos(a, b) { if (a >= 0 && b >= 0) return 50; return a < b ? 100 - lin(a) * 50 : lin(b) * 50; }
-function xfLevels(x) { return { a: dbOf(Math.min(1, (100 - x) / 50)), b: dbOf(Math.min(1, x / 50)) }; }
+const DECKS = [{ s: "a", src: "source", title: "Source", none: null }, { s: "b", src: "mix_source", on: "mix_b_on", title: "Source 2" },
+  { s: "c", src: "mix2_source", on: "mix_c_on", title: "Source 3" }];
+const TONEK = [["bass", "Graves"], ["mid", "Médiums"], ["treble", "Aigus"]];
 const ZW = {};                           // widgets de chaque zone
 let mixSig = "";
 function zoneCard(z, ids) {
   const k = `zone${z}_`, opt = (list, lab) => list.map(p => `<option value="${p}">${esc(lab(p))}</option>`).join("");
+  const deck = D => `<div class="deck d${D.s}" data-deck="${D.s}"><h3><b>${D.s.toUpperCase()}</b>${D.title}<small data-now="${D.s}"></small>${D.on
+      ? `<button class="led" type="button" role="switch" data-on="${D.on}" title="Source ${D.s.toUpperCase()} en service ou hors service (son choix est gardé)"></button>` : ""}</h3>
+    <select data-k="${k}${D.src}" aria-label="Source ${D.s.toUpperCase()} de la zone ${z}">${D.on
+      ? opt(["none", ...ids], p => p === "none" ? "Aucune" : SRC_LABEL[p] || p) : opt(["auto", ...ids], p => p === "auto" ? "Auto : la dernière qui joue" : SRC_LABEL[p] || p)}</select>
+    <div class="dk"><div data-w="${D.s}"></div><div class="vus">${vuHtml(1, true)}</div></div>
+    <div class="tone">${TONEK.map(([b]) => `<div data-w="${D.s}_${b}"></div>`).join("")}</div></div>`;
   return `<div class="card zcard" id="mz${z}" style="--z:${ZCOL[z - 1]}">
     <div class="chead"><h2><span class="zn">Zone ${z}</span></h2>
-      <div class="tools"><span class="pill" data-lat title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC"></span>
-        <button class="sw go" type="button" role="switch" aria-checked="false" data-eqz="${z}" title="Égaliseurs (plugins) dans cette zone"><i></i>Égaliseurs</button></div></div>
-    <div class="mixer">
-      <div class="deck a"><h3><b>A</b>Source<small data-now="a"></small></h3>
-        <select data-k="${k}source" aria-label="Source A de la zone ${z}">${opt(["auto", ...ids], p => p === "auto" ? "Auto : la dernière qui joue" : SRC_LABEL[p] || p)}</select>
-        <div class="dk"><div data-w="a"></div><div class="vus">${vuHtml(1, true)}</div></div></div>
-      <div class="deck b"><h3><b>B</b>Mélange<small data-now="b"></small></h3>
-        <select data-k="${k}mix_source" aria-label="Source mélangée B de la zone ${z}">${opt(["none", ...ids], p => p === "none" ? "Aucune source mélangée" : SRC_LABEL[p] || p)}</select>
-        <div class="dk"><div data-w="b"></div><div class="vus">${vuHtml(1, true)}</div></div></div>
-      <div class="xfrow"><b style="background:${ZCOL[z - 1]}">A</b><div data-w="xf"></div><b style="background:#38bdf8">B</b></div>
+      <div class="tools"><span class="b bmut" data-lat title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC"></span>
+        <button class="sw go" type="button" role="switch" aria-checked="false" data-eqz="${z}" title="Égaliseurs, filtre et effets (plugins) dans cette zone"><i></i>Égaliseurs</button></div></div>
+    <div class="mixer">${DECKS.map(deck).join("")}
       <div class="master"><h3>Master</h3>
         <div class="mrow"><div data-w="vol"></div><div><div class="vus">${vuHtml(2)}</div><div class="vlab"><span>G</span><span>D</span></div></div></div>
         <button class="kill" type="button" data-mute="${z}" aria-pressed="false" title="Coupe la zone ; un second appui remet le volume">Mute</button></div>
@@ -1014,16 +1511,19 @@ function buildMix() {
   for (let z = 1; z <= NZ; z++) { const c = document.getElementById("mz" + z); if (c) c.remove(); delete ZW[z]; }
   $("#peqCard").insertAdjacentHTML("beforebegin", Array.from({ length: d.zones }, (_, i) => zoneCard(i + 1, ids)).join(""));
   for (let z = 1; z <= d.zones; z++) {
-    const c = $("#mz" + z), k = `zone${z}_`, w = n => c.querySelector(`[data-w="${n}"]`);
-    ZW[z] = {
-      a: Knob(w("a"), { label: "Niveau A", min: -60, max: 0, step: .5, def: 0, fmt: fmtLvl, change: v => setDsp({ [k + "mix_a_db"]: v <= -60 ? -80 : v }) }),
-      b: Knob(w("b"), { label: "Niveau B", min: -60, max: 0, step: .5, def: 0, fmt: fmtLvl, change: v => setDsp({ [k + "mix_b_db"]: v <= -60 ? -80 : v }) }),
-      xf: Fader(w("xf"), { h: true, label: "Crossfader · au milieu, A et B à plein niveau", min: 0, max: 100, step: 1, def: 50, fill0: 50,
-        fmt: v => [String(Math.round(v)), "%"], change: x => { const L = xfLevels(x); setDsp({ [k + "mix_a_db"]: +L.a.toFixed(1), [k + "mix_b_db"]: +L.b.toFixed(1) }); } }),
-      vol: Fader(w("vol"), { label: "Volume", min: -80, max: 0, step: .5, def: 0, taper: VOL_TAPER, marks: [0, -10, -20, -30, -40, -60, -80],
-        markFmt: m => m <= -80 ? "∞" : m, fmt: v => v <= -80 ? ["−∞", "dB"] : fmtDb(v), change: v => setDsp({ [k + "volume_db"]: v }) }),
-    };
+    const c = $("#mz" + z), k = `zone${z}_`, w = n => c.querySelector(`[data-w="${n}"]`), W = ZW[z] = {};
+    for (const D of DECKS) {
+      const lk = `${k}mix_${D.s}_db`;
+      W[D.s] = Knob(w(D.s), { label: "Niveau " + D.s.toUpperCase(), min: -60, max: 0, step: .5, def: 0, fmt: fmtLvl, change: v => setDsp({ [lk]: v <= -60 ? -80 : v }) });
+      for (const [b, lab] of TONEK) {
+        const tk = `${k}${D.s}_${b}_db`;
+        W[`${D.s}_${b}`] = Knob(w(`${D.s}_${b}`), { label: lab, aria: `${lab} de la source ${D.s.toUpperCase()}, zone ${z}`, small: true, min: -12, max: 12, step: .5, def: 0, bip: true, fmt: fmtDb, change: v => setDsp({ [tk]: v }) });
+      }
+    }
+    W.vol = Fader(w("vol"), { label: "Volume", min: -80, max: 0, step: .5, def: 0, taper: VOL_TAPER, marks: [0, -10, -20, -30, -40, -60, -80],
+      markFmt: m => m <= -80 ? "∞" : m, fmt: v => v <= -80 ? ["−∞", "dB"] : fmtDb(v), change: v => setDsp({ [k + "volume_db"]: v }) });
     c.querySelectorAll("select[data-k]").forEach(el => { el.value = d[el.dataset.k]; el.onchange = () => setDsp({ [el.dataset.k]: el.value }); });
+    c.querySelectorAll("[data-on]").forEach(el => el.onclick = () => setDsp({ [k + el.dataset.on]: DSP[k + el.dataset.on] ? 0 : 1 }));
     c.querySelector("[data-eqz]").onclick = () => setDsp({ [k + "eq"]: DSP[k + "eq"] ? 0 : 1 });
     c.querySelector("[data-mute]").onclick = () => {
       const v = DSP[k + "volume_db"];
@@ -1040,23 +1540,27 @@ function renderMix() {
   if (sig !== mixSig && !dragging) { mixSig = sig; buildMix(); }
   const zs = ST.engine?.zones || [];
   for (let z = 1; z <= d.zones; z++) {
-    const c = $("#mz" + z), W = ZW[z], k = `zone${z}_`, zi = zs[z - 1] || {};
+    const c = $("#mz" + z), W = ZW[z], k = `zone${z}_`, zi = zs[z - 1] || {}, vol = d[k + "volume_db"];
     if (!c || !W) continue;
-    const hasB = d[k + "mix_source"] !== "none", vol = d[k + "volume_db"];
     c.querySelectorAll("select[data-k]").forEach(el => { if (document.activeElement !== el) el.value = d[el.dataset.k]; });
-    W.a.set(Math.max(-60, d[k + "mix_a_db"])); W.b.set(Math.max(-60, d[k + "mix_b_db"]));
-    W.xf.set(xfPos(d[k + "mix_a_db"], d[k + "mix_b_db"])); W.vol.set(vol);
-    c.querySelector(".deck.b").classList.toggle("off", !hasB);
-    c.querySelector(".xfrow").classList.toggle("off", !hasB);
+    const now = (id, want) => id ? SRC_LABEL[id] || id : want && want !== "auto" && want !== "none" ? "en attente" : "";
+    const playing = { a: zi.source, b: zi.mix, c: zi.mix2 };
+    for (const D of DECKS) {
+      W[D.s].set(Math.max(-60, d[`${k}mix_${D.s}_db`]));
+      for (const [b] of TONEK) W[`${D.s}_${b}`].set(d[`${k}${D.s}_${b}_db`] || 0);
+      const el = c.querySelector(`[data-deck="${D.s}"]`), want = d[k + D.src], on = D.on ? !!d[k + D.on] : true;
+      el.classList.toggle("off", !on || want === "none");
+      el.classList.toggle("dis", !on);
+      if (D.on) { const led = el.querySelector("[data-on]"); led.setAttribute("aria-checked", on); led.textContent = on ? "ON" : "OFF"; }
+      el.querySelector(`[data-now="${D.s}"]`).textContent = !on ? "hors service" : now(playing[D.s], want) || (D.on ? "" : "silence");
+    }
+    W.vol.set(vol);
     c.querySelector("[data-eqz]").setAttribute("aria-checked", !!d[k + "eq"]);
     c.querySelector("[data-mute]").setAttribute("aria-pressed", vol <= -80);
-    const now = (id, want) => id ? SRC_LABEL[id] || id : want && want !== "auto" && want !== "none" ? "en attente" : "";
-    c.querySelector('[data-now="a"]').textContent = now(zi.source, d[k + "source"]) || "silence";
-    c.querySelector('[data-now="b"]').textContent = hasB ? now(zi.mix, d[k + "mix_source"]) : "";
     const outs = Array.from({ length: nch() }, (_, i) => i).filter(i => d[`out${i + 1}_zone`] === z && d[`out${i + 1}_src`] !== "off").length;
     const lat = c.querySelector("[data-lat]");
-    lat.textContent = !outs ? "aucune voie du DAC" : zi.source || zi.mix ? `${nf(zi.latency_ms || 0, 0)} ms · ${outs} voie${outs > 1 ? "s" : ""}` : `silence · ${outs} voie${outs > 1 ? "s" : ""}`;
-    lat.style.color = outs ? "" : "var(--warn)";
+    lat.textContent = !outs ? "aucune voie du DAC" : zi.source || zi.mix || zi.mix2 ? `${nf(zi.latency_ms || 0, 0)} ms · ${outs} voie${outs > 1 ? "s" : ""}` : `silence · ${outs} voie${outs > 1 ? "s" : ""}`;
+    lat.className = "b " + (outs ? "bmut" : "bwarn");
     lat.title = outs ? "Retard ajouté par AudioPiRx (réserve de la source + tampon du DAC) et voies du DAC de la zone" : "Cette zone n'alimente aucune voie : la relier à une voie dans la matrice (onglet Sortie)";
   }
   zoneShow();
@@ -1072,8 +1576,8 @@ function mixMeters() {
     const c = $("#mz" + z), zi = zs[z - 1] || {};
     if (!c) continue;
     const v = c.querySelectorAll(".vu");
-    vuSet(v[0], pk(zi.source)); vuSet(v[1], pk(zi.mix));
-    vuSet(v[2], zi.in ? zi.in[0][0] : -120); vuSet(v[3], zi.in ? zi.in[1][0] : -120);
+    vuSet(v[0], pk(zi.source)); vuSet(v[1], pk(zi.mix)); vuSet(v[2], pk(zi.mix2));
+    vuSet(v[3], zi.in ? zi.in[0][0] : -120); vuSet(v[4], zi.in ? zi.in[1][0] : -120);
   }
   $("#fxLive").classList.toggle("on", zs.some(zi => zi.fx) && !!EQV?.fx_bypass);   // bypass, traîne qui s'éteint
 }
@@ -1113,9 +1617,47 @@ $("#peqByp").onclick = () => setEq({ bypass: EQV.bypass ? 0 : 1 });
 $("#geqByp").onclick = () => setEq({ geq_bypass: EQV.geq_bypass ? 0 : 1 });
 $("#peqFlat").onclick = () => { const p = { gain: 0 }; for (let i = 1; i <= 4; i++) Object.assign(p, { [`b${i}_gain`]: 0, [`b${i}_kill`]: 0, [`b${i}_byp`]: 0 }); setEq(p); };
 $("#geqFlat").onclick = () => { const p = {}; for (let i = 1; i <= 10; i++) p["geq_" + i] = 0; setEq(p); };
-$$(".hpre[data-plug] button").forEach(b => b.onclick = async () => {
-  try { await api("/api/plugins", { action: "command", id: b.parentElement.dataset.plug, command: "preset" + b.dataset.n }); } catch (e) { alert(e.message); }
-  setTimeout(pollEq, 400);
+/* Préréglages gardés par chaque plugin (écho et réverbération : 5 ; égaliseurs et filtre : 3), lus dans son statut
+ * (/api/console : preset, p1…pN noms, p1d…pNd descriptions) ; Rec puis un numéro : y ranger les réglages en cours.
+ * Un seul groupe armé à la fois ; sans choix en 8 s, ou Échap : annulé. */
+const PRE = {};
+const preGroup = pid => $(`.hpre[data-plug="${pid}"]`);
+function presetRender(pid) {
+  const g = preGroup(pid), st = PRE[pid] || (PRE[pid] = { arm: false, t: 0, d: null, on: false });
+  if (!g) return;
+  const btns = [...g.querySelectorAll("[data-n]")], d = st.d, off = !st.on ? "Plugin arrêté" : !d ? "Plugin à mettre à jour pour avoir les préréglages" : "";
+  const pr = i => d && d["p" + i] ? { name: d["p" + i], desc: d["p" + i + "d"] || "" } : null;
+  btns.forEach(b => {
+    const i = +b.dataset.n, p = pr(i);
+    b.disabled = !!off;
+    b.setAttribute("aria-current", !!d && d.preset === i);
+    b.title = off || (st.arm ? `Enregistrer les réglages en cours dans le préréglage ${i}` + (p ? ` (remplace « ${p.name} »)` : "") : p ? `${i}. ${p.name} : ${p.desc}` : `Préréglage ${i}`);
+  });
+  g.querySelector(".prerec").disabled = !!off;
+  g.querySelector(".prerec").setAttribute("aria-pressed", st.arm);
+  g.classList.toggle("arm", st.arm);
+  const name = $(`[data-pname="${pid}"]`), cur = d && d.preset ? pr(d.preset) : null;
+  if (name) { name.textContent = st.arm ? "choisir le numéro…" : off ? "" : cur ? `${d.preset}. ${cur.name}` : "réglage modifié"; name.classList.toggle("arm", st.arm); name.title = cur ? cur.desc : ""; }
+}
+function presetArm(pid, on) {
+  if (on) for (const k in PRE) if (k !== pid && PRE[k].arm) presetArm(k, false);
+  const st = PRE[pid];
+  st.arm = on;
+  clearTimeout(st.t);
+  if (on) st.t = setTimeout(() => presetArm(pid, false), 8000);
+  presetRender(pid);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") for (const k in PRE) if (PRE[k].arm) presetArm(k, false); });
+$$(".hpre[data-plug]").forEach(g => {
+  const pid = g.dataset.plug;
+  presetRender(pid);
+  g.querySelector(".prerec").onclick = () => presetArm(pid, !PRE[pid].arm);
+  g.querySelectorAll("[data-n]").forEach(b => b.onclick = async () => {
+    const cmd = (PRE[pid].arm ? "save" : "preset") + b.dataset.n;
+    if (PRE[pid].arm) presetArm(pid, false);
+    try { await api("/api/plugins", { action: "command", id: pid, command: cmd }); } catch (e) { alert(e.message); }
+    setTimeout(pollEq, 400);
+  });
 });
 let eqT = null, eqPend = {};
 function setEq(p) {
@@ -1139,7 +1681,7 @@ function renderEq() {
   $("#peqByp").setAttribute("aria-checked", !!EQV.bypass); $("#geqByp").setAttribute("aria-checked", !!EQV.geq_bypass);
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
   const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
-  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#fxSt"]) { $(id).textContent = where; $(id).className = "pill" + (zl.length ? " ok" : ""); }
+  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#fxSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
   if (EQV.flt_type !== undefined) renderFx();
 }
 cardDeco($("#peqCard")); cardDeco($("#geqCard")); cardDeco($("#fltCard")); cardDeco($("#fxCard"));
@@ -1164,6 +1706,7 @@ FXK("rev_damp", { label: "Amortis.", small: true, min: 0, max: 100, step: 1, def
 FXK("rev_pre", { label: "Pré-délai", small: true, min: 0, max: 250, step: 1, def: 20, fmt: v => [String(Math.round(v)), "ms"] });
 $("#fltByp").onclick = () => setEq({ flt_bypass: EQV.flt_bypass ? 0 : 1 });
 $("#fxByp").onclick = () => setEq({ fx_bypass: EQV.fx_bypass ? 0 : 1 });
+$("#fxReset").onclick = () => setEq({ echo_level: 20, echo_time: 350, echo_fb: 30, echo_tone: 6000, echo_ping: 0, rev_level: 25, rev_size: 60, rev_time: 2, rev_damp: 40, rev_pre: 20 });
 $$("[data-ftype]").forEach(b => b.onclick = () => setEq({ flt_type: +b.dataset.ftype }));
 $$("[data-fslope]").forEach(b => b.onclick = () => setEq({ flt_slope: +b.dataset.fslope }));
 $$("[data-eping]").forEach(b => b.onclick = () => setEq({ echo_ping: +b.dataset.eping }));
@@ -1201,6 +1744,59 @@ function drawFlt() {
   svg.onpointerdown = ev => { svg.setPointerCapture(ev.pointerId); setEq(at(ev)); svg.onpointermove = e2 => setEq(at(e2)); };
   svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = null; };
 }
+/* Réponse dans le temps de l'écho et de la réverbération (comme AudioPiTx) : son direct, répétitions au-dessus de
+ * -60 dB, enveloppe de la traîne (pointillés : aigus, plus courts selon l'amortissement) */
+let XW = 640, XH = 150, fxSpan = 0;
+const XL = 34, XR = 10, XT = 10, XB = 20, XDB = -60;
+new ResizeObserver(() => {
+  const w = Math.round($("#fxSvg").clientWidth);
+  if (!w || w === XW) return;
+  XW = w; XH = clamp(Math.round(w * 0.22), 140, 200);
+  $("#fxSvg").setAttribute("viewBox", `0 0 ${XW} ${XH}`);
+  fxSpan = 0;
+  if (EQV && EQV.echo_time) drawFx();
+}).observe($("#fxSvg"));
+function fxRepeats() {
+  const l = EQV.echo_level / 100, fb = EQV.echo_fb / 100;
+  if (l <= 0) return 0;
+  const lead = 20 * Math.log10(l);
+  if (lead < XDB) return 0;
+  return fb <= 0 ? 1 : Math.min(200, 1 + Math.floor((lead - XDB) / (-20 * Math.log10(fb))));
+}
+function drawFx() {
+  const E = EQV, n = fxRepeats(), hf = E.rev_time * (1 - 0.92 * E.rev_damp / 100);
+  const need = Math.max(n * E.echo_time / 1000, E.rev_level > 0 ? E.rev_pre / 1000 + E.rev_time : 0, 0.3);
+  const span = [0.5, 1, 2, 3, 5, 8, 12, 20].find(v => v >= need * 1.05) || 20;
+  const tx = t => XL + t / span * (XW - XL - XR), dyx = db => XT + Math.max(XDB, Math.min(0, db)) / XDB * (XH - XT - XB);
+  if (span !== fxSpan) {
+    fxSpan = span;
+    let g = "";
+    const step = span <= 1 ? 0.1 : span <= 3 ? 0.5 : span <= 8 ? 1 : 2;
+    for (let t = 0; t <= span + 1e-9; t += step) {
+      const x = tx(t).toFixed(1), lab = t.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + (t ? "" : " s");
+      g += `<line class="gl" x1="${x}" x2="${x}" y1="${XT}" y2="${XH - XB}"/><text x="${x}" y="${XH - 6}" text-anchor="${t ? t >= span - 1e-9 ? "end" : "middle" : "start"}">${lab}</text>`;
+    }
+    for (const d of [0, -20, -40, -60]) {
+      const y = dyx(d).toFixed(1);
+      g += `<line class="gl${d ? "" : " z"}" x1="${XL}" x2="${XW - XR}" y1="${y}" y2="${y}"/><text x="${XL - 6}" y="${y}" text-anchor="end" dominant-baseline="central">${d}</text>`;
+    }
+    $("#fxGrid").innerHTML = g;
+  }
+  const y0 = dyx(XDB).toFixed(1);
+  let taps = `<line class="d" x1="${tx(0).toFixed(1)}" x2="${tx(0).toFixed(1)}" y1="${y0}" y2="${dyx(0).toFixed(1)}"><title>Son direct</title></line>`;
+  for (let k = 1; k <= n && k * E.echo_time / 1000 <= span; k++) {
+    const db = 20 * Math.log10(E.echo_level / 100) + (k - 1) * 20 * Math.log10(Math.max(E.echo_fb / 100, 1e-9));
+    const x = tx(k * E.echo_time / 1000).toFixed(1), side = E.echo_ping ? (k % 2 ? "l" : "r") : "l";
+    taps += `<line class="${side}" x1="${x}" x2="${x}" y1="${y0}" y2="${dyx(db).toFixed(1)}"/>`;
+  }
+  $("#fxTaps").innerHTML = taps;
+  if (E.rev_level > 0) {
+    const a = E.rev_pre / 1000, top = 20 * Math.log10(E.rev_level / 100) - 6;
+    const xe = t => tx(Math.min(span, t)).toFixed(1), at = (T, t) => dyx(top + (XDB - top) * Math.min(1, (t - a) / T)).toFixed(1);
+    $("#fxRev").setAttribute("d", `M${xe(a)} ${y0}L${xe(a)} ${dyx(top).toFixed(1)}L${xe(a + E.rev_time)} ${at(E.rev_time, Math.min(span, a + E.rev_time))}L${xe(a + E.rev_time)} ${y0}Z`);
+    $("#fxRevHf").setAttribute("d", E.rev_damp > 0 ? `M${xe(a)} ${dyx(top).toFixed(1)}L${xe(a + hf)} ${at(hf, Math.min(span, a + hf))}` : "");
+  } else { $("#fxRev").setAttribute("d", ""); $("#fxRevHf").setAttribute("d", ""); }
+}
 function renderFx() {
   $("#fltCard").classList.toggle("byp", !!EQV.flt_bypass); $("#fltByp").setAttribute("aria-checked", !!EQV.flt_bypass);
   $$("[data-ftype]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ftype === (EQV.flt_type | 0)));
@@ -1208,6 +1804,7 @@ function renderFx() {
   $("#fxCard").classList.toggle("byp", !!EQV.fx_bypass); $("#fxByp").setAttribute("aria-checked", !!EQV.fx_bypass);
   $$("[data-eping]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.eping === (EQV.echo_ping ? 1 : 0)));
   if (!$("#fltCard").hidden) drawFlt();
+  if (!$("#fxCard").hidden) drawFx();
   const bpm = Math.round(60000 / EQV.echo_time), n = EQV.echo_fb > 0 ? Math.min(99, Math.ceil(Math.log(0.001 / Math.max(EQV.echo_level / 100, 1e-6)) / Math.log(EQV.echo_fb / 100)) + 1) : 1;
   $("#fxInfo").textContent = (EQV.echo_level > 0 ? `Écho ${fmtMs(EQV.echo_time).join(" ")} (${bpm} BPM à la noire), ${Math.max(1, n)} répétition${n > 1 ? "s" : ""} au-dessus de −60 dB${EQV.echo_ping ? ", ping-pong" : ""}` : "Écho éteint (niveau 0 %)")
     + " ; " + (EQV.rev_level > 0 ? `réverbération ${fmtS(EQV.rev_time).join(" ")}, taille ${Math.round(EQV.rev_size)} %, pré-délai ${Math.round(EQV.rev_pre)} ms` : "réverbération éteinte (niveau 0 %)")
@@ -1215,51 +1812,67 @@ function renderFx() {
 }
 
 /* ---------- plugins (même API qu'AudioPiTx) */
-async function plugCmd(body) { try { await api("/api/plugins", body); } catch (e) { alert(e.message); } setTimeout(loadPlugins, 400); }
+const PL_ICON = SVG('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>');
+const FOLDB = $(".zfold").outerHTML;
+async function plugCmd(body) { try { await api("/api/plugins", body); } catch (e) { toast("Plugins", e.message, "err"); } setTimeout(loadPlugins, 400); }
 async function loadPlugins() {
   let L;
-  try { L = await api("/api/plugins"); } catch (e) { $("#plugList").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
-  const inst = new Set(L.plugins.map(p => p.id));
+  try { L = await api("/api/plugins"); } catch (e) { $("#plugList").innerHTML = `<p class="plwarn err">${esc(e.message)}</p>`; return; }
+  const inst = new Set(L.plugins.map(p => p.id)), yes = v => v === true || v === "1" || v === "true";
+  const logs = new Set($$("#plugList details.pllog[open]").map(x => x.closest(".zone").dataset.id));
   $("#plugList").innerHTML = L.plugins.length ? L.plugins.map(p => {
     const sv = p.service || {}, on = sv.UnitFileState === "enabled", act = sv.ActiveState === "active", st = p.status;
-    const port = p.web_port ? `<a class="btn" href="http://${location.hostname}:${p.web_port}/" target="_blank">Ouvrir sa page</a>` : "";
-    const yes = v => v === true || v === "1" || v === "true";
+    const [bc, bt] = act ? (st && st.ok === false ? ["bwarn", "à vérifier"] : ["bok", "en marche"]) : on ? (sv.ActiveState === "activating" ? ["bwarn", "démarrage…"] : ["bbad", "en panne"]) : ["bmut", "arrêté"];
     const form = (p.settings || []).map(s => {
       const v = (p.conf || {})[s.key] ?? s.default ?? "";
       const inp = s.type === "select" ? `<select name="${s.key}">${s.options.map(([o, l]) => `<option value="${esc(o)}" ${String(v) === String(o) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
         : s.type === "bool" ? `<select name="${s.key}"><option value="1" ${yes(v) ? "selected" : ""}>oui</option><option value="0" ${yes(v) ? "" : "selected"}>non</option></select>`
         : `<input name="${s.key}" type="${s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}" value="${esc(v)}" ${s.min !== undefined ? `min="${s.min}"` : ""} ${s.max !== undefined ? `max="${s.max}"` : ""} ${s.step !== undefined ? `step="${s.step}"` : ""}>`;
-      return `<label>${esc(s.label)}${inp}${s.help ? `<small>${esc(s.help)}</small>` : ""}</label>`;
+      return `<label>${esc(s.label)}${inp}${s.help ? `<small class="fhelp">${esc(s.help)}</small>` : ""}</label>`;
     }).join("");
-    return `<div class="plug" data-id="${p.id}">
-      <div class="top"><i class="dot ${act ? (st && st.ok === false ? "warn" : "ok") : on ? "bad" : ""}"></i><b>${esc(p.name)} <span class="muted">${esc(p.version || "")}</span></b>
-        ${port}<button class="btn" data-a="${on ? "disable" : "enable"}">${on ? "Désactiver" : "Activer"}</button>
-        <button class="btn" data-a="log">Journal</button><button class="btn" data-a="uninstall">Désinstaller</button></div>
-      ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
-      ${st ? `<div class="hint">${esc(st.text)}${(st.items || []).map(([k, v]) => ` · ${esc(k)} : ${esc(v)}`).join("")}</div>` : ""}
-      ${(p.missing_apt || []).length ? `<div class="err">Paquets manquants : ${esc(p.missing_apt.join(", "))}</div>` : ""}
-      <div class="row">${(p.actions || []).map(a => `<button class="btn" data-cmd="${a.id}" data-confirm="${esc(a.confirm || "")}">${esc(a.label)}</button>`).join("")}</div>
-      ${form ? `<details><summary class="muted">Réglages</summary><form>${form}<div><button class="btn pri" type="submit">Enregistrer</button></div></form></details>` : ""}
-      <pre hidden></pre></div>`;
-  }).join("") : '<span class="muted">Aucun plugin installé : ajoutez-en depuis le catalogue.</span>';
-  $$("#plugList .plug").forEach(el => {
+    const page = p.web_port ? `<a href="http://${location.hostname}:${p.web_port}/" target="_blank" rel="noopener">Ouvrir sa page ›</a>` : "";
+    return `<section class="zone${on ? "" : " zoff"}" id="pl-${esc(p.id)}" data-id="${esc(p.id)}" style="--z:var(--zpl)">
+      <div class="zhead"><span class="zi">${PL_ICON}</span>
+        <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${esc(p.description || "")}</p></div>
+        <span class="b ${bc}">${bt}</span>
+        <button class="sw go" type="button" role="switch" aria-checked="${on}" data-a="${on ? "disable" : "enable"}" title="${on ? "Désactiver" : "Activer"} le plugin"><i></i>${on ? "Marche" : "Arrêt"}</button>
+        ${FOLDB}</div>
+      <div class="zbody">
+        ${st || page ? `<div class="plstate"><i class="dot ${st && st.ok === false ? "warn" : act ? "ok" : ""}"></i><span class="pltxt">${esc(st ? st.text : act ? "en marche" : "arrêté")}</span>${page}</div>` : ""}
+        ${st && (st.items || []).length ? `<table class="kv" style="margin-top:8px">${kvHtml(st.items.map(([k, v]) => [esc(k), esc(v)]))}</table>` : ""}
+        ${p.error ? `<p class="plwarn err">${esc(p.error)}</p>` : ""}
+        ${(p.missing_apt || []).length ? `<p class="plwarn">Paquets manquants : ${esc(p.missing_apt.join(", "))}</p>` : ""}
+        ${(p.actions || []).length ? `<div class="placts">${p.actions.map(a => `<button class="btn sm" type="button" data-cmd="${esc(a.id)}" data-confirm="${esc(a.confirm || "")}">${esc(a.label)}</button>`).join("")}</div>` : ""}
+        ${form ? `<div class="zsec">Réglages</div><form><div class="plgrid">${form}</div><div class="zact"><button class="btn primary" type="submit">Enregistrer</button></div></form>` : ""}
+        <details class="pllog"${logs.has(p.id) ? " open" : ""}><summary>Journal</summary><pre>…</pre></details>
+        <div class="plfoot"><small>${esc(p.id)}</small><button class="btn sm danger" type="button" data-a="uninstall">Désinstaller</button></div>
+      </div></section>`;
+  }).join("") : '<div class="card"><p class="hint" style="margin:0">Aucun plugin installé : ajoutez-en ci-dessous.</p></div>';
+  $$("#plugList .zone").forEach(el => {
     const id = el.dataset.id;
-    el.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+    zFold(el, FOLDED.has(el.id));
+    el.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
       const a = b.dataset.a;
-      if (a === "log") { const pre = el.querySelector("pre"); pre.hidden = !pre.hidden; if (!pre.hidden) pre.textContent = (await api(`/api/plugins/log?id=${id}`)).log; return; }
       if (a === "uninstall" && !confirm("Désinstaller ce plugin ? Ses réglages et données sont effacés.")) return;
       plugCmd({ action: a, id });
     });
     el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { if (!b.dataset.confirm || confirm(b.dataset.confirm)) plugCmd({ action: "command", id, command: b.dataset.cmd }); });
     const f = el.querySelector("form");
     if (f) f.onsubmit = ev => { ev.preventDefault(); plugCmd({ action: "settings", id, values: Object.fromEntries(new FormData(f)) }); };
+    const lg = el.querySelector("details.pllog"), showLog = async () => {
+      if (!lg.open) return;
+      try { lg.querySelector("pre").textContent = (await api(`/api/plugins/log?id=${encodeURIComponent(id)}`)).log || "—"; } catch (e) { lg.querySelector("pre").textContent = e.message; }
+    };
+    lg.ontoggle = showLog;
+    showLog();
   });
-  $("#plugCat").innerHTML = L.catalog.map(c => `<div class="plug"><div class="top"><b>${esc(c.name)} <span class="muted">${esc(c.version)}</span></b>
-    <button class="btn ${inst.has(c.id) ? "" : "pri"}" data-inst="${c.id}">${inst.has(c.id) ? "Réinstaller" : "Installer"}</button></div>
-    <div class="hint">${esc(c.description)}</div></div>`).join("");
+  $("#plugCat").innerHTML = L.catalog.map(c => `<div class="cat"><span class="zi">${PL_ICON}</span>
+    <div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${inst.has(c.id) ? "<em>déjà installé</em>" : ""}</div>
+    <button class="btn sm${inst.has(c.id) ? "" : " primary"}" type="button" data-inst="${esc(c.id)}">${inst.has(c.id) ? "Réinstaller" : "Installer"}</button></div>`).join("")
+    || '<p class="hint">Aucun plugin fourni.</p>';
   $$("[data-inst]").forEach(b => b.onclick = () => plugCmd({ action: "install", id: b.dataset.inst }));
   const j = L.job;
-  $("#plugJob").innerHTML = j ? `Dernière installation : ${esc(j.id || "")} · <b class="${j.state === "error" ? "err" : ""}">${esc(j.state)}</b> ${esc(j.msg || "")}` : "";
+  $("#plugJob").innerHTML = j ? `<div class="upbox${j.state === "error" ? " err" : j.state === "ok" ? " ok" : ""}">Dernière installation : ${esc(j.id || "")} · <b>${esc(j.state)}</b> ${esc(j.msg || "")}</div>` : "";
   if (j && j.state === "running") setTimeout(loadPlugins, 1500);
 }
 $("#plugUrlGo").onclick = () => { const u = $("#plugUrl").value.trim(); if (u) plugCmd({ action: "install", url: u }); };
@@ -1284,6 +1897,11 @@ async function pollEq() {
     const C = await api("/api/console"), any = C.peq || C.eq10 || C.filter || C.echo;
     $("#eqNone").hidden = any; $("#peqCard").hidden = !C.peq; $("#geqCard").hidden = !C.eq10;
     $("#fltCard").hidden = !C.filter; $("#fxCard").hidden = !C.echo;
+    for (const pid of ["peq", "eq10", "filter", "echo"]) {
+      const st = PRE[pid] || (PRE[pid] = { arm: false, t: 0, d: null, on: false }), dd = C[pid]?.status?.data;
+      st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
+      presetRender(pid);
+    }
     if (any && !Object.keys(eqPend).length) { EQV = await api("/api/eq"); renderEq(); }
   } catch (e) { /* page web en cours de redémarrage */ }
 }
@@ -1298,15 +1916,15 @@ function upRender() {
   const rows = [["Installé", esc(`AudioPiRx ${inst.release || "?"} · ${upComp(inst)}`)],
     ["Dernière version publiée", l ? `${esc(l.name)}${l.prerelease ? " (préversion)" : ""} · ${esc(upDate(l.published))}${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">notes</a>` : ""}` : "—"],
     ...(u.previous ? [["Version précédente gardée", esc(`AudioPiRx ${u.previous.release || "?"} · ${upComp(u.previous)}`)]] : []),
-    ["Dernière vérification", u.checked ? esc(upDate(u.checked)) + (u.error ? ` <span class="pill" style="color:var(--warn)">${esc(u.error)}</span>` : "")
+    ["Dernière vérification", u.checked ? esc(upDate(u.checked)) + (u.error ? ` <span class="b bwarn">${esc(u.error)}</span>` : "")
       : (u.enabled ? "dans les 2 min qui suivent le démarrage" : "jamais (vérification désactivée)")],
     ["Jeton GitHub", u.token ? "donné (dépôt privé)" : "aucun : nécessaire tant que le dépôt est privé"]];
-  $("#upKv").innerHTML = rows.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join("");
+  $("#upKv").innerHTML = kvHtml(rows);
   const b = $("#upB");
-  b.className = "pill" + (u.available && !run ? " ok" : "");
+  b.className = "b " + (run ? "bwarn" : u.available ? "bok" : "bmut");
   b.textContent = run ? "installation…" : u.available ? "nouvelle version" : l ? "à jour" : "—";
   $("#pUpd").hidden = !u.available && !run;
-  $("#pUpd").textContent = run ? "Mise à jour en cours…" : "Mise à jour";
+  $("#pUpd span").textContent = run ? "Mise à jour en cours…" : "Mise à jour";
   const nw = $("#upNew");
   nw.hidden = !u.available;
   if (u.available) nw.innerHTML = `<b>${esc(l?.name || "Nouvelle version")}</b> : ${ups.length ? ups.map(c => `${esc(c.name)} ${esc(c.local || "absent")} → <b>${esc(c.remote)}</b>`).join(", ") : "nouveau numéro de version"}.`
@@ -1360,8 +1978,309 @@ async function upStart(action, msg) {
 }
 $("#upInstall").onclick = () => upStart("install", `Installer ${UPD?.latest?.name || "la nouvelle version"} ? Le son est coupé une à deux minutes pendant l'installation ; les réglages sont gardés.`);
 $("#upBack").onclick = () => upStart("rollback", `Réinstaller la version précédente (${upComp(UPD?.previous)}) ? Le son est coupé une à deux minutes ; les réglages sont gardés.`);
-$("#pUpd").onclick = () => { $('#nav button[data-tab="statut"]').click(); $("#upCard").scrollIntoView({ behavior: "smooth", block: "start" }); };
 
+/* ---------- Système (comme AudioPiTx) : moteur, Raspberry Pi, services, Wi-Fi, sauvegarde, DAC, journal */
+function toast(title, detail, kind) {
+  const t = document.createElement("div");
+  t.className = "toast " + (kind || "");
+  t.innerHTML = `<b>${esc(title)}</b>${detail ? `<span>${esc(detail)}</span>` : ""}`;
+  $("#toasts").appendChild(t);
+  setTimeout(() => t.remove(), kind === "err" ? 7000 : 4000);
+}
+const dur = s => { if (s == null) return "—"; s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d} j ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min${s % 60 && m < 5 ? " " + s % 60 + " s" : ""}` : `${s} s`; };
+const kvHtml = rows => rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+const SVC_TXT = { active: "en marche", inactive: "arrêté", failed: "en échec", activating: "démarrage…", deactivating: "arrêt…" };
+const badge = st => `<span class="b ${st === "active" ? "bok" : st === "failed" ? "bbad" : st === "activating" ? "bwarn" : ""}">${esc(SVC_TXT[st] || st || "absent")}</span>`;
+let SYS = null, sysT = 0, sysOn = false, sysN = 0;
+async function sysPoll() {
+  clearTimeout(sysT);
+  if (!sysOn) return;
+  try { SYS = await api("/api/system" + (CUR === "systeme" && sysN++ % 2 === 0 ? "?log=1" : "")); renderSys(); renderPi(); } catch (_) {}
+  sysT = setTimeout(sysPoll, document.hidden ? 15000 : 3000);
+}
+function renderSys() {
+  const S = SYS, e = S.engine || {}, h = S.host || {}, L = S.level;
+  if (h.model) PIMODEL = h.model;
+  $("#sSvc").innerHTML = kvHtml([
+    ["État", badge(e.ActiveState) + (e.SubState ? ` <span class="muted">${esc(e.SubState)}</span>` : "")],
+    ["Programme", L ? `audiopirx-engine ${esc(L.version)}` : "—"],
+    ["PID", esc(+e.MainPID ? e.MainPID : "—")],
+    ["Processeur", e.cpu == null ? "—" : `${nf(e.cpu, 1)} % d'un cœur` + (h.cpus ? ` <span class="muted">(${nf(e.cpu / h.cpus, 1)} % du Pi)</span>` : "")],
+    ["Démarré le", esc(e.ActiveEnterTimestamp || "—")],
+    ["Redémarrages auto.", esc(e.NRestarts ?? "—")],
+  ]);
+  const th = h.throttled, thTxt = th == null ? "—" : (th & 1) ? '<span class="b bbad">sous-tension en cours</span>'
+    : (th & 0x50000) ? '<span class="b bwarn">sous-tension constatée depuis le démarrage</span>' : '<span class="b bok">correcte</span>';
+  $("#sHost").innerHTML = kvHtml([
+    ["Modèle", esc(h.model)], ["Système", esc(h.os)], ["Noyau", esc(h.kernel)],
+    ["Nom · adresse", `${esc(h.hostname)} · ${esc(h.ip || "—")}`],
+    ["Allumé depuis", dur(h.uptime_s)],
+    ["Température", h.temp_c == null ? "—" : `${nf(h.temp_c, 1)} °C` + (h.temp_c >= 80 ? ' <span class="b bwarn">chaud</span>' : "")],
+    ["Charge (1, 5, 15 min)", esc((h.load || []).join(" · ")) + (h.cpus ? ` <span class="muted">sur ${h.cpus} cœurs</span>` : "")],
+    ["Mémoire disponible", `${h.mem_avail_mb} / ${h.mem_total_mb} Mo`],
+    ["Carte SD libre", `${nf(h.disk_free_gb, 1)} / ${nf(h.disk_total_gb, 1)} Go`],
+    ["Alimentation", thTxt],
+  ]);
+  const sv = S.services || [], bad = sv.filter(v => v.ActiveState === "failed").length, run = sv.filter(v => v.ActiveState === "active").length;
+  const sb = $("#sSvcB"); sb.className = "b " + (bad ? "bbad" : "bok"); sb.textContent = bad ? `${bad} en échec` : `${run} en marche`;
+  $("#sSvcs").innerHTML = "<tr><th>Service</th><th>État</th><th>Au démarrage</th><th>Redémarrages</th></tr>" + (S.services || []).map(v =>
+    `<tr><td>${esc(v.unit)}</td><td>${badge(v.ActiveState)}</td><td>${v.UnitFileState === "enabled" ? "oui" : v.UnitFileState ? "non" : "—"}</td><td>${esc(v.NRestarts || "0")}</td></tr>`).join("");
+  $("#sDac").textContent = (S.dac || []).length ? S.dac.map(x => `[${x.card}]\n${x.hw_params}`).join("\n\n") : "Aucune sortie ouverte (moteur audio arrêté ?).";
+  const dac = L?.dac || {}, zs = (L?.zones || []).filter(z => z.on);
+  $("#sEng").innerHTML = L ? kvHtml([
+    ["Fréquence", `${nf(L.rate / 1000, 1)} kHz · ${L.channels} voies`],
+    ["DAC", `${esc(dac.dev)} · ${esc(dac.fmt)}`],
+    ["Tampon", `${dac.buffer} trames · période ${dac.period} (${nf(dac.period / L.rate * 1000, 2)} ms) · ${nf(L.latency_ms, 1)} ms`],
+    ["Zones", zs.map(z => `${z.zone} : ${esc([z.source, z.mix, z.mix2].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || "silence")}`).join(" · ") || "—"],
+    ["Incidents", `DAC ${dac.xrun} · écrêtages ${L.clips}`],
+    ["Son intact", L.bitperfect ? '<span class="b bok">au bit près</span>' : '<span class="muted">traité (niveaux, correcteurs, égaliseurs ou matrice)</span>'],
+  ]) : kvHtml([["État", "moteur audio arrêté"]]);
+  if ("log" in S) {
+    const lg = $("#sLog"), atEnd = lg.scrollHeight - lg.scrollTop - lg.clientHeight < 30;
+    if (lg.textContent !== (S.log || "—")) { lg.textContent = S.log || "—"; if (atEnd) lg.scrollTop = lg.scrollHeight; }
+  }
+}
+function renderPi() {                       // onglet Statut : mesures du Raspberry Pi
+  const S = SYS; if (!S) return;
+  const h = S.host || {}, en = S.engine || {}, cpu = en.cpu;
+  const bar = (id, p, c) => { const i = $(id); i.style.width = Math.max(0, Math.min(100, p)) + "%"; i.style.background = c; };
+  $("#mCpu").innerHTML = cpu == null ? "—" : `${nf(cpu, 1)}<small>%</small>`;
+  $("#mCpuD").textContent = cpu == null ? (en.ActiveState === "active" ? "mesure en cours…" : "moteur audio arrêté") : `d'un cœur · charge du Pi ${esc((h.load || [])[0] ?? "—")} sur ${h.cpus || "?"} cœurs`;
+  bar("#mCpuB", cpu || 0, cpu > 70 ? "var(--warn)" : "var(--acc)");
+  const t = h.temp_c;
+  $("#mTemp").innerHTML = t == null ? "—" : `${nf(t, 1)}<small>°C</small>`;
+  $("#mTempD").textContent = t == null ? "capteur absent" : t >= 80 ? "chaud : le Pi ralentit vers 85 °C" : t >= 70 ? "tiède" : "normale";
+  bar("#mTempB", t == null ? 0 : (t - 30) / 55 * 100, t >= 80 ? "var(--bad)" : t >= 70 ? "var(--warn)" : "var(--ok)");
+  $("#mUp").textContent = dur(h.uptime_s);
+  $("#mUpD").textContent = h.mem_avail_mb != null ? `mémoire libre ${h.mem_avail_mb} / ${h.mem_total_mb} Mo` : "—";
+  $("#stPi").textContent = [h.model, h.ip].filter(Boolean).join(" · ");
+}
+const SVC_DONE = { start: "Moteur audio démarré", stop: "Moteur audio arrêté", restart: "Moteur audio redémarré" };
+$$("[data-svc]").forEach(b => b.onclick = async () => {
+  if (b.dataset.svc === "stop" && !confirm("Arrêter le moteur audio ? Le son de toutes les zones est coupé jusqu'à son redémarrage.")) return;
+  try { await api("/api/service", { action: b.dataset.svc }); toast(SVC_DONE[b.dataset.svc], "", "ok"); } catch (e) { toast("Commande refusée", e.message, "err"); }
+  setTimeout(sysPoll, 800);
+});
+/* arrêt et redémarrage du Pi : bouton de l'en-tête ou de la carte Raspberry Pi, confirmés dans une boîte de dialogue */
+const dlg = $("#dlg");
+function askPower(only) {
+  $("#dlgT").textContent = only === "reboot" ? "Redémarrer le Raspberry Pi ?" : only === "poweroff" ? "Éteindre le Raspberry Pi ?" : "Éteindre ou redémarrer le Raspberry Pi ?";
+  $("#dlgReboot").hidden = only === "poweroff";
+  $("#dlgOff").hidden = only === "reboot";
+  $("#dlgP2").hidden = only === "reboot";
+  dlg.showModal();
+  $("#dlgNo").focus();
+}
+$("#pwrBtn").onclick = () => askPower();
+$$("[data-power]").forEach(b => b.onclick = () => askPower(b.dataset.power));
+$("#dlgNo").onclick = () => dlg.close();
+$("#dlgReboot").onclick = () => power("reboot");
+$("#dlgOff").onclick = () => power("poweroff");
+async function power(action) {
+  dlg.close();
+  const reboot = action === "reboot";
+  try { await api("/api/power", { action }); } catch (e) { toast("Commande refusée", e.message, "err"); return; }
+  const halt = $("#halt");
+  halt.hidden = false; halt.className = "wait";
+  $("#haltT").textContent = reboot ? "Redémarrage du Raspberry Pi…" : "Arrêt du Raspberry Pi…";
+  $("#haltP").textContent = reboot ? "La page se rechargera d'elle-même dès que le Pi aura redémarré (environ une minute)." : "Fermeture du système en cours : ne coupez pas encore l'alimentation.";
+  let down = false;
+  const t0 = Date.now();
+  const check = async () => {
+    let up = false;
+    try { up = (await fetch("/api/eq", { cache: "no-store", signal: AbortSignal.timeout(2500) })).ok; } catch (_) {}
+    if (!up) down = true;
+    if (reboot && down && up) return location.reload();
+    if (!reboot && down && Date.now() - t0 > 15000) {
+      halt.className = "off"; $("#haltT").textContent = "Raspberry Pi éteint";
+      $("#haltP").textContent = "Vous pouvez couper l'alimentation. Pour le rallumer : la remettre.";
+      return;
+    }
+    setTimeout(check, 2000);
+  };
+  setTimeout(check, 3000);
+}
+
+/* Wi-Fi (Pi avec Wi-Fi et NetworkManager) */
+let WF = null, wfT = 0, wfScanList = [];
+const sigTxt = v => typeof v === "number" ? `${v} %` : "";
+const WST = { connected: "connecté", disconnected: "déconnecté", unavailable: "indisponible", connecting: "connexion…" };
+function fillForm(f, v) { for (const [k, x] of Object.entries(v)) { const el = f.elements[k]; if (el) el.value = x ?? ""; } }
+function markClean(f) { f.classList.remove("dirty"); f.querySelector("button[type=submit]").disabled = true; }
+function wfRender(w) {
+  WF = w;
+  $("#wfCard").hidden = !w.available;
+  if (!w.available) return;
+  const wd = w.watchdog || {}, ap = w.ap || {}, b = $("#wfB");
+  if (w.ap_active) { b.className = "b bwarn"; b.textContent = "point d'accès ouvert"; }
+  else if (w.ssid) { b.className = "b bok"; b.textContent = w.ssid + (typeof w.signal === "number" ? ` · ${w.signal} %` : ""); }
+  else if (w.ethernet) { b.className = "b bmut"; b.textContent = "Ethernet seul"; }
+  else { b.className = "b bbad"; b.textContent = "hors réseau"; }
+  const st = (w.state || "").split(" ")[0];
+  $("#wfKv").innerHTML = kvHtml([
+    ["Interface", `${esc(w.device)} · ${esc(WST[st] || w.state)}`],
+    ["Réseau", w.ap_active ? `point d'accès « ${esc(ap.ssid)} »` : w.ssid ? `${esc(w.ssid)} <span class="sig">${sigTxt(w.signal)}${w.channel ? " · canal " + esc(w.channel) : ""}</span>` : "—"],
+    ["Adresse", esc(w.ip || "—")],
+    ["Ethernet", w.ethernet ? '<span class="b bok">branché</span>' : '<span class="b">non branché</span>'],
+    ["Pays", esc(w.country ? (w.countries[w.country] || w.country) + " (" + w.country + ")" : "non réglé")],
+  ]);
+  const job = w.job, jb = $("#wfJob");
+  jb.hidden = !job || Date.now() / 1000 - job.t > 120;
+  if (job) { jb.className = "upbox " + (job.state === "error" ? "err" : job.state === "ok" ? "ok" : ""); jb.textContent = job.msg; }
+  $("#wfKnown").innerHTML = w.known.length ? w.known.map(n => `<div class="wnet${n.active ? " on" : ""}">
+      <div class="rinfo"><b>${esc(n.ssid)}</b><small>${n.active ? "connecté" : n.autoconnect ? "connexion automatique" : "manuel"}${n.hidden ? " · masqué" : ""}</small></div>
+      <div class="acts">${n.active ? '<span class="b bok">Connecté</span>' : `<button class="btn sm" type="button" data-wfgo="${esc(n.uuid)}">Se connecter</button>`}
+      <button class="btn sm danger" type="button" data-wfdel="${esc(n.uuid)}" data-ssid="${esc(n.ssid)}">Oublier</button></div></div>`).join("")
+    : '<p class="hint">Aucun réseau Wi-Fi enregistré.</p>';
+  const f = $("#wfAp");
+  if (!f.classList.contains("dirty")) {
+    $("#apDelay").innerHTML = (ap.delays || [120]).map(d => `<option value="${d}">${d / 60} min sans réseau</option>`).join("");
+    fillForm(f, { enabled: ap.enabled ? "1" : "0", ssid: ap.ssid, password: ap.password, delay: String(ap.delay) });
+  }
+  const box = $("#wfApBox");
+  if (w.ap_active) {
+    box.className = "upbox ok";
+    box.innerHTML = `Point d'accès <b>${esc(ap.ssid)}</b> ouvert${wd.ap_reason === "secours" ? " (secours : aucun réseau)" : ""} · ${wd.ap_clients ?? 0} appareil(s) connecté(s) · page : <code>http://${esc(ap.address)}</code>`
+      + (wd.next_retry_s != null && !wd.ap_clients ? ` · réseaux connus retentés dans ${dur(wd.next_retry_s)}` : "");
+  } else {
+    box.className = "upbox";
+    box.innerHTML = !ap.enabled ? "Secours désactivé : sans réseau, le Pi reste injoignable jusqu'au retour d'un réseau connu."
+      : w.online ? `Réseau présent : le point d'accès <b>${esc(ap.ssid)}</b> s'ouvrira après ${dur(ap.delay)} sans réseau.`
+      : `Aucun réseau depuis ${dur(wd.offline_s)} : ouverture du point d'accès après ${dur(ap.delay)}.`;
+    if (wd.msg) box.innerHTML += `<br><span style="color:#fca5a5">${esc(wd.msg)}</span>`;
+  }
+  $("#apUp").hidden = w.ap_active;
+  $("#apDown").hidden = $("#apRetry").hidden = !w.ap_active;
+  $("#wfScanBtn").disabled = w.ap_active;
+  const sel = $("#wfCountry");
+  if (!sel.options.length) sel.innerHTML = '<option value="">—</option>' + Object.entries(w.countries).sort((a, b) => a[1].localeCompare(b[1], "fr")).map(([c, n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join("");
+  if (document.activeElement !== sel) sel.value = w.country || "";
+  $$(".hn").forEach(e => e.textContent = w.hostname || "audiopirx");
+}
+async function wfPoll() {
+  clearTimeout(wfT);
+  if (CUR !== "systeme") return;
+  try { wfRender(await api("/api/wifi")); } catch (_) {}
+  wfT = setTimeout(wfPoll, document.hidden ? 15000 : 5000);
+}
+function sysTab(t) {                        // Statut : mesures du Pi ; Système : tout, avec le journal et le Wi-Fi
+  const on = t === "systeme" || t === "statut";
+  if (on && !sysOn) { sysN = 0; sysOn = true; sysPoll(); } else if (on && t === "systeme") { sysN = 0; sysPoll(); }
+  if (!on) { sysOn = false; clearTimeout(sysT); }
+  if (t === "systeme") { wfPoll(); bkWatch(); upLoad(); } else clearTimeout(wfT);
+}
+async function wfCmd(body, okTitle, okDetail) {
+  try { await api("/api/wifi", body); if (okTitle) toast(okTitle, okDetail || "", "ok"); } catch (e) { toast("Wi-Fi : refusé", e.message, "err"); }
+  setTimeout(wfPoll, 1500);
+}
+$("#wfScanBtn").onclick = async () => {
+  const b = $("#wfScanBtn"); b.disabled = true; b.textContent = "Recherche…";
+  try {
+    wfScanList = (await api("/api/wifi/scan")).networks;
+    const known = new Set((WF?.known || []).map(n => n.ssid));
+    $("#wfScan").innerHTML = wfScanList.length ? '<div class="ssec"><span>Réseaux à portée</span></div>' + wfScanList.map(n => `<button class="wnet" type="button" data-wfpick="${esc(n.ssid)}">
+        <div class="rinfo"><b>${esc(n.ssid)}</b><small>${esc(n.security || "ouvert")} · canal ${esc(n.channel)}${known.has(n.ssid) ? " · déjà enregistré" : ""}</small></div>
+        <span class="sig">${sigTxt(n.signal)}</span></button>`).join("") : '<p class="hint">Aucun réseau trouvé.</p>';
+  } catch (e) { toast("Recherche impossible", e.message, "err"); }
+  b.textContent = "Rechercher les réseaux"; b.disabled = !!WF?.ap_active;
+};
+$("#wfScan").onclick = e => {
+  const p = e.target.closest("[data-wfpick]"); if (!p) return;
+  $("#wfSsid").value = p.dataset.wfpick; $("#wfHidden").checked = false; $("#wfPsk").value = ""; $("#wfPsk").focus();
+};
+$("#wfKnown").onclick = e => {
+  const g = e.target.closest("[data-wfgo]"), d = e.target.closest("[data-wfdel]");
+  if (g && confirm("Se connecter à ce réseau ? Le Pi quitte son réseau actuel ; s'il n'y arrive pas, il y revient. Sa nouvelle adresse peut être différente."))
+    wfCmd({ action: "connect", uuid: g.dataset.wfgo }, "Connexion lancée", "Si le Pi change de réseau, la page sera à sa nouvelle adresse.");
+  if (d && confirm(`Oublier le réseau « ${d.dataset.ssid} » ? Le Pi ne s'y connectera plus.` + (WF?.ssid === d.dataset.ssid ? " C'est le réseau en cours : le Pi le quitte aussitôt." : "")))
+    wfCmd({ action: "forget", uuid: d.dataset.wfdel }, "Réseau oublié", d.dataset.ssid);
+};
+async function wfSave(connect) {
+  const ssid = $("#wfSsid").value.trim(), psk = $("#wfPsk").value;
+  if (!ssid) return $("#wfSsid").focus();
+  if (psk && (psk.length < 8 || psk.length > 64)) return toast("Mot de passe Wi-Fi", "8 à 63 caractères", "err");
+  if (connect && !confirm(`Se connecter à « ${ssid} » maintenant ? Le Pi quitte son réseau actuel ; s'il n'y arrive pas, il y revient. Sa nouvelle adresse sera différente.`)) return;
+  try {
+    await api("/api/wifi", { action: "save", ssid, psk, hidden: $("#wfHidden").checked, connect });
+    toast(connect ? "Connexion lancée" : "Réseau enregistré", ssid, "ok");
+    $("#wfPsk").value = "";
+  } catch (e) { toast("Wi-Fi : refusé", e.message, "err"); }
+  setTimeout(wfPoll, 1500);
+}
+$("#wfAdd").onsubmit = e => { e.preventDefault(); wfSave(false); };
+$("#wfSaveGo").onclick = () => wfSave(true);
+const apF = $("#wfAp");
+apF.addEventListener("input", () => { apF.classList.add("dirty"); apF.querySelector("button[type=submit]").disabled = false; });
+apF.addEventListener("reset", e => { e.preventDefault(); markClean(apF); if (WF) wfRender(WF); });
+apF.onsubmit = async e => {
+  e.preventDefault();
+  try { await api("/api/wifi", { action: "ap", ...Object.fromEntries(new FormData(apF)) }); markClean(apF); toast("Point d'accès de secours", "Réglages enregistrés.", "ok"); }
+  catch (err) { toast("Réglage refusé", err.message, "err"); }
+  setTimeout(wfPoll, 1500);
+};
+$$(".pwshow").forEach(b => b.onclick = () => { const i = b.parentElement.querySelector("input"); i.type = i.type === "password" ? "text" : "password"; });
+$("#apUp").onclick = () => confirm("Ouvrir le point d'accès maintenant ? Le Pi quitte son réseau Wi-Fi : la page restera joignable par Ethernet s'il est branché, sinon en se connectant au point d'accès.")
+  && wfCmd({ action: "ap_up" }, "Ouverture du point d'accès", "Réseau « " + (WF?.ap?.ssid || "") + " », page http://10.42.0.1");
+$("#apDown").onclick = () => wfCmd({ action: "ap_down" }, "Fermeture du point d'accès", "Le Pi rejoint ses réseaux connus.");
+$("#apRetry").onclick = () => wfCmd({ action: "retry" }, "Réseaux connus retentés", "Le point d'accès se ferme le temps de l'essai (environ 1 min).");
+$("#wfCountryBtn").onclick = () => { const c = $("#wfCountry").value; if (c) wfCmd({ action: "country", country: c }, "Pays Wi-Fi réglé", c); };
+
+/* Sauvegarde de la configuration */
+$("#bkExport").onclick = () => {
+  const a = document.createElement("a");
+  a.href = "/api/backup/export" + ($("#bkSecrets").checked ? "?secrets=1" : "");
+  document.body.appendChild(a); a.click(); a.remove();
+};
+let bkData = null, bkT = 0;
+$("#bkFile").onchange = async () => {
+  const f = $("#bkFile").files[0]; $("#bkFile").value = "";
+  if (!f) return;
+  const box = $("#bkSum"); $("#bkRep").hidden = true;
+  try {
+    bkData = JSON.parse(await f.text());
+    if (bkData.audiopirx !== "configuration") throw new Error("ce fichier n'est pas une sauvegarde AudioPiRx");
+  } catch (e) { bkData = null; box.hidden = false; box.className = "upbox err"; box.textContent = "Fichier illisible : " + e.message; return; }
+  const d = bkData, parts = [];
+  if (d.sources) parts.push("Sources en marche : " + (Object.entries(d.sources).filter(([, on]) => on).map(([id]) => SRC_LABEL[id] || id).join(", ") || "aucune"));
+  if (d.dsp) parts.push(`Zones et mixage (${d.dsp.zones} zone${d.dsp.zones > 1 ? "s" : ""}), matrice de sortie` + (d.from?.channels ? ` (${esc(d.from.channels)} voies)` : ""));
+  if (d.eq) parts.push("Égaliseurs, filtre et effets");
+  if (d.wifi) parts.push(`Wi-Fi : point d'accès de secours, ${(d.wifi.networks || []).length} réseau(x) connu(s)`);
+  if ((d.plugins || []).length) parts.push("Plugins : " + d.plugins.map(p => esc(p.name || p.id) + (p.enabled ? " (en marche)" : "")).join(", "));
+  box.hidden = false; box.className = "upbox";
+  box.innerHTML = `Sauvegarde de <b>${esc(d.from?.hostname || "?")}</b> (${esc(d.from?.model || "?")}), ${esc((d.exported || "").replace("T", " ").slice(0, 16))}, page ${esc(d.version || "?")} · ${d.secrets ? "avec" : "<b>sans</b>"} les mots de passe
+    <ul>${parts.map(p => `<li>${p}</li>`).join("")}</ul>
+    <div class="uprow"><button class="btn" type="button" id="bkNo">Annuler</button><button class="btn pri" type="button" id="bkGo">Restaurer sur ce Pi</button></div>`;
+  $("#bkNo").onclick = () => { bkData = null; box.hidden = true; };
+  $("#bkGo").onclick = bkRestore;
+};
+async function bkRestore() {
+  if (!bkData || !confirm("Remplacer la configuration de ce Pi par celle du fichier ? Les sources changées redémarrent (coupure de quelques secondes).")) return;
+  $("#bkGo").disabled = true;
+  try {
+    const r = await api("/api/backup/import", bkData);
+    const ul = $("#bkRep");
+    ul.innerHTML = r.report.map(([lvl, msg]) => `<li class="${esc(lvl)}">${esc(msg)}</li>`).join("");
+    ul.hidden = false; $("#bkSum").hidden = true; bkData = null;
+    toast("Configuration restaurée", "Détail ci-dessous.", "ok");
+    DSP = null; pend = {}; mixSig = "";
+    bkWatch();
+  } catch (e) { toast("Restauration refusée", e.message, "err"); $("#bkGo").disabled = false; }
+  setTimeout(poll, 800); setTimeout(pollEq, 1000); setTimeout(wfPoll, 2000);
+}
+async function bkWatch() {
+  clearTimeout(bkT);
+  try {
+    const j = await api("/api/backup");
+    if (j.state === "running") { bkT = setTimeout(bkWatch, 3000); return; }
+    if (j.state === "ok" && j.log && j.log.length && !$("#bkRep").hidden)
+      $("#bkRep").insertAdjacentHTML("beforeend", j.log.map(m => `<li class="info">${esc(m)}</li>`).join(""));
+  } catch (_) {}
+}
+
+let TAB0 = "mix";
+try { TAB0 = localStorage.getItem(TAB_KEY) || "mix"; } catch (_) {}
+showTab(TAB0);
 poll(); pollEq();
 setInterval(poll, 500); setInterval(pollEq, 3000); setInterval(pollLevel, 125);
 </script>

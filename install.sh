@@ -134,9 +134,10 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 #    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
-    web/audiopirx_update.py web/index.html engine/audiopirx_bus.py /opt/audiopirx-web/
+    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/index.html engine/audiopirx_bus.py \
+    /opt/audiopirx-web/
 # Versions des composants installés (page web, moteur, VBAN, Sendspin, plugins fournis) : comparées à la dernière
-# version publiée par la vérification des mises à jour (onglet Statut)
+# version publiée par la vérification des mises à jour (onglet Système)
 python3 web/audiopirx_update.py --manifest . /opt/audiopirx-web/release.json
 install -m 644 plugins/sdk/audiopirx_plugin.py engine/audiopirx_bus.py /opt/audiopirx-plugins/lib/
 rm -rf /opt/audiopirx-web/plugins
@@ -187,7 +188,28 @@ if grep -q '^BLUETOOTH_ENABLED=1' /etc/default/audiopirx && command -v bluealsa-
 fi
 source_unit BLUETOOTH_ENABLED bluealsa-aplay audiopirx-btagent audiopirx-bluetooth
 
-# 10. Sources installées gardées pour « Réinstaller la version précédente » (onglet Statut) : la version installée
+# Wi-Fi (Pi 3, 4, 5, Zero 2 W ; NetworkManager), comme AudioPiTx : point d'accès de secours quand le Pi n'a plus de
+# réseau. Réglages propres à chaque Pi (nom, mot de passe tiré au hasard) créés une fois dans /etc/default/audiopirx-wifi.
+# Portail captif : sur le point d'accès, toute adresse mène à la page (DNS du point d'accès).
+if systemctl is-active -q NetworkManager; then
+    python3 /opt/audiopirx-web/audiopirx_wifi.py --init
+    if [ -d /etc/NetworkManager ]; then
+        install -d /etc/NetworkManager/dnsmasq-shared.d
+        echo "address=/#/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/audiopirx.conf
+        # Économie d'énergie du Wi-Fi coupée par défaut, pour tout réseau ajouté plus tard (les réseaux déjà
+        # connus sont corrigés par « --init » ci-dessus et à chaque démarrage du service audiopirx-wifi) : sinon le
+        # son reçu arrive par rafales
+        install -d /etc/NetworkManager/conf.d
+        printf '# AudioPiRx : le son arrive par rafales si la carte Wi-Fi s'"'"'endort entre deux trames\n[connection]\nwifi.powersave = 2\n' \
+            > /etc/NetworkManager/conf.d/audiopirx-wifi-powersave.conf
+    fi
+    systemctl enable audiopirx-wifi
+    systemctl restart audiopirx-wifi
+else
+    systemctl disable --now audiopirx-wifi 2>/dev/null || true
+fi
+
+# 10. Sources installées gardées pour « Réinstaller la version précédente » (onglet Système) : la version installée
 #     (current) et la précédente (previous). Un retour en arrière lance install.sh depuis previous : les deux
 #     s'échangent. Réglage des mises à jour (jeton GitHub du dépôt privé) : /etc/default/audiopirx-update, root seul.
 KEEP=/var/lib/audiopirx/src
@@ -198,7 +220,7 @@ if [ -f /etc/default/audiopirx-update ]; then
     chmod 600 /etc/default/audiopirx-update
 else
     install -m 600 /dev/null /etc/default/audiopirx-update
-    printf '%s\n' "# Mises à jour d'AudioPiRx : vérification quotidienne sur GitHub (onglet Statut)" 'UPDATE_CHECK="1"' \
+    printf '%s\n' "# Mises à jour d'AudioPiRx : vérification quotidienne sur GitHub (onglet Système)" 'UPDATE_CHECK="1"' \
         "# Dépôt privé : jeton GitHub en lecture seule (contenu du dépôt), envoyé à GitHub seulement" 'UPDATE_TOKEN=""' \
         > /etc/default/audiopirx-update
 fi

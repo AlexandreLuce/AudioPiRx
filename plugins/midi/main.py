@@ -1,7 +1,6 @@
 """Surface de contrôle MIDI : un contrôleur USB (Akai MPK mini, APC mini, Launch Control XL, nanoKONTROL2,
-X-Touch Mini, surfaces Mackie Control…) règle les zones (volume, sourdine, source A, source mélangée B et son niveau,
-crossfader, égaliseurs en service) et les égaliseurs (paramétrique 4 bandes, 10 bandes), et rappelle leurs
-préréglages.
+X-Touch Mini, surfaces Mackie Control…) règle les zones (volume, sourdine, source A, sources mélangées B et C, niveaux,
+égaliseurs en service) et les égaliseurs (paramétrique 4 bandes, 10 bandes), et rappelle leurs préréglages.
 
 Le MIDI est lu directement sur le périphérique ALSA brut (/dev/snd/midiC*D*, groupe audio), sans bibliothèque.
 Chaque commande du contrôleur (CC d'un bouton rotatif absolu ou relatif, CC 14 bits, note d'un pad, pitch bend,
@@ -62,9 +61,12 @@ for _z in range(1, NZONES + 1):
     _f(f"z{_z}_src", _g, "Source A suivante (parmi celles qui jouent)", "button", zsrc=_z)
     _f(f"z{_z}_auto", _g, "Source A en automatique (la dernière qui se met à jouer)", "button", zauto=_z)
     _f(f"z{_z}_mix", _g, "Source mélangée B suivante (aucune, puis celles qui jouent)", "button", zmix=_z)
+    _f(f"z{_z}_mix2", _g, "Source mélangée C suivante (aucune, puis celles qui jouent)", "button", zmix2=_z)
     _f(f"z{_z}_mixa", _g, "Niveau de la source A", "knob", key=f"zone{_z}_mix_a_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
     _f(f"z{_z}_mixb", _g, "Niveau de la source mélangée B", "knob", key=f"zone{_z}_mix_b_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
-    _f(f"z{_z}_xf", _g, "Crossfader A / B (au milieu : les deux à plein niveau)", "knob", xf=_z)
+    _f(f"z{_z}_mixc", _g, "Niveau de la source mélangée C", "knob", key=f"zone{_z}_mix_c_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
+    _f(f"z{_z}_bon", _g, "Source B en service (marche / arrêt)", "toggle", key=f"zone{_z}_mix_b_on")
+    _f(f"z{_z}_con", _g, "Source C en service (marche / arrêt)", "toggle", key=f"zone{_z}_mix_c_on")
     _f(f"z{_z}_eq", _g, "Égaliseurs dans cette zone (marche / arrêt)", "toggle", key=f"zone{_z}_eq")
 _f("mute_all", "Zones", "Tout couper / tout remettre", "button")
 _f("gain", "Niveaux", "Gain général (sortie de l'égaliseur)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
@@ -136,7 +138,9 @@ for _z in range(1, NZONES + 1):
     SHORT.update({f"z{_z}_vol": f"Zone {_z} : volume", f"z{_z}_mute": f"Zone {_z} : sourdine",
                   f"z{_z}_src": f"Zone {_z} : source A", f"z{_z}_auto": f"Zone {_z} : auto",
                   f"z{_z}_mix": f"Zone {_z} : source B", f"z{_z}_mixa": f"Zone {_z} : niveau A",
-                  f"z{_z}_mixb": f"Zone {_z} : niveau B", f"z{_z}_xf": f"Zone {_z} : crossfader",
+                  f"z{_z}_mixb": f"Zone {_z} : niveau B", f"z{_z}_mixc": f"Zone {_z} : niveau C",
+                  f"z{_z}_mix2": f"Zone {_z} : source C", f"z{_z}_bon": f"Zone {_z} : B en service",
+                  f"z{_z}_con": f"Zone {_z} : C en service",
                   f"z{_z}_eq": f"Zone {_z} : égaliseurs"})
 for _n, _b in enumerate(BANDS, 1):
     SHORT.update({f"b{_n}_gain": f"{_b} : gain", f"b{_n}_freq": f"{_b} : fréquence", f"b{_n}_q": f"{_b} : Q",
@@ -153,7 +157,7 @@ DJ_DEAD = 0.03
 DJ_LP = (20000.0, 60.0)
 DJ_HP = (20.0, 10000.0)
 ABBR.update({f"z{_z}_{_k}": f"Z{_z} {_u}" for _z in range(1, NZONES + 1)
-             for _k, _u in (("vol", "Vol"), ("mixa", "A"), ("mixb", "B"), ("xf", "XF"))})
+             for _k, _u in (("vol", "Vol"), ("mixa", "A"), ("mixb", "B"), ("mixc", "C"))})
 ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
 ABBR.update({f"geq_{_n}": "G" + _name.replace(" Hz", "").replace(" kHz", "k").replace(",", ".")
              for _n, _name in enumerate(GEQ_NAMES, 1)})
@@ -422,9 +426,6 @@ def short_value(fn, e):
             return "neutre"
         fq = e.get("flt_freq") or 0
         return ("LP " if not e.get("flt_type") else "HP ") + (f"{fq / 1000:.0f}k" if fq >= 1000 else f"{fq:.0f}")
-    if f.get("xf"):
-        x = xf_pos(f["xf"], e)
-        return "A+B" if abs(x - 0.5) < 0.01 else f"{round(100 * x)}%"
     key, f = target(fn, e)
     v = e.get(key)
     if v is None:
@@ -457,8 +458,9 @@ def is_zone(k):
 
 
 def zones_now():
-    """Réglages des zones (clés zoneN_source, zoneN_volume_db, zoneN_mix_source, zoneN_mix_a_db, zoneN_mix_b_db,
-    zoneN_eq, et zoneN_mute calculée) : relevé du moteur, sinon la page web."""
+    """Réglages des zones (clés zoneN_source, zoneN_volume_db, zoneN_mix_source, zoneN_mix2_source, zoneN_mix_a_db,
+    zoneN_mix_b_db, zoneN_mix_c_db, zoneN_mix_b_on, zoneN_mix_c_on, zoneN_eq, et zoneN_mute calculée) : relevé du
+    moteur, sinon la page web."""
     if time.monotonic() - ZC["t"] < 0.15:
         return ZC["z"]
     z, live = {}, []
@@ -471,6 +473,8 @@ def zones_now():
             z.update({f"zone{n}_source": zi.get("pref") or "auto", f"zone{n}_volume_db": zi.get("volume_db", 0.0),
                       f"zone{n}_mix_source": zi.get("mix_pref") or "none", f"zone{n}_mix_a_db": zi.get("mix_a_db", 0.0),
                       f"zone{n}_mix_b_db": zi.get("mix_b_db", 0.0), f"zone{n}_eq": int(zi.get("eq", 1)),
+                      f"zone{n}_mix2_source": zi.get("mix2_pref") or "none", f"zone{n}_mix_c_db": zi.get("mix_c_db", 0.0),
+                      f"zone{n}_mix_b_on": int(zi.get("mix_b_on", 1)), f"zone{n}_mix_c_on": int(zi.get("mix_c_on", 1)),
                       f"zone{n}_on": int(zi.get("on", 0)), f"zone{n}_now": zi.get("source") or "",
                       f"zone{n}_mixnow": zi.get("mix") or ""})
         live = [x.get("name") for x in lv.get("sources") or [] if x.get("state") == "sound"]
@@ -623,33 +627,6 @@ def dbv(g):
     return MUTE_DB if g <= 1e-4 else max(MUTE_DB, round(20 * math.log10(g) * 2) / 2)
 
 
-def xf_patch(z, x):
-    """Position du crossfader (0 : A seule, 0,5 : les deux à plein niveau, 1 : B seule) -> niveaux A et B."""
-    return {f"zone{z}_mix_a_db": dbv(min(1.0, 2 * (1 - x))), f"zone{z}_mix_b_db": dbv(min(1.0, 2 * x))}
-
-
-def xf_pos(z, e):
-    """Niveaux A et B -> position du crossfader, l'inverse de xf_patch."""
-    a, b = e.get(f"zone{z}_mix_a_db", 0.0), e.get(f"zone{z}_mix_b_db", 0.0)
-    if a >= 0 and b >= 0:
-        return 0.5
-    return 1 - lin(a) / 2 if a < b else lin(b) / 2
-
-
-def xf_state(z, e):
-    return e.get(f"zone{z}_mix_a_db"), e.get(f"zone{z}_mix_b_db")
-
-
-def apply_xf(fn, z, patch):
-    cur = eq_now()
-    if all(cur.get(k) == v for k, v in patch.items()):
-        return
-    eq_set(patch)
-    a, b = patch[f"zone{z}_mix_a_db"], patch[f"zone{z}_mix_b_db"]
-    note(fn, f"A {fmt_db(a)} · B {fmt_db(b)}" + ("" if cur.get(f"zone{z}_mix_source", "none") != "none"
-                                                  else " (aucune source B choisie)"))
-
-
 def fmt_db(v):
     return "coupé" if v <= MUTE_DB else ("+" if v > 0 else "") + fr(v) + " dB"
 
@@ -688,15 +665,6 @@ def knob_rel(fn, d):
         VPOS["flt_dj"] = (pos, dj_state(dict(cur, **patch)))
         apply_dj(fn, patch)
         return
-    if f.get("xf"):
-        z, cur = f["xf"], eq_now()
-        vp = VPOS.get(fn)
-        pos = vp[0] if vp and vp[1] == xf_state(z, cur) else xf_pos(z, cur)
-        pos = min(1.0, max(0.0, pos + d / 100))
-        patch = xf_patch(z, pos)
-        VPOS[fn] = (pos, xf_state(z, dict(cur, **patch)))
-        apply_xf(fn, z, patch)
-        return
     key, f = target(fn)
     cur = eq_now().get(key)
     if cur is None:
@@ -718,9 +686,6 @@ def knob(fn, key_id, x):
     f = FUNCS[fn]
     if f.get("dj"):                                   # balayage DJ : toujours direct (pas de rattrapage)
         apply_dj(fn, dj_patch(x))
-        return
-    if f.get("xf"):                                   # crossfader : toujours direct (pas de rattrapage)
-        apply_xf(fn, f["xf"], xf_patch(f["xf"], x))
         return
     key, f = target(fn)
     cur = eq_now().get(key)
@@ -751,10 +716,11 @@ def synced(key_id):
 
 def press(fn):
     f = FUNCS[fn]
-    if "zsrc" in f or "zmix" in f or "zauto" in f:
-        z = f.get("zsrc") or f.get("zmix") or f.get("zauto")
-        k = f"zone{z}_mix_source" if "zmix" in f else f"zone{z}_source"
-        v = "auto" if "zauto" in f else src_cycle(eq_now().get(k, "none" if "zmix" in f else "auto"), "zmix" in f)
+    if "zsrc" in f or "zmix" in f or "zmix2" in f or "zauto" in f:
+        z = f.get("zsrc") or f.get("zmix") or f.get("zmix2") or f.get("zauto")
+        mixed = "zmix" in f or "zmix2" in f
+        k = f"zone{z}_mix_source" if "zmix" in f else f"zone{z}_mix2_source" if "zmix2" in f else f"zone{z}_source"
+        v = "auto" if "zauto" in f else src_cycle(eq_now().get(k, "none" if mixed else "auto"), mixed)
         eq_set({k: v})
         note(fn, SRC_NAME.get(v, v))
         return
@@ -1297,8 +1263,6 @@ def fb_able(pid=None):
 def fn_pos(fn, e):
     if FUNCS[fn].get("dj"):
         return dj_pos(e)
-    if FUNCS[fn].get("xf"):
-        return xf_pos(FUNCS[fn]["xf"], e)
     key, f = target(fn, e)
     v = e.get(key)
     return None if v is None else to_pos(f, v)
@@ -1317,6 +1281,8 @@ def fn_state(fn, e):
         return e.get(f"zone{f['zsrc']}_source", "auto") != "auto"
     if "zmix" in f:
         return e.get(f"zone{f['zmix']}_mix_source", "none") != "none"
+    if "zmix2" in f:
+        return e.get(f"zone{f['zmix2']}_mix2_source", "none") != "none"
     if fn == "mute_all":
         return any(e.get(f"zone{n}_mute") and e.get(f"zone{n}_on") for n in range(1, NZONES + 1))
     if "arm" in f:
@@ -1347,7 +1313,7 @@ def fn_color(fn):
 
 def centred(fn):
     f = FUNCS[fn]
-    return bool(f.get("dj") or f.get("xf") or (f.get("lo", 0) < 0 < f.get("hi", 0)))
+    return bool(f.get("dj") or (f.get("lo", 0) < 0 < f.get("hi", 0)))
 
 
 def fb_messages(e):
@@ -1475,14 +1441,11 @@ def fn_text(fn, e):
     if f.get("dj"):
         return "neutre" if e.get("flt_bypass") else \
             f"{FLT_TYPES[int(e.get('flt_type') or 0)]} {fmt_value('flt_freq', e.get('flt_freq') or 0)}"
-    if f.get("xf"):
-        z = f["xf"]
-        return f"A {fmt_db(e.get(f'zone{z}_mix_a_db', 0.0))} · B {fmt_db(e.get(f'zone{z}_mix_b_db', 0.0))}"
     if "zsrc" in f or "zauto" in f:
         v = e.get(f"zone{f.get('zsrc') or f.get('zauto')}_source")
         return SRC_NAME.get(v, v or "")
-    if "zmix" in f:
-        v = e.get(f"zone{f['zmix']}_mix_source")
+    if "zmix" in f or "zmix2" in f:
+        v = e.get(f"zone{f['zmix']}_mix_source") if "zmix" in f else e.get(f"zone{f['zmix2']}_mix2_source")
         return SRC_NAME.get(v, v or "")
     k, _ = target(fn, e)
     v = e.get(k) if k else None

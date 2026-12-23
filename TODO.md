@@ -80,13 +80,13 @@ zones (aujourd'hui, les plugins voient la zone 1).
 ## 9. Plugins propres au récepteur
 
 - relais ou prise connectée de l'ampli (allumé quand une zone joue) ;
-- ~~surface MIDI~~ : fait (plugin `midi`, repris d'AudioPiTx : zones, crossfader, égaliseurs) ; à essayer avec de
+- ~~surface MIDI~~ : fait (plugin `midi`, repris d'AudioPiTx : zones, sources A, B et C, égaliseurs) ; à essayer avec de
   vrais contrôleurs ;
 - enregistreur du son reçu (clé USB).
 
 ## 10. Égaliseurs par zone et par voie
 
-Les égaliseurs se mettent en service zone par zone (onglet Mixage), avec les mêmes réglages partout. À faire :
+Les égaliseurs se mettent en service zone par zone (onglet Console), avec les mêmes réglages partout. À faire :
 réglages propres à chaque zone, et correction de pièce par voie de sortie (paramétrique ou FIR).
 
 ## 11. Wiki de documentation

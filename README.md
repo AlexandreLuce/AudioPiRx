@@ -14,14 +14,14 @@ avec un caisson, ou en plusieurs **zones** : Music Assistant dans le salon sur u
 Bluetooth sur la terrasse sur une autre, en même temps.
 
 <p align="center">
-  <img src="docs/img/interface-mixage.png" width="780" alt="AudioPiRx, onglet Mixage : zones affichées, zone 1 (Sendspin mélangé au Bluetooth, crossfader, master et vumètres), zone 2 AirPlay">
+  <img src="docs/img/interface-console.png" width="780" alt="AudioPiRx, onglet Console : zone 1 avec ses sources A, B et C (niveau, graves, médiums, aigus), master et vumètres, égaliseur paramétrique, filtre résonant, écho et réverbération">
 </p>
 <p align="center">
-  <img src="docs/img/interface-egaliseurs.png" width="385" alt="AudioPiRx, onglet Mixage : égaliseurs paramétrique et 10 bandes en boutons rotatifs et faders">
-  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie : modèles, matrice de sortie, réglages d'une voie et réponse des filtres Linkwitz-Riley">
+  <img src="docs/img/interface-statut.png" width="385" alt="AudioPiRx, onglet Statut : zones, sources, voies du DAC et mesures du Raspberry Pi">
+  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie et zones : chaîne audio, zones activées, matrice de sortie et réponse des filtres Linkwitz-Riley">
 </p>
 
-> **Version 0.1 (préversion), premiers essais sur Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits,
+> **Version 0.3 (préversion), essais sur Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits,
 > Sendspin (Music Assistant), AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
 > traitement du son et la latence sont vérifiés par des tests automatiques
 > ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)). Restent à valider : rattrapage d'horloge sur de longues
@@ -34,11 +34,12 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   (multipièce synchronisé, Music Assistant), AirPlay (iPhone, Mac), DLNA (Windows, BubbleUPnP, Music Assistant),
   Bluetooth (A2DP, appairage sans code). La dernière source qui se met à jouer prend la main.
 - 🏠 **Jusqu'à 4 zones en même temps** (nombre de zones activées choisi dans l'onglet Sortie) : chaque zone écoute
-  sa source (auto ou imposée), a son volume, et alimente ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
-- 🎚️ **Console de mixage** (onglet Mixage, dans le style de la console d'AudioPiTx) : par zone, une platine A, une
-  platine B (seconde source mélangée, par exemple les annonces d'un téléphone sur la musique), un crossfader de DJ, un
+  sa source (auto ou imposée) et jusqu'à deux autres mélangées, a son volume, et alimente ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
+- 🎚️ **Console de mixage** (onglet Console, comme celle d'AudioPiTx) : par zone, trois sources A, B et C (B et C
+  mélangées à A, par exemple les annonces d'un téléphone sur la musique, et mises en service ou hors service d'un
+  clic), chacune avec son niveau et son **correcteur graves / médiums / aigus** (100 Hz, 1 kHz, 10 kHz, ±12 dB), un
   fader master gradué en dB, des vumètres et la sourdine ; égaliseurs en boutons rotatifs et faders, en service zone
-  par zone. Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en
+  par zone, avec trois préréglages (cinq pour l'écho) enregistrés d'un appui sur Rec. Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en
   10 ms, source retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage.
 - 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
   (passe-haut, passe-bas), son gain, son retard (alignement temporel, au 1/48 de ms), sa polarité et un filtre
@@ -56,7 +57,11 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   filtre résonant (balayage DJ), écho et réverbération, analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
   Assistant quand le son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un
   service isolé. **Surface MIDI** : un contrôleur USB (MPK mini, APC mini, nanoKONTROL2, Launch Control XL,
-  X-Touch…) règle les volumes, les sources, le crossfader, les égaliseurs, le filtre et les effets.
+  X-Touch…) règle les volumes, les sources A, B et C et leurs niveaux, les égaliseurs, le filtre et les effets.
+- 🖥️ **Interface d'AudioPiTx** : mêmes onglets (Console, Statut, Sortie & zones, Plugins, Système), pastilles d'état
+  dans l'en-tête, sections repliables. Onglet **Système** : moteur audio (démarrer, arrêter), Raspberry Pi
+  (redémarrer, éteindre), services, **Wi-Fi** avec point d'accès de secours, mises à jour, sauvegarde et
+  restauration de la configuration, valeurs réelles du DAC et journal.
 - 🪶 **Léger et réglé en direct** : moteur en C compilé pour le processeur du Pi, calcul par blocs (bandes à 0 dB et
   silence non calculés : 5 % d'un cœur de Pi 3 au repos, 13 % avec égaliseurs, filtre, écho et réverbération), page
   web sans dépendance, réglages appliqués sans clic (fondus de
@@ -140,8 +145,8 @@ crée `/etc/alsa/conf.d/60-audiopirx.conf` et les services `audiopirx-*`.
 
 ## Exemples
 
-**Music Assistant dans le salon, téléphone sur la terrasse** (DAC 4 voies ou plus) : onglet Sortie, modèle « 2 zones
-stéréo » ; onglet Statut, zone 1 en Auto, zone 2 sur Bluetooth. Dans Music Assistant, ajoutez le fournisseur de
+**Music Assistant dans le salon, téléphone sur la terrasse** (DAC 4 voies ou plus) : onglet Sortie & zones, modèle
+« 2 zones stéréo » ; onglet Console, zone 1 en Auto, zone 2 sur Bluetooth. Dans Music Assistant, ajoutez le fournisseur de
 lecteurs Snapcast (ou AirPlay, ou DLNA) : le Pi y apparaît sous le nom `RX_NAME`.
 
 **Enceintes actives 2 voies + caisson** (DAC8x) : modèle « Stéréo 2 voies », puis branchez la voie 7 sur G+D de la
@@ -156,8 +161,8 @@ leur coupure. Alignez les haut-parleurs avec le retard (1 ms = 34 cm).
 rééchantillonnage ni Loopback, et sort à l'heure demandée par le serveur (environ 33 ms de retard dans AudioPiRx,
 compensés par Music Assistant). Volume et sourdine de Music Assistant sont appliqués sur le Pi.
 
-**Annonces sur la musique** : onglet Mixage, zone 1, platine B sur « Bluetooth » : le téléphone se mélange à la
-musique ; le bouton Niveau B ou le crossfader dosent les deux.
+**Annonces sur la musique** : onglet Console, zone 1, source 2 (B) sur « Bluetooth » : le téléphone se mélange à la
+musique ; les boutons Niveau A et Niveau B dosent les deux, le correcteur de B éclaircit la voix (graves −6, médiums +3).
 
 **Liaison AudioPiTx → AudioPiRx** (platine vinyle dans une autre pièce) : VBAN à 48 kHz des deux côtés ; le flux part
 en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
@@ -181,7 +186,7 @@ d'AudioPiTx.
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
 | WLED Audio Sync           | rubans LED au rythme de la musique                                               |
-| Surface de contrôle MIDI  | volumes, sourdines, sources A et B, crossfader des zones, égaliseurs, filtre, effets, préréglages |
+| Surface de contrôle MIDI  | volumes, sourdines, sources A, B et C et leurs niveaux, égaliseurs, filtre, effets, préréglages |
 
 ## Fichiers
 
@@ -200,7 +205,7 @@ d'AudioPiTx.
 
 ## Mises à jour
 
-Onglet **Statut**, carte « Mises à jour » (comme AudioPiTx) : une fois par jour au plus, et sur demande, le Pi demande
+Onglet **Système**, section « Mises à jour » (comme AudioPiTx) : une fois par jour au plus, et sur demande, le Pi demande
 à GitHub la dernière version publiée et compare ses composants (page web, moteur, VBAN, Sendspin, SDK, plugins
 fournis, d'après `release.json`) à ceux installés. **Installer la mise à jour** télécharge la version et lance
 `install.sh` dans un service à part (`audiopirx-update`) : réglages gardés, son coupé une à deux minutes (Pi 3 :
@@ -221,6 +226,8 @@ Il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. Avant de publi
 
 - **Pas de son** : onglet Statut, la source « joue » ? la zone l'écoute ? la voie du DAC a un rond allumé dans la
   matrice ? Journal : `journalctl -u audiopirx-engine -n 50`.
+- **DAC USB débranché** : le moteur s'arrête, systemd le relance et il attend la carte (nouvel essai toutes les
+  5 s), même rebranchée sur un autre port.
 - **DAC introuvable** : overlay dans `/boot/firmware/config.txt` (`DAC_OVERLAY`), `aplay -l`, `DAC_DEVICE`.
 - **Craquements** : « Incidents » de l'onglet Statut ; augmentez `RX_BUFSIZE` / `RX_PERIOD`.
 - **VBAN haché en Wi-Fi** : la réserve grandit seule (affichée dans Sources) ; pour partir plus haut, `VBAN_LATENCY=40`.

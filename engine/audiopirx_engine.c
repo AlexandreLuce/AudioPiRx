@@ -14,8 +14,9 @@
  *   sur les voies 1-2 du DAC, le téléphone en Bluetooth sur les voies 3-4). Chaque zone a sa source : imposée, ou
  *   auto (la dernière qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la
  *   remplace), parmi les sources qu'aucune autre zone n'écoute ni n'impose.
- * - Mixage : chaque zone peut mélanger à sa source une seconde source (ZONEz_MIX_SOURCE), chacune à son niveau
- *   (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ).
+ * - Mixage : chaque zone peut mélanger à sa source A deux autres sources, B et C (ZONEz_MIX_SOURCE,
+ *   ZONEz_MIX2_SOURCE, chacune mise hors service sans perdre son choix), chacune à son niveau et avec son correcteur
+ *   graves / médiums / aigus (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ).
  * - Sendspin (Music Assistant) : audiopirx-sendspin dépose chaque trame dans son anneau partagé au moment voulu par
  *   le serveur (moins le retard du moteur) : lu directement, comme VBAN direct, la zone reste synchronisée.
  * - VBAN direct : quand le flux VBAN est déjà à la fréquence du moteur, audiopirx-vban le dépose dans un anneau en
@@ -65,9 +66,10 @@
 #include "mix.h"
 #include "reserve.h"
 
-#define VERSION     "0.2.0"
+#define VERSION     "0.3.0"
 #define NSRC        8
 #define NZ          DSP_MAX_ZONES
+#define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */
 #define CTL_DIR     "/run/audiopirx-web"              /* écrit par la page web (root) seule */
 #define DSP_LIVE    CTL_DIR "/dsp"
 #define DSP_SAVED   "/etc/default/audiopirx-dsp"
@@ -133,7 +135,7 @@ typedef struct {
     double  loop_min_ms, vban_min_ms;
     int     nz;                   /* zones en service */
     int     active[NZ], pref[NZ]; /* source écoutée par chaque zone (-1 : aucune) ; imposée (-1 : auto) */
-    int     mixact[NZ], mixpref[NZ]; /* source mélangée dans chaque zone (-1 : aucune) ; demandée (-1 : aucune) */
+    int     mixact[NZ][NMX], mixpref[NZ][NMX]; /* sources mélangées B et C de chaque zone (-1 : aucune) ; demandées */
     snd_ctl_t *ctl;
     char    card[32];
 } srcs_t;
@@ -324,14 +326,15 @@ static int direct_live(srcs_t *S, int i)
 
 /* Source de chaque zone. Imposée : écoutée seule (si elle joue). Auto : le dernier arrivé gagne, parmi les sources
  * qu'aucune autre zone n'impose ni n'écoute déjà ; rien ne joue : la zone reste sur sa source tant qu'elle est ouverte. */
-static void choose(srcs_t *S, int64_t t, int *next, int *mnext)
+static void choose(srcs_t *S, int64_t t, int *next, int (*mnext)[NMX])
 {
-    int z, i, y, taken[NSRC] = { 0 };
+    int z, i, y, j, q, taken[NSRC] = { 0 };
     for (z = 0; z < S->nz; z++) {
         if (S->pref[z] >= 0)
             taken[S->pref[z]] = 1;
-        if (S->mixpref[z] >= 0)
-            taken[S->mixpref[z]] = 1;
+        for (j = 0; j < NMX; j++)
+            if (S->mixpref[z][j] >= 0)
+                taken[S->mixpref[z][j]] = 1;
     }
     for (z = 0; z < S->nz; z++) {
         int best = -1, cur = S->active[z];
@@ -359,13 +362,17 @@ static void choose(srcs_t *S, int64_t t, int *next, int *mnext)
     }
     for (z = S->nz; z < NZ; z++)
         next[z] = -1;
-    /* Source mélangée : si elle joue et qu'aucune zone ne l'écoute déjà comme source principale */
-    for (z = 0; z < NZ; z++) {
-        int m = z < S->nz ? S->mixpref[z] : -1, other = 0;
-        for (y = 0; y < NZ && m >= 0; y++)
-            other |= next[y] == m || (y < z && mnext[y] == m);
-        mnext[z] = m >= 0 && !other && src_live(&S->s[m]) ? m : -1;
-    }
+    /* Sources mélangées B et C : si elles jouent et qu'aucune zone ne les écoute déjà */
+    for (z = 0; z < NZ; z++)
+        for (j = 0; j < NMX; j++) {
+            int m = z < S->nz ? S->mixpref[z][j] : -1, other = 0;
+            for (y = 0; y < NZ && m >= 0; y++) {
+                other |= next[y] == m;
+                for (q = 0; q < NMX; q++)
+                    other |= (y < z || (y == z && q < j)) && mnext[y][q] == m;
+            }
+            mnext[z][j] = m >= 0 && !other && src_live(&S->s[m]) ? m : -1;
+        }
 }
 
 static double peak_s32(const int32_t *b, long n)
@@ -599,7 +606,26 @@ static int read_kv(const char *path, void (*cb)(void *, const char *, const char
     return 0;
 }
 
-typedef struct { dsp_cfg_t c; int pref[NZ], mix[NZ], eq[NZ]; double mix_a[NZ], mix_b[NZ]; } outcfg_t;
+typedef struct {
+    dsp_cfg_t c;
+    int    pref[NZ], mix[NZ][NMX], mixon[NZ][NMX], eq[NZ];
+    double lvl[NZ][MIX_NS], tone[NZ][MIX_NS][TONE_NB];  /* niveaux et correcteurs de A, B, C (dB) */
+} outcfg_t;
+
+static void oc_reset(outcfg_t *o, const dsp_cfg_t *c0)
+{
+    int z, j;
+    memset(o, 0, sizeof *o);
+    o->c = *c0;
+    for (z = 0; z < NZ; z++) {
+        o->pref[z] = -1;
+        o->eq[z] = 1;
+        for (j = 0; j < NMX; j++) {
+            o->mix[z][j] = -1;
+            o->mixon[z][j] = 1;
+        }
+    }
+}
 
 static int src_index(const char *v)
 {
@@ -623,9 +649,17 @@ static void dsp_kv(void *ctx, const char *k, const char *v)
     else if (sscanf(k, "ZONE%d_%15s", &n, f) == 2 && n >= 1 && n <= NZ) {
         if (!strcmp(f, "SOURCE")) o->pref[n - 1] = src_index(v);
         else if (!strcmp(f, "VOLUME_DB")) c->volume_db[n - 1] = atof(v);
-        else if (!strcmp(f, "MIX_SOURCE")) o->mix[n - 1] = src_index(v);
-        else if (!strcmp(f, "MIX_A_DB")) o->mix_a[n - 1] = dsp_clamp(atof(v), MIX_OFF_DB, 0.0);
-        else if (!strcmp(f, "MIX_B_DB")) o->mix_b[n - 1] = dsp_clamp(atof(v), MIX_OFF_DB, 0.0);
+        else if (!strcmp(f, "MIX_SOURCE")) o->mix[n - 1][0] = src_index(v);
+        else if (!strcmp(f, "MIX2_SOURCE")) o->mix[n - 1][1] = src_index(v);
+        else if (!strcmp(f, "MIX_B_ON")) o->mixon[n - 1][0] = atoi(v) != 0;
+        else if (!strcmp(f, "MIX_C_ON")) o->mixon[n - 1][1] = atoi(v) != 0;
+        else if (!strncmp(f, "MIX_", 4) && f[4] >= 'A' && f[4] <= 'C' && !strcmp(f + 5, "_DB"))
+            o->lvl[n - 1][f[4] - 'A'] = dsp_clamp(atof(v), MIX_OFF_DB, 0.0);
+        else if (f[0] >= 'A' && f[0] <= 'C' && f[1] == '_') {               /* correcteur : A_BASS_DB, B_MID_DB… */
+            int b = !strcmp(f + 2, "BASS_DB") ? 0 : !strcmp(f + 2, "MID_DB") ? 1 : !strcmp(f + 2, "TREBLE_DB") ? 2 : -1;
+            if (b >= 0)
+                o->tone[n - 1][f[0] - 'A'][b] = dsp_clamp(atof(v), -TONE_MAX_DB, TONE_MAX_DB);
+        }
         else if (!strcmp(f, "EQ")) o->eq[n - 1] = atoi(v) != 0;
     } else if (sscanf(k, "OUT%d_%15s", &n, f) == 2 && n >= 1 && n <= DSP_MAX_OUT) {
         dsp_out_t *x = &c->o[n - 1];
@@ -727,9 +761,9 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[14336], eqs[2400], srcs[2000], zones[2400], dacl[400], in0[100], out0[100];
+    char buf[16384], eqs[2400], srcs[2000], zones[3600], dacl[400], in0[100], out0[100];
     struct timespec ts;
-    int i, z, sl = 0, zl = 0, n, stall = S->active[0] < 0 && S->mixact[0] < 0, nch = d->cfg.n_out;
+    int i, z, sl = 0, zl = 0, n, stall = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0, nch = d->cfg.n_out;
     int64_t t = now_ms();
     unsigned long fr = st->frames ? st->frames : 1;
     const src_t *a0 = S->active[0] < 0 ? NULL : &S->s[S->active[0]];
@@ -756,12 +790,15 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         if (json_meter(zi, sizeof zi, &st->in[z], 2, fr, act < 0) < 0)
             return;
         zl += snprintf(zones + zl, sizeof zones - zl, "%s{\"zone\":%d,\"on\":%d,\"source\":\"%s\",\"pref\":\"%s\","
-                       "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix_a_db\":%.1f,"
-                       "\"mix_b_db\":%.1f,\"eq\":%d,\"fx\":%d,\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
+                       "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix2\":\"%s\","
+                       "\"mix2_pref\":\"%s\",\"mix_b_on\":%d,\"mix_c_on\":%d,\"mix_a_db\":%.1f,\"mix_b_db\":%.1f,"
+                       "\"mix_c_db\":%.1f,\"eq\":%d,\"fx\":%d,\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
-                       S->mixact[z] >= 0 ? SRC_NAME[S->mixact[z]] : "", oc->mix[z] >= 0 ? SRC_NAME[oc->mix[z]] : "",
-                       oc->mix_a[z], oc->mix_b[z], oc->eq[z], eqp[z].fx.eact || eqp[z].fx.ract, zi);
+                       S->mixact[z][0] >= 0 ? SRC_NAME[S->mixact[z][0]] : "", oc->mix[z][0] >= 0 ? SRC_NAME[oc->mix[z][0]] : "",
+                       S->mixact[z][1] >= 0 ? SRC_NAME[S->mixact[z][1]] : "", oc->mix[z][1] >= 0 ? SRC_NAME[oc->mix[z][1]] : "",
+                       oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z],
+                       eqp[z].fx.eact || eqp[z].fx.ract, zi);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, stall) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0)
@@ -830,12 +867,14 @@ int main(int argc, char **argv)
     snd_pcm_uframes_t period = 128, buffer = 384;
     double target_ms = 8.0, vban_ms = 10.0;
     snd_pcm_t *dac = NULL;
+    unsigned long dac_fail = 0;
+    int dac_lost = 0;
     snd_pcm_format_t dac_fmt = SND_PCM_FORMAT_S32_LE;
     srcs_t S;
     dsp_t d;
     eqp_t eqp[NZ];
     eq_t eq_cur;
-    mixg_t mg[NZ];
+    mixz_t mg[NZ];
     double mixk;
     dsp_cfg_t c0;
     eq_t e0;
@@ -844,7 +883,7 @@ int main(int argc, char **argv)
     stats_t st;
     bus_t bus;
     int bus_ok, opt, i, z, nz_run = 1;
-    int32_t *zbuf[NZ], *din, *scratch, *outb, *mbuf;
+    int32_t *zbuf[NZ], *din, *scratch, *outb, *mbuf[NMX];
     void *dacbuf;
     uint32_t rng = 22222;
     int64_t t_poll = 0, t_level = 0;
@@ -899,25 +938,24 @@ int main(int argc, char **argv)
     for (z = 0; z < NZ; z++)
         zbuf[z] = calloc(period * 2, sizeof(int32_t));
     din = calloc(period * 2 * NZ, sizeof(int32_t));
-    mbuf = calloc(period * 2, sizeof(int32_t));
+    mbuf[0] = calloc(period * 2, sizeof(int32_t));
+    mbuf[1] = calloc(period * 2, sizeof(int32_t));
     outb = calloc(period * nch, sizeof(int32_t));
     scratch = calloc(period * 32, sizeof(int32_t));
     dacbuf = calloc(period * nch, sizeof(int32_t));
     dsp_cfg_default(&c0, (int)nch);
     eq_default(&e0);
-    if (!zbuf[NZ - 1] || !din || !mbuf || !outb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
+    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !outb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
     }
     for (z = 0; z < NZ; z++) {
         eq_init(&eqp[z], rate, &e0);
-        mix_init(&mg[z]);
-        S.active[z] = S.pref[z] = S.mixact[z] = S.mixpref[z] = -1;
-        oc.pref[z] = oc.mix[z] = -1;
-        oc.eq[z] = 1;
-        oc.mix_a[z] = oc.mix_b[z] = 0.0;
+        mix_init(&mg[z], rate);
+        S.active[z] = S.pref[z] = -1;
+        S.mixact[z][0] = S.mixact[z][1] = S.mixpref[z][0] = S.mixpref[z][1] = -1;
     }
-    oc.c = c0;
+    oc_reset(&oc, &c0);
     eq_cur = e0;
     mixk = mix_coef((long)period, rate);
     S.rate = rate;
@@ -950,7 +988,7 @@ int main(int argc, char **argv)
 
         /* Toutes les 100 ms : sources qui jouent, réglages, source de chaque zone */
         if (t - t_poll >= 100) {
-            int next[NZ], mnext[NZ], eq_changed = 0;
+            int next[NZ], mnext[NZ][NMX], eq_changed = 0, j, q;
             t_poll = t;
             for (i = 0; i < NSRC; i++) {
                 src_t *s = &S.s[i];
@@ -984,19 +1022,16 @@ int main(int argc, char **argv)
                 }
             }
             if (changed(&wd, DSP_LIVE, DSP_SAVED, &use)) {
-                oc.c = c0;
-                for (z = 0; z < NZ; z++) {
-                    oc.pref[z] = oc.mix[z] = -1;
-                    oc.eq[z] = 1;
-                    oc.mix_a[z] = oc.mix_b[z] = 0.0;
-                }
+                oc_reset(&oc, &c0);
                 if (use)
                     read_kv(use, dsp_kv, &oc);
                 oc.c.n_out = (int)nch;
                 dsp_set(&d, &oc.c);
                 S.nz = oc.c.n_zones < 1 || oc.c.n_zones > NZ ? 1 : oc.c.n_zones;
                 memcpy(S.pref, oc.pref, sizeof S.pref);
-                memcpy(S.mixpref, oc.mix, sizeof S.mixpref);
+                for (z = 0; z < NZ; z++)                         /* B, C hors service : source libérée */
+                    for (j = 0; j < NMX; j++)
+                        S.mixpref[z][j] = oc.mixon[z][j] ? oc.mix[z][j] : -1;
                 eq_changed = 1;                                  /* égaliseurs en service par zone */
             }
             if (changed(&we, EQ_LIVE, EQ_SAVED, &use)) {
@@ -1013,29 +1048,35 @@ int main(int argc, char **argv)
                     eq_set(&eqp[z], &e);
                 }
             choose(&S, t, next, mnext);
-            for (z = 0; z < NZ; z++) {                           /* B retirée en jouant : fondu de sortie d'abord */
-                int m = S.mixact[z], y, used = 0;
-                if (m < 0 || mnext[z] == m || mg[z].b <= 0.0 || !src_live(&S.s[m]))
-                    continue;
-                for (y = 0; y < NZ; y++)
-                    used |= next[y] == m || (y != z && mnext[y] == m);
-                if (!used)
-                    mnext[z] = m;                                /* gardée jusqu'au silence (gain B à 0) */
-            }
+            for (z = 0; z < NZ; z++)                             /* B ou C retirée en jouant : fondu de sortie d'abord */
+                for (j = 0; j < NMX; j++) {
+                    int m = S.mixact[z][j], y, used = 0;
+                    if (m < 0 || mnext[z][j] == m || mg[z].g[j + 1] <= 0.0 || !src_live(&S.s[m]))
+                        continue;
+                    for (y = 0; y < NZ; y++) {
+                        used |= next[y] == m;
+                        for (q = 0; q < NMX; q++)
+                            used |= (y != z || q != j) && mnext[y][q] == m;
+                    }
+                    if (!used)
+                        mnext[z][j] = m;                         /* gardée jusqu'au silence (gain à 0) */
+                }
             for (z = 0; z < NZ; z++) {
                 if (next[z] != S.active[z])
                     logmsg("Zone %d : %s", z + 1, next[z] >= 0 ? SRC_NAME[next[z]] : "aucune source");
-                if (mnext[z] != S.mixact[z])
-                    logmsg("Zone %d : %s%s", z + 1, mnext[z] >= 0 ? SRC_NAME[mnext[z]] : "plus de source",
-                           mnext[z] >= 0 ? " mélangée à la source" : " mélangée");
+                for (j = 0; j < NMX; j++)
+                    if (mnext[z][j] != S.mixact[z][j])
+                        logmsg("Zone %d, source %c : %s", z + 1, 'B' + j,
+                               mnext[z][j] >= 0 ? SRC_NAME[mnext[z][j]] : "plus de source mélangée");
             }
-            if (bus_ok && S.active[0] < 0 && S.mixact[0] < 0 && (next[0] >= 0 || mnext[0] >= 0))
+            if (bus_ok && S.active[0] < 0 && S.mixact[0][0] < 0 && S.mixact[0][1] < 0
+                && (next[0] >= 0 || mnext[0][0] >= 0 || mnext[0][1] >= 0))
                 bus_discontinuity(&bus);
             for (i = 0; i < NSRC; i++) {                         /* zone de chaque source */
                 src_t *s = &S.s[i];
                 int nzn = -1;
                 for (z = 0; z < NZ; z++)
-                    if (next[z] == i || mnext[z] == i)
+                    if (next[z] == i || mnext[z][0] == i || mnext[z][1] == i)
                         nzn = z;
                 if (nzn == s->zone)
                     continue;
@@ -1069,16 +1110,23 @@ int main(int argc, char **argv)
 
         /* Chaque zone : une période de sa source, égaliseurs, vumètres ; zone 1 -> flux commun */
         for (z = 0; z < nz_run; z++) {
-            int mix = z < NZ && S.mixact[z] >= 0;
+            const int32_t *mx[NMX];
+            double tg[MIX_NS];
+            int j;
             if (S.active[z] >= 0)
                 src_take(&S, S.active[z], zbuf[z], scratch, t);
             else
                 memset(zbuf[z], 0, period * 2 * sizeof(int32_t));
-            if (mix)                                             /* page Mixage : seconde source */
-                src_take(&S, S.mixact[z], mbuf, scratch, t);
-            bp &= mix_zone(zbuf[z], mix ? mbuf : NULL, (long)period, &mg[z],
-                           S.mixpref[z] >= 0 ? mix_lin(oc.mix_a[z]) : 1.0,
-                           S.mixpref[z] == S.mixact[z] ? mix_lin(oc.mix_b[z]) : 0.0, mixk);   /* sinon : fondu de sortie */
+            tg[0] = mix_lin(oc.lvl[z][0]);
+            for (j = 0; j < NMX; j++) {                          /* page Mixage : sources B et C */
+                mx[j] = NULL;
+                if (S.mixact[z][j] >= 0) {
+                    src_take(&S, S.mixact[z][j], mbuf[j], scratch, t);
+                    mx[j] = mbuf[j];
+                }
+                tg[j + 1] = S.mixpref[z][j] == S.mixact[z][j] ? mix_lin(oc.lvl[z][j + 1]) : 0.0;   /* sinon : fondu de sortie */
+            }
+            bp &= mix_run(&mg[z], zbuf[z], mx[0], mx[1], (long)period, tg, (const double (*)[TONE_NB])oc.tone[z], mixk);
             meter(&st.in[z], zbuf[z], period, 2, 0, 2);
             bp &= !eq_process(&eqp[z], zbuf[z], period);
             meter(&st.out[z], zbuf[z], period, 2, 0, 2);
@@ -1088,7 +1136,7 @@ int main(int argc, char **argv)
             }
         }
         if (bus_ok) {
-            if (S.active[0] >= 0 || S.mixact[0] >= 0) {
+            if (S.active[0] >= 0 || S.mixact[0][0] >= 0 || S.mixact[0][1] >= 0) {
                 uint32_t pos = bus.h->wpos, left = period, done = 0;
                 while (left) {
                     uint32_t n = bus_contig(&bus, pos), k;
@@ -1116,10 +1164,24 @@ int main(int argc, char **argv)
         w = snd_pcm_writei(dac, dacbuf, period);
         if (w < 0) {
             st.dac_xruns++;
-            if (snd_pcm_recover(dac, (int)w, 1) < 0) {
-                logmsg("DAC : %s", snd_strerror((int)w));
+            /* DAC débranché (USB) ou perdu : la poignée ALSA ne revient jamais. On s'arrête en erreur, systemd relance
+               le moteur, qui attend la carte (nouvel essai toutes les 5 s) puis la rouvre, même sur un autre port. */
+            if (w == -ENODEV || w == -EBADFD || w == -ESHUTDOWN) {
+                logmsg("DAC %s perdu (%s) : redémarrage du moteur pour le rouvrir", dac_dev, snd_strerror((int)w));
+                running = 0;
+                dac_lost = 1;
+            } else if (snd_pcm_recover(dac, (int)w, 1) < 0) {
+                if (++dac_fail == 1 || dac_fail % 100 == 0)
+                    logmsg("DAC : %s (%lu fois)", snd_strerror((int)w), dac_fail);
+                if (dac_fail >= 50) {   /* environ 5 s sans réussir : même remède */
+                    logmsg("DAC %s : erreurs en série, redémarrage du moteur", dac_dev);
+                    running = 0;
+                    dac_lost = 1;
+                }
                 usleep(100000);
             }
+        } else {
+            dac_fail = 0;
         }
 
         if (t - t_level >= 50) {
@@ -1128,7 +1190,7 @@ int main(int argc, char **argv)
         }
     }
 
-    logmsg("Arrêt");
+    logmsg(dac_lost ? "Arrêt : DAC perdu" : "Arrêt");
     for (i = 0; i < NSRC; i++) {
         src_close(&S, i);
         bus_unmap(&S.s[i].br);
@@ -1139,5 +1201,5 @@ int main(int argc, char **argv)
     snd_pcm_drop(dac);
     snd_pcm_close(dac);
     dsp_free(&d);
-    return 0;
+    return dac_lost ? 1 : 0;   /* 1 : systemd relance le moteur */
 }

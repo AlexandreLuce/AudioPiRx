@@ -23,7 +23,8 @@ FX8 = ["flt_dj", "flt_res", "echo_level", "echo_time", "echo_fb", "rev_level", "
 
 # Les dispositions viennent d'AudioPiTx : filtre, écho et réverbération y gardent leurs commandes (mêmes habitudes
 # d'un projet à l'autre) ; celles de l'enregistreur et du gain d'entrée (absents ici) pilotent les zones.
-RENAME = {"in_gain": "z1_vol", "rec_toggle": "z1_mute", "rec_split": "z2_mute", "rec_auto": "mute_all"}
+RENAME = {"in_gain": "z1_vol", "rec_toggle": "z1_mute", "rec_split": "z2_mute", "rec_auto": "mute_all",
+          **{f"z{_n}_xf": f"z{_n}_mixb" for _n in range(1, 5)}}      # 0.3.0 : plus de crossfader, niveau B
 
 
 def C(label, typ, ch, num, kind, fn=None, **kw):
@@ -64,16 +65,16 @@ def mcu_sections():
     mute = [C(f"MUTE {i + 1}", "note", 0, 16 + i, "button") for i in strips]
     sel = [C(f"SELECT {i + 1}", "note", 0, 24 + i, "button") for i in strips]
     fad = [C(f"Curseur {i + 1}", "pb", i, 0, "fader", motor=True) for i in strips]
-    # voies 1 à 4 : bandes du paramétrique ; 5 et 6 : zones 1 et 2 (volume, crossfader, sourdine, égaliseurs,
-    # source) ; 7 : zone 3, niveau B de la zone 1, égaliseurs ; 8 : zone 4, niveau B de la zone 2, sourdines
+    # voies 1 à 4 : bandes du paramétrique ; 5 et 6 : zones 1 et 2 (volume, niveau B, sourdine, égaliseurs,
+    # source) ; 7 : zone 3, niveau C de la zone 1, égaliseurs ; 8 : zone 4, niveau C de la zone 2, sourdines
     for i in range(4):
         n = i + 1
         fad[i]["fn"], vpots[i]["fn"], mute[i]["fn"], solo[i]["fn"], sel[i]["fn"] = \
             f"b{n}_gain", f"b{n}_freq", f"b{n}_kill", f"b{n}_byp", f"sel_b{n}"
-    for i, (fd, vp, mu, so, se) in enumerate((("z1_vol", "z1_xf", "z1_mute", "z1_eq", "z1_src"),
-                                               ("z2_vol", "z2_xf", "z2_mute", "z2_eq", "z2_src"),
-                                               ("z3_vol", "z1_mixb", "bypass", "geq_bypass", "flat"),
-                                               ("z4_vol", "z2_mixb", "z3_mute", "z4_mute", "mute_all")), 4):
+    for i, (fd, vp, mu, so, se) in enumerate((("z1_vol", "z1_mixb", "z1_mute", "z1_eq", "z1_src"),
+                                               ("z2_vol", "z2_mixb", "z2_mute", "z2_eq", "z2_src"),
+                                               ("z3_vol", "z1_mixc", "bypass", "geq_bypass", "flat"),
+                                               ("z4_vol", "z2_mixc", "z3_mute", "z4_mute", "mute_all")), 4):
         for lst, fn in ((fad, fd), (vpots, vp), (mute, mu), (solo, so), (sel, se)):
             if fn:
                 lst[i]["fn"] = fn

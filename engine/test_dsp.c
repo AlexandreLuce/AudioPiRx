@@ -8,6 +8,7 @@
  * - 2.1 (G, D, Sub) et 2 × 4 voies sur 8 sorties : voies à leur place dans les trames ;
  * - retard, polarité, gain, subsonique, écrêtage compté, fondu sans saut lors d'un changement de branchement ;
  * - égaliseurs : hors service sans effet (bit près), bande paramétrique et bande du 10 bandes à +6 dB ;
+ * - mélange des sources A, B, C d'une zone et correcteur graves / médiums / aigus de chacune ;
  * - latence (reserve.h) : VBAN direct simulé (paquets de 256 trames, gigue, horloges à ±300 ppm) : réserve tenue à
  *   10 ms sans manque ; à-coups du réseau : la réserve grandit, puis redescend au minimum.
  */
@@ -580,29 +581,59 @@ static void test_latency(void)
     check(o.res_end == (long)(0.010 * FS), "  puis, sans à-coup, redescendue au minimum (ms)", o.res_end * 1000.0 / FS);
 }
 
-/* Mélange de deux sources (page Mixage) : intact au bit près sans B, somme exacte, arrondi doux au-delà de -1 dBFS,
- * glissement des gains sans saut. */
+/* Gain en régime établi d'une sinusoïde passée par la source A d'une zone (correcteur tdb) : dB. */
+static double tone_gain(const double tdb[MIX_NS][TONE_NB], double f)
+{
+    enum { MN = 128 };
+    static int32_t a[2 * MN];
+    mixz_t m;
+    double tg[MIX_NS] = { 1.0, 0.0, 0.0 }, k = mix_coef(MN, FS), pk = 0.0;
+    long p, i, t = 0;
+    mix_init(&m, FS);
+    for (p = 0; p < 1200; p++) {
+        for (i = 0; i < MN; i++, t++)
+            a[2 * i] = a[2 * i + 1] = (int32_t)lrint(1.0e8 * sin(2.0 * M_PI * f * t / FS));
+        mix_run(&m, a, NULL, NULL, MN, tg, tdb, k);
+        if (p >= 900)
+            for (i = 0; i < 2 * MN; i++)
+                if (fabs((double)a[i]) > pk)
+                    pk = fabs((double)a[i]);
+    }
+    return 20.0 * log10(pk / 1.0e8);
+}
+
+/* Mélange des sources d'une zone (page Mixage) : intact au bit près sans B ni C, somme exacte, arrondi doux au-delà
+ * de -1 dBFS, glissement des gains sans saut, correcteur graves / médiums / aigus. */
 static void test_mix(void)
 {
     enum { MN = 128 };
-    int32_t a[2 * MN], b[2 * MN], ref[2 * MN];
-    mixg_t g;
-    double k = mix_coef(MN, 48000), prev, maxjump = 0.0;
+    int32_t a[2 * MN], b[2 * MN], c[2 * MN], ref[2 * MN];
+    mixz_t g;
+    double k = mix_coef(MN, 48000), prev, maxjump = 0.0, tg[MIX_NS] = { 1.0, 1.0, 1.0 };
+    double flat[MIX_NS][TONE_NB] = { { 0 } }, t6[MIX_NS][TONE_NB] = { { 0 } };
     long i, p;
     int same, inside = 1, mono = 1;
-    printf("\nMélange de deux sources\n");
+    printf("\nMélange des sources d'une zone\n");
     for (i = 0; i < 2 * MN; i++)
         a[i] = ref[i] = (int32_t)((i * 7919L) % 200001L - 100000L) * 1000;
-    mix_init(&g);
-    same = mix_zone(a, NULL, MN, &g, 1.0, 0.0, k);
-    check(same && !memcmp(a, ref, sizeof a), "sans source B, A à 0 dB : période intacte au bit près", same);
-    for (i = 0; i < 2 * MN; i++)
+    mix_init(&g, FS);
+    same = mix_run(&g, a, NULL, NULL, MN, tg, flat, k);
+    check(same && !memcmp(a, ref, sizeof a), "sans B ni C, A à 0 dB, correcteur à plat : intacte au bit près", same);
+    for (i = 0; i < 2 * MN; i++) {
         b[i] = 1000;
-    g.a = 1.0; g.b = 1.0;
-    mix_zone(a, b, MN, &g, 1.0, 1.0, k);
+        c[i] = -300;
+    }
+    g.g[1] = 1.0;
+    mix_run(&g, a, b, NULL, MN, tg, flat, k);
     for (i = 0, same = 1; i < 2 * MN; i++)
         same &= a[i] == ref[i] + 1000;
     check(same, "A et B à 0 dB : somme exacte, échantillon par échantillon", same);
+    memcpy(a, ref, sizeof a);
+    g.g[2] = 1.0;
+    mix_run(&g, a, b, c, MN, tg, flat, k);
+    for (i = 0, same = 1; i < 2 * MN; i++)
+        same &= a[i] == ref[i] + 700;
+    check(same, "A, B et C à 0 dB : somme exacte", same);
     check(mix_sat(1.5e9) == 1500000000 && mix_sat(-1.5e9) == -1500000000, "sous -1 dBFS : arrondi doux sans effet", 0);
     for (i = 0; i < 2000; i++) {
         double v = 1.9e9 + i * 2.0e6;                 /* de -1 dBFS à près de 3 fois la pleine échelle */
@@ -615,12 +646,13 @@ static void test_mix(void)
     check(inside && mono, "au-delà de -1 dBFS : courbe douce, croissante, symétrique, sans dépasser la pleine échelle", 0);
     check(mix_sat(4.0e9) > 2140000000, "3,4 fois la pleine échelle : près de la pleine échelle", mix_sat(4.0e9) / 2147483648.0);
     /* rampe : de 0 dB à -20 dB sur A, avec un signal constant ; aucun saut d'une trame à la suivante */
-    mix_init(&g);
+    mix_init(&g, FS);
     prev = 1.0e8;
+    tg[0] = 0.1;
     for (p = 0; p < 60; p++) {
         for (i = 0; i < 2 * MN; i++)
             a[i] = 100000000;
-        mix_zone(a, NULL, MN, &g, 0.1, 0.0, k);
+        mix_run(&g, a, NULL, NULL, MN, tg, NULL, k);
         for (i = 0; i < MN; i++) {
             double d = fabs(a[2 * i] - prev);
             if (d > maxjump)
@@ -629,12 +661,45 @@ static void test_mix(void)
         }
     }
     check(maxjump < 1.0e8 * 0.9 * k / MN * 1.01 + 2, "gain qui glisse : pas plus d'un pas de rampe entre deux trames", maxjump);
-    check(fabs(g.a - 0.1) < 1e-12, "gain arrivé exactement à la valeur visée", g.a);
-    /* B retirée : son gain retombe à 0 */
-    g.b = 0.5;
+    check(fabs(g.g[0] - 0.1) < 1e-12, "gain arrivé exactement à la valeur visée", g.g[0]);
+    /* B retirée : son gain retombe à 0 ; C partie : gain nul aussitôt */
+    g.g[1] = 0.5;
+    g.g[2] = 0.5;
+    tg[0] = 1.0;
+    tg[1] = 0.0;
     for (p = 0; p < 60; p++)
-        mix_zone(a, b, MN, &g, 1.0, 0.0, k);
-    check(g.b == 0.0, "fondu de sortie de B : gain exactement nul", g.b);
+        mix_run(&g, a, b, NULL, MN, tg, NULL, k);
+    check(g.g[1] == 0.0 && g.g[2] == 0.0, "fondu de sortie de B, C partie : gains exactement nuls", g.g[1] + g.g[2]);
+    /* correcteur de tonalité de la source A */
+    t6[0][0] = 6.0;
+    check(fabs(tone_gain(t6, 20.0) - 6.0) < 0.35, "graves +6 dB : +6 dB à 20 Hz", tone_gain(t6, 20.0));
+    check(fabs(tone_gain(t6, 100.0) - 3.0) < 0.3, "  +3 dB à 100 Hz (milieu du plateau)", tone_gain(t6, 100.0));
+    check(fabs(tone_gain(t6, 5000.0)) < 0.1, "  aigus intacts (5 kHz)", tone_gain(t6, 5000.0));
+    t6[0][0] = 0.0;
+    t6[0][1] = -6.0;
+    check(fabs(tone_gain(t6, 1000.0) + 6.0) < 0.05, "médiums -6 dB : -6 dB à 1 kHz", tone_gain(t6, 1000.0));
+    check(fabs(tone_gain(t6, 30.0)) < 0.3, "  graves à peine touchés (30 Hz)", tone_gain(t6, 30.0));
+    t6[0][1] = 0.0;
+    t6[0][2] = 9.0;
+    check(fabs(tone_gain(t6, 20000.0) - 9.0) < 0.6, "aigus +9 dB : près de +9 dB à 20 kHz", tone_gain(t6, 20000.0));
+    check(fabs(tone_gain(t6, 200.0)) < 0.1, "  graves intacts (200 Hz)", tone_gain(t6, 200.0));
+    t6[0][2] = 40.0;
+    check(tone_gain(t6, 20000.0) < 12.5, "correcteur borné à +12 dB", tone_gain(t6, 20000.0));
+    /* retour à plat : le son redevient identique au bit près une fois l'état éteint */
+    mix_init(&g, FS);
+    t6[0][2] = 6.0;
+    tg[0] = 1.0;
+    for (p = 0; p < 200; p++) {
+        for (i = 0; i < 2 * MN; i++)
+            a[i] = (p & 1) ? 50000000 : -50000000;
+        mix_run(&g, a, NULL, NULL, MN, tg, t6, k);
+    }
+    for (p = 0, same = 0; p < 400 && !same; p++) {
+        for (i = 0; i < 2 * MN; i++)
+            a[i] = ref[i];
+        same = mix_run(&g, a, NULL, NULL, MN, tg, flat, k);
+    }
+    check(same && !memcmp(a, ref, sizeof a), "correcteur remis à plat : de nouveau intact au bit près (périodes)", (double)p);
 }
 
 int main(void)

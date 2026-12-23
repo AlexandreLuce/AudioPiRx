@@ -6,20 +6,25 @@
 - Égaliseurs : mêmes réglages et même API (/api/eq) qu'AudioPiTx ; en service tant que leur plugin est activé.
 - Plugins : gestion reprise d'AudioPiTx (audiopirx_plugins.py), mêmes manifestes, même bibliothèque pour les
   plugins (audiopirx_plugin.py), mêmes droits (« api » : eq, plugins).
+- Système (comme AudioPiTx) : moteur audio (marche, arrêt), Raspberry Pi (état, redémarrage, extinction), Wi-Fi et
+  point d'accès de secours (audiopirx_wifi.py), mises à jour, sauvegarde de la configuration (audiopirx_backup.py),
+  DAC (valeurs réelles d'ALSA) et journal du moteur.
 
 Réglages en cours dans /run/audiopirx-web (lus par le moteur en moins de 100 ms) ; enregistrés dans /etc/default
 2 s après le dernier changement : tourner un bouton n'use pas la carte SD.
 """
-import base64, hmac, json, math, os, re, signal, subprocess, sys, threading, time
+import base64, glob, hmac, json, math, os, re, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audiopirx_plugins as plugins              # noqa: E402
 import audiopirx_systemd as systemd              # noqa: E402
 import audiopirx_update as update                # noqa: E402
+import audiopirx_wifi as wifi                    # noqa: E402
+import audiopirx_backup as backup                # noqa: E402
 
-VERSION = "0.2.0"
-RELEASE = "0.2.0"                                # version du projet (étiquette GitHub), dans release.json
+VERSION = "0.3.0"
+RELEASE = "0.3.0"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
 PASSWORD = os.environ.get("AUDIOPIRX_WEB_PASSWORD", "")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,14 +58,21 @@ SERVICES = ["audiopirx-engine", "audiopirx-web"] + [u for s in SOURCES.values() 
 # Sortie : zones et matrice (mêmes clés que le moteur, engine/dsp.h). Clé JSON -> (clé du fichier, sorte, bornes ou
 # choix, défaut) ; sortes : num, int, choice, flag, text
 NZONES, NOUT = 4, 8
+TONE = ("bass", "mid", "treble")
 DSPDEF = {"zones": ("ZONES", "int", (1, NZONES), 1), "xo_slope": ("XO_SLOPE", "choice", ["12", "24", "48"], "24"),
           "preset": ("PRESET", "text", 24, "stereo")}
 for _z in range(1, NZONES + 1):
     DSPDEF[f"zone{_z}_source"] = (f"ZONE{_z}_SOURCE", "choice", ["auto"] + list(SOURCES), "auto")
     DSPDEF[f"zone{_z}_volume_db"] = (f"ZONE{_z}_VOLUME_DB", "num", (-80, 0), 0.0)
+    # sources B et C mélangées à A (page Mixage), chacune mise hors service sans perdre son choix
     DSPDEF[f"zone{_z}_mix_source"] = (f"ZONE{_z}_MIX_SOURCE", "choice", ["none"] + list(SOURCES), "none")
-    DSPDEF[f"zone{_z}_mix_a_db"] = (f"ZONE{_z}_MIX_A_DB", "num", (-80, 0), 0.0)
-    DSPDEF[f"zone{_z}_mix_b_db"] = (f"ZONE{_z}_MIX_B_DB", "num", (-80, 0), 0.0)
+    DSPDEF[f"zone{_z}_mix2_source"] = (f"ZONE{_z}_MIX2_SOURCE", "choice", ["none"] + list(SOURCES), "none")
+    DSPDEF[f"zone{_z}_mix_b_on"] = (f"ZONE{_z}_MIX_B_ON", "flag", None, 1)
+    DSPDEF[f"zone{_z}_mix_c_on"] = (f"ZONE{_z}_MIX_C_ON", "flag", None, 1)
+    for _s in "abc":
+        DSPDEF[f"zone{_z}_mix_{_s}_db"] = (f"ZONE{_z}_MIX_{_s.upper()}_DB", "num", (-80, 0), 0.0)
+        for _b in TONE:                                # correcteur graves / médiums / aigus de chaque source (mix.h)
+            DSPDEF[f"zone{_z}_{_s}_{_b}_db"] = (f"ZONE{_z}_{_s.upper()}_{_b.upper()}_DB", "num", (-12, 12), 0.0)
     DSPDEF[f"zone{_z}_eq"] = (f"ZONE{_z}_EQ", "flag", None, 1)
 # Réglages des zones que les plugins peuvent changer (droit « zones ») : source, volume, mixage, égaliseurs
 ZONE_KEYS = {k for k in DSPDEF if k.startswith("zone") and k[4:5].isdigit()}
@@ -335,7 +347,7 @@ def status():
                         "installed": os.path.exists(cmd),
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
     return {"version": VERSION, "release": RELEASE, "update": update_hint(),
-            "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename,
+            "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename, "model": pi_model(),
             "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
             "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
@@ -352,6 +364,109 @@ def set_source_enabled(sid, on):
         subprocess.run(["rfkill", "unblock", "bluetooth"], capture_output=True, timeout=10)
     subprocess.run(["systemctl", "enable" if on else "disable", "--now", *units], capture_output=True, timeout=30)
     systemd.invalidate()
+
+
+# ---------------------------------------------------------------- Système (onglet Système)
+
+ENGINE = "audiopirx-engine"
+_CACHE, _STATIC, _CPU = {}, {}, {}
+
+
+def run(*cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def cached(key, ttl, fn):
+    now = time.monotonic()
+    hit = _CACHE.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    v = fn()
+    _CACHE[key] = (now, v)
+    return v
+
+
+def pi_model():
+    if "model" not in _STATIC:
+        _STATIC["model"] = (read_file("/proc/device-tree/model") or "").strip("\x00\n ") or "Raspberry Pi"
+    return _STATIC["model"]
+
+
+def host_info():
+    if "os" not in _STATIC:
+        osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read_file("/etc/os-release") or "", re.M))
+        _STATIC.update(model=(read_file("/proc/device-tree/model") or "").strip("\x00\n ") or "Raspberry Pi",
+                       os=osr.get("PRETTY_NAME", "Linux"), kernel=os.uname().release, hostname=os.uname().nodename,
+                       cpus=os.cpu_count() or 1)
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read_file("/proc/meminfo") or "", re.M))
+    du = shutil.disk_usage("/")
+    thr = re.search(r"0x([0-9a-fA-F]+)", cached("throttled", 10, lambda: run("vcgencmd", "get_throttled", timeout=3)))
+    try:
+        temp = round(int(read_file("/sys/class/thermal/thermal_zone0/temp") or "0") / 1000, 1)
+    except ValueError:
+        temp = None
+    return dict(_STATIC,
+                ip=(cached("ip", 30, lambda: run("hostname", "-I")).split() or [""])[0],
+                uptime_s=int(float((read_file("/proc/uptime") or "0").split()[0])),
+                mem_total_mb=int(mem.get("MemTotal", 0)) // 1024, mem_avail_mb=int(mem.get("MemAvailable", 0)) // 1024,
+                disk_total_gb=round(du.total / 1e9, 1), disk_free_gb=round(du.free / 1e9, 1),
+                throttled=int(thr.group(1), 16) if thr else None,
+                load=(read_file("/proc/loadavg") or "0 0 0").split()[:3], temp_c=temp)
+
+
+def cpu_share(pid):
+    """Part d'un cœur prise par un programme depuis le relevé précédent (%), ou None au premier relevé."""
+    try:
+        f = (read_file(f"/proc/{int(pid)}/stat") or "").rsplit(")", 1)[1].split()
+        ticks = int(f[11]) + int(f[12])
+    except (IndexError, ValueError):
+        return None
+    now, prev = time.monotonic(), _CPU.get(pid)
+    _CPU.clear()
+    _CPU[pid] = (now, ticks)
+    if not prev or now - prev[0] < 0.5:
+        return None
+    return round(100.0 * (ticks - prev[1]) / os.sysconf("SC_CLK_TCK") / (now - prev[0]), 1)
+
+
+def dac_params():
+    """Valeurs réelles d'ALSA pour chaque sortie ouverte (hors Loopback, lien interne des sources)."""
+    out = []
+    for path in sorted(glob.glob("/proc/asound/card*/pcm*p/sub*/hw_params")):
+        txt = (read_file(path) or "").strip()
+        if not txt or txt == "closed":
+            continue
+        card = path.split("/")[3]
+        ident = (read_file(f"/proc/asound/{card}/id") or card).strip()
+        if ident == "Loopback":
+            continue
+        out.append({"card": ident, "hw_params": txt})
+    return out
+
+
+def system_info(with_log=False):
+    units = SERVICES + ["audiopirx-wifi"]
+    sv = systemd.show(units, ["ActiveState", "SubState", "UnitFileState", "MainPID", "NRestarts", "ActiveEnterTimestamp"])
+    eng = sv.get(ENGINE + ".service", sv.get(ENGINE, {}))
+    pid = eng.get("MainPID", "0")
+    d = {"host": host_info(), "engine": {**eng, "cpu": cpu_share(pid) if pid not in ("", "0") else None},
+         "services": [{"unit": u, **{k: (sv.get(u + ".service") or sv.get(u) or {}).get(k, "") for k in
+                       ("ActiveState", "SubState", "UnitFileState", "NRestarts")}} for u in units],
+         "dac": dac_params(), "level": read_json(LEVEL, max_age=2.5), "release": RELEASE, "version": VERSION}
+    if with_log:
+        d["log"] = run("journalctl", "-u", ENGINE, "-u", "audiopirx-vban", "-n", "120", "--no-pager", "-o", "short",
+                       timeout=8).strip()
+    return d
+
+
+def power_later(action):
+    def go():
+        time.sleep(1.0)                     # laisse partir la réponse HTTP
+        run("systemctl", action)
+    threading.Thread(target=go, daemon=True).start()
 
 
 # ---------------------------------------------------------------- Serveur
@@ -431,20 +546,34 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
-    def body(self):
+    def body(self, limit=1 << 16):
         try:
             n = int(self.headers.get("Content-Length", 0) or 0)
         except ValueError:
             n = -1
-        if not 0 <= n <= 1 << 16:
+        if not 0 <= n <= limit:
             raise ValueError("requête trop grande")
         b = json.loads(self.rfile.read(n) or b"{}")
         if not isinstance(b, dict):
             raise ValueError("objet JSON attendu")
         return b
 
+    def captive(self):
+        """Point d'accès de secours ouvert : toute adresse inconnue (test de connexion des téléphones, site
+        quelconque) est renvoyée vers la page, qui s'ouvre alors seule (portail captif)."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if not host or host_allowed(self.headers.get("Host")):
+            return False
+        if cached("apmode", 3, lambda: wifi.read_state().get("mode")) != "ap":
+            return False
+        self.send_response(302)
+        self.send_header("Location", f"http://{wifi.AP_ADDR}/")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
     def do_GET(self):
-        if not self.guard():
+        if self.captive() or not self.guard():
             return
         path, _, qs = self.path.partition("?")
         query = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
@@ -474,6 +603,30 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {k: plugins.running(k) for k in ("peq", "eq10", "filter", "echo")})
             if path == "/api/plugins/log":
                 return self.send(200, {"log": plugins.log(query.get("id", ""))})
+            if path == "/api/system":
+                return self.send(200, system_info(query.get("log") == "1"))
+            if path == "/api/wifi":
+                return self.send(200, wifi.status())
+            if path == "/api/wifi/scan":
+                try:
+                    return self.send(200, {"networks": wifi.scan()})
+                except (ValueError, RuntimeError) as e:
+                    return self.send(409, {"error": str(e)})
+            if path == "/api/backup":
+                with backup._LOCK:
+                    return self.send(200, dict(backup.JOB) or {})
+            if path == "/api/backup/export":
+                data = backup.export(sys.modules[__name__], query.get("secrets") == "1")
+                name = f"audiopirx-{os.uname().nodename}-{time.strftime('%Y%m%d-%H%M')}.json"
+                raw = json.dumps(data, ensure_ascii=False, indent=1).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+                return
         except KeyError:
             return self.send(404, {"error": "inconnu"})
         except Exception as e:
@@ -483,10 +636,13 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.guard():
             return
+        if not self.plugin_api and self.headers.get("X-AudioPiRx") != "1":   # bloque les requêtes venues d'un autre site
+            self.close_connection = True
+            return self.send(403, {"error": "en-tête X-AudioPiRx manquant"})
         if self.path == "/api/plugins/upload":
             return self.plugin_upload()
         try:
-            body = self.body()
+            body = self.body(1 << 19 if self.path == "/api/backup/import" else 1 << 16)   # sauvegarde : 512 Ko
         except ValueError as e:
             self.close_connection = True
             return self.send(400, {"error": str(e)})
@@ -544,11 +700,63 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if self.path == "/api/plugins":
                 return self.plugin_cmd(body)
+            if self.path == "/api/service":            # moteur audio : marche, arrêt, redémarrage
+                action = body.get("action")
+                if action not in ("start", "stop", "restart"):
+                    return self.send(400, {"error": "action inconnue"})
+                run("systemctl", action, ENGINE, timeout=30)
+                systemd.invalidate()
+                return self.send(200, {"ok": True})
+            if self.path == "/api/power":
+                action = body.get("action")
+                if action not in ("poweroff", "reboot"):
+                    return self.send(400, {"error": "action inconnue"})
+                DSPSTORE.flush()
+                EQSTORE.flush()
+                self.send(200, {"ok": True})
+                return power_later(action)
+            if self.path == "/api/wifi":
+                return self.wifi_cmd(body)
+            if self.path == "/api/backup/import":
+                return self.send(200, {"ok": True, "report": backup.restore(sys.modules[__name__], body)})
         except RuntimeError as e:
             return self.send(409, {"error": str(e)})
         except (ValueError, OSError) as e:
             return self.send(400, {"error": str(e)})
         self.send(404, {"error": "inconnu"})
+
+    def wifi_cmd(self, body):
+        """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""
+        action = body.get("action")
+        try:
+            if not wifi.wifi_device():
+                return self.send(409, {"error": "ce Pi n'a pas de Wi-Fi"})
+            if action == "save":
+                return self.send(200, wifi.save_network(body.get("ssid"), body.get("psk"), bool(body.get("hidden")),
+                                                        bool(body.get("connect"))))
+            if action == "connect":
+                wifi.connect(str(body.get("uuid", "")))
+                return self.send(202, {"ok": True})
+            if action == "forget":
+                return self.send(200, {"ok": True, "ssid": wifi.forget(str(body.get("uuid", "")))})
+            if action == "country":
+                wifi.set_country(body.get("country"))
+                return self.send(200, {"ok": True})
+            if action == "ap":
+                c = wifi.clean_ap(body, wifi.read_conf())
+                wifi.write_conf(c)
+                wifi.request("reload")
+                return self.send(200, {"ok": True})
+            if action in ("ap_up", "ap_down", "retry"):
+                wifi.request(action)
+                return self.send(202, {"ok": True})
+        except KeyError:
+            return self.send(404, {"error": "réseau inconnu"})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except RuntimeError as e:
+            return self.send(409, {"error": str(e)})
+        return self.send(400, {"error": "action inconnue"})
 
     def plugin_upload(self):
         try:
@@ -623,6 +831,10 @@ def main():
     except Exception as e:
         print("Égaliseurs :", e, flush=True)
     threading.Thread(target=update_loop, daemon=True).start()
+    try:
+        wifi.ensure_conf()                  # point d'accès de secours : nom et mot de passe propres à ce Pi
+    except Exception as e:
+        print("Wi-Fi :", e, flush=True)
     ThreadingHTTPServer.daemon_threads = True
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     try:

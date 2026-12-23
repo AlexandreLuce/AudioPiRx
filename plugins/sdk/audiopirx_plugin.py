@@ -23,7 +23,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin
 import json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -207,7 +207,9 @@ def set_eq(**patch):
 
 def zones():
     """Réglages des zones (droit « zones ») : zones (nombre), zoneN_source (auto ou une source), zoneN_volume_db,
-    zoneN_mix_source (none ou une source), zoneN_mix_a_db, zoneN_mix_b_db, zoneN_eq."""
+    zoneN_mix_source et zoneN_mix2_source (sources B et C : none ou une source), zoneN_mix_b_on, zoneN_mix_c_on (B, C
+    en service : 0 ou 1), zoneN_mix_a_db, zoneN_mix_b_db, zoneN_mix_c_db (niveaux), zoneN_a_bass_db, zoneN_a_mid_db,
+    zoneN_a_treble_db (correcteur de la source A, ±12 dB ; de même b_ et c_), zoneN_eq."""
     return api("GET", "/api/zones")
 
 
