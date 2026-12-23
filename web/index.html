@@ -549,6 +549,31 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <section class="tab" id="tab-sortie" hidden>
     <nav class="flow" id="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages"></nav>
 
+    <section class="zone" id="zDac" style="--z:var(--zdac)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="7" cy="12" r="2"/><circle cx="17" cy="12" r="2"/><path d="M11 10h2M11 14h2"/></svg></span>
+        <div class="ztit"><h2>Carte <em>son</em></h2><p>DAC I2S, carte USB, sortie optique ou coaxiale, HDMI : cartes courantes et cartes détectées</p></div>
+        <span class="b bmut" id="dacB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="dacKv"></table>
+        <div class="upbox" id="dacNote" hidden></div>
+        <div class="upbox new" id="dacReboot" hidden>L'overlay de la carte a changé : il sera chargé au prochain démarrage. <button class="btn sm primary" type="button" data-power="reboot">Redémarrer le Pi</button></div>
+        <div class="zsec">Choisir la carte</div>
+        <div class="acform">
+          <select id="dacProf" aria-label="Carte son"></select>
+          <select id="dacCard" aria-label="Carte détectée"></select>
+          <select id="dacCh" aria-label="Voies"></select>
+        </div>
+        <p class="hint" id="dacPH"></p>
+        <div class="actions"><button class="btn primary" type="button" id="dacGo">Utiliser cette carte</button></div>
+        <div class="zsec">Cartes détectées</div>
+        <div id="dacCards"></div>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Cartes son</summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p></details>
+      </div>
+    </section>
+
     <section class="zone" id="zZones" style="--z:var(--acc)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>
@@ -956,7 +981,7 @@ function showTab(t) {
   $$("section.tab").forEach(s => s.hidden = s.id !== "tab-" + t);
   try { localStorage.setItem(TAB_KEY, t); } catch (_) {}
   if (t === "plugins") loadPlugins();
-  if (t === "sortie") { lastOut = ""; renderOut(); }
+  if (t === "sortie") { lastOut = ""; renderOut(); loadDac(); }
   if (t === "mix") { mixSig = ""; renderMix(); pollEq(); }
   if (ST) renderStatus();
   sysTab(t);
@@ -1327,6 +1352,69 @@ function renderZoneCount() {
       <small class="${outs.length ? "" : "warn"}">${outs.length ? outs.map(o => esc(d[`out${o + 1}_name`] || chanLabel(o))).join(" · ") : "aucune voie : à relier dans la matrice"}</small></div>`;
   }).join("");
 }
+/* ---------- carte son */
+let DAC = null;
+const KIND_TXT = { usb: "USB", i2s: "I2S", spdif: "S/PDIF", hdmi: "HDMI", jack: "prise casque" };
+async function loadDac() {
+  try { DAC = await api("/api/dac"); } catch (e) { return; }
+  const outs = o => (o || []).map(x => DAC.out_txt[x] || x).join(" + ");
+  const c = DAC.current, p = DAC.profiles.find(x => x.id === DAC.profile);
+  $("#dacB").className = "b " + (DAC.present ? "bok" : "bbad");
+  $("#dacB").textContent = DAC.present ? (c ? KIND_TXT[c.kind] || c.kind : "") + " · " + DAC.channels + " voies" : "absente";
+  setHtml($("#dacKv"), kvHtml([
+    ["Carte", DAC.present ? esc(c.name) + (c.chip ? ` <span class="b bmut">${esc(c.chip)}</span>` : "") : `<span class="b bbad">${esc(DAC.card || "—")} introuvable</span>`],
+    ["Modèle choisi", esc(p ? p.name : "réglage à la main")],
+    ["Sorties", esc(outs(c ? c.outputs : p?.outputs))],
+    ...(c && c.formats.length ? [["Formats", esc(c.formats.join(", ") + " · " + c.rates.map(r => nf(r / 1000, r % 1000 ? 1 : 0)).join(" / ") + " kHz")]] : []),
+    ["Périphérique", `<code>${esc(DAC.device)}</code>`]]));
+  const note = c && c.outputs.includes("optical") && c.outputs.includes("analog")
+    ? `Cette carte a une sortie <b>analogique</b> et une sortie <b>optique</b> : ${c.chip ? "la sortie optique recopie la sortie analogique (même son, en numérique)" : "le même son part sur les deux"}. Branchez l'une, l'autre ou les deux ; le volume des zones agit sur les deux.` : "";
+  $("#dacNote").innerHTML = note; $("#dacNote").hidden = !note;
+  $("#dacReboot").hidden = !DAC.reboot;
+  const sel = $("#dacProf");
+  if (!sel.options.length || sel.dataset.v !== DAC.profile) {
+    const grp = { usb: "Cartes USB", i2s: "DAC I2S (connecteur du Pi)", spdif: "Sortie numérique S/PDIF", hdmi: "Raspberry Pi", jack: "Raspberry Pi" };
+    const groups = {};
+    for (const q of DAC.profiles) (groups[grp[q.kind]] ||= []).push(q);
+    sel.innerHTML = Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(q => `<option value="${esc(q.id)}">${esc(q.name)}</option>`).join("")}</optgroup>`).join("");
+    sel.value = DAC.profile || (c && c.kind === "usb" ? "usb" : "pcm5102");
+    sel.dataset.v = DAC.profile;
+    dacForm();
+  }
+  $("#dacCards").innerHTML = DAC.cards.length ? `<table class="kv">${kvHtml(DAC.cards.map(k => [
+    `${esc(k.name)}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : ""}`,
+    `${esc(KIND_TXT[k.kind] || k.kind)} · ${esc(outs(k.outputs))} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
+    : '<p class="hint">Aucune carte son détectée (une carte I2S n\'apparaît qu\'après le redémarrage qui charge son overlay).</p>';
+}
+function dacForm() {
+  if (!DAC) return;
+  const p = DAC.profiles.find(x => x.id === $("#dacProf").value);
+  if (!p) return;
+  const cards = DAC.cards.filter(k => k.kind === p.kind || (p.kind === "spdif" && k.kind === "i2s") || (p.kind === "i2s" && k.kind === "spdif"));
+  const cs = $("#dacCard");
+  cs.innerHTML = cards.map(k => `<option value="${esc(k.id)}">${esc(k.name)} (${esc(k.id)})</option>`).join("")
+    + (["i2s", "spdif"].includes(p.kind) ? `<option value="">carte attendue : ${esc(p.card)}</option>` : "");
+  if (cards.some(k => k.id === DAC.card)) cs.value = DAC.card;
+  cs.hidden = !cs.options.length;
+  const k = cards.find(x => x.id === cs.value);
+  const max = Math.min(p.channels, k ? k.channels : p.channels);
+  $("#dacCh").innerHTML = Array.from({ length: max }, (_, i) => i + 1).filter(n => n === 1 || n % 2 === 0)
+    .map(n => `<option value="${n}">${n} voie${n > 1 ? "s" : ""}</option>`).join("");
+  $("#dacCh").value = String(Math.min(max, +DAC.channels || 2));
+  $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "Prise en compte tout de suite.")
+    + (p.kind === "usb" && !cards.length ? " Aucune carte USB branchée." : "");
+  $("#dacGo").disabled = ["usb", "hdmi", "jack"].includes(p.kind) && !cards.length;
+}
+$("#dacProf").onchange = dacForm;
+$("#dacCard").onchange = dacForm;
+$("#dacGo").onclick = async () => {
+  const b = $("#dacGo"); b.disabled = true;
+  try {
+    const r = await api("/api/dac", { profile: $("#dacProf").value, card: $("#dacCard").value || null, channels: +$("#dacCh").value });
+    toast("Carte son enregistrée", r.reboot ? "redémarrez le Pi pour charger son overlay" : "moteur relancé", "ok");
+  } catch (e) { toast("Carte son refusée", e.message, "err"); }
+  b.disabled = false; $("#dacProf").dataset.v = ""; loadDac(); setTimeout(poll, 2500);
+};
 function renderOut() { if (!DSP || !ST || $("#tab-sortie").hidden) return; renderZoneCount(); renderPresets(); renderMatrix(); renderEditor(); draw(); }
 
 /* ---------- widgets de la console (repris d'AudioPiTx) : boutons rotatifs, faders, vumètres */

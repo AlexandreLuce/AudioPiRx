@@ -74,5 +74,51 @@ for pj in sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json"))):
     except ValueError as ex:
         check(False, f"plugin {os.path.basename(d)} : {ex}")
 
+# Carte son : détection (fichiers /proc/asound d'un Pi 3 avec une petite carte USB PCM2704 à sortie optique)
+A = os.path.join(TMP, "asound")
+for n in (0, 1, 2, 10):
+    os.makedirs(os.path.join(A, f"card{n}", "pcm0p"), exist_ok=True)
+with open(os.path.join(A, "cards"), "w") as f:
+    f.write(" 0 [Headphones     ]: bcm2835_headpho - bcm2835 Headphones\n                      bcm2835 Headphones\n"
+            " 1 [DAC            ]: USB-Audio - USB Audio DAC\n                      Burr-Brown from TI USB Audio DAC at usb-3f980000.usb-1.4, full speed\n"
+            " 2 [vc4hdmi        ]: vc4-hdmi - vc4-hdmi\n                      vc4-hdmi\n"
+            "10 [Loopback       ]: Loopback - Loopback\n                      Loopback 1\n")
+with open(os.path.join(A, "card1", "usbid"), "w") as f:
+    f.write("08bb:2704\n")
+with open(os.path.join(A, "card1", "stream0"), "w") as f:
+    f.write("Playback:\n  Interface 1\n    Altset 1\n    Format: S16_LE\n    Channels: 2\n    Rates: 32000, 44100, 48000\n"
+            "  Interface 1\n    Altset 2\n    Format: S16_LE\n    Channels: 1\n    Rates: 32000, 44100, 48000\n")
+w.dac.ASOUND = A
+cards = {c["id"]: c for c in w.dac.detect()}
+check(set(cards) == {"Headphones", "DAC", "vc4hdmi"}, f"cartes détectées, sans le Loopback ({sorted(cards)})")
+u = cards.get("DAC", {})
+check(u.get("kind") == "usb" and u.get("chip") == "PCM2704" and u.get("outputs") == ["analog", "optical"]
+      and u.get("channels") == 2 and u.get("formats") == ["S16_LE"] and u.get("rates") == [32000, 44100, 48000],
+      "carte USB PCM2704 : sorties analogique et optique, 16 bits, 2 voies")
+check(cards["vc4hdmi"]["kind"] == "hdmi" and cards["Headphones"]["kind"] == "jack", "HDMI et prise casque reconnues")
+conf = {"RX_OUTPUT": "i2s", "DAC_OVERLAY": "hifiberry-dac", "DAC_DEVICE": "hw:CARD=sndrpihifiberry,DEV=0",
+        "RX_CHANNELS": "2", "RX_BUFSIZE": "384", "RX_PERIOD": "128"}
+keys, reboot = w.dac.plan(conf, "usb")
+check(keys["DAC_DEVICE"] == "hw:CARD=DAC,DEV=0" and keys["DAC_OVERLAY"] == "" and keys["RX_OUTPUT"] == "usb"
+      and keys["RX_BUFSIZE"] == "1024" and reboot, "carte USB choisie : périphérique, tampon USB, overlay retiré")
+try:
+    w.dac.plan(conf, "usb", channels=6)
+    check(False, "6 voies refusées sur une carte stéréo")
+except ValueError:
+    check(True, "6 voies refusées sur une carte stéréo")
+keys, reboot = w.dac.plan({**conf, "DAC_OVERLAY": ""}, "dacplus")
+check(keys["DAC_OVERLAY"] == "hifiberry-dacplus" and keys["DAC_DEVICE"] == "hw:CARD=sndrpihifiberry,DEV=0" and reboot,
+      "DAC I2S choisi : overlay, redémarrage demandé")
+cfg = os.path.join(TMP, "config.txt")
+with open(cfg, "w") as f:
+    f.write("dtparam=audio=on\n[pi4]\narm_boost=1\n")
+check(w.dac.write_boot_block(cfg, "hifiberry-digi", False) and "[all]\ndtoverlay=hifiberry-digi\n" in open(cfg).read(),
+      "config.txt : bloc du DAC écrit dans une section [all]")
+check(not w.dac.write_boot_block(cfg, "hifiberry-digi", False), "config.txt : inchangé si rien ne change")
+w.dac.write_boot_block(cfg, "", False)
+check("AudioPiRx" not in open(cfg).read() and "arm_boost=1" in open(cfg).read(), "config.txt : bloc retiré, le reste gardé")
+check(set(w.dac.BY_ID) >= {"usb", "pcm5102", "dacplus", "hifiberry-digi", "rpi-dacplus", "justboom-dac", "allo-boss", "hdmi"},
+      "cartes courantes proposées")
+
 print(f"\n{'ÉCHEC' if fails else 'Tout est bon'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)

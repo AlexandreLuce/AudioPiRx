@@ -70,9 +70,15 @@ CFG=$BOOT/config.txt
 BEGIN="# AudioPiRx : DAC (bloc géré par install.sh, ne pas modifier)"
 END="# AudioPiRx : fin du DAC"
 sed -i "/^$BEGIN\$/,/^$END\$/d" $CFG
-sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG        # audio intégré (jack, HDMI) coupé : le DAC seul
-if [ -n "$DAC_OVERLAY" ]; then                              # vide : carte USB, rien à charger
-    printf '%s\n[all]\ndtoverlay=%s\n%s\n' "$BEGIN" "$DAC_OVERLAY" "$END" >> $CFG
+sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG        # audio intégré (prise casque) coupé : le DAC seul
+# Bloc : overlay du DAC (vide : carte USB ou HDMI, rien à charger) ; prise casque du Pi rallumée si c'est la sortie
+# choisie (DAC_JACK=1). Le même bloc est écrit par la page web (onglet Sortie, « Carte son »).
+BLOCK=""
+[ -n "$DAC_OVERLAY" ] && BLOCK="dtoverlay=$DAC_OVERLAY"
+[ "${DAC_JACK:-0}" = 1 ] && BLOCK="${BLOCK:+$BLOCK
+}dtparam=audio=on"
+if [ -n "$BLOCK" ]; then
+    printf '%s\n[all]\n%s\n%s\n' "$BEGIN" "$BLOCK" "$END" >> $CFG
 fi
 # Loopback : 8 sous-voies (une par source), nommé « Loopback »
 echo "options snd-aloop index=10 id=Loopback pcm_substreams=8" > /etc/modprobe.d/audiopirx-loopback.conf
@@ -134,7 +140,7 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 #    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
-    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/index.html \
+    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/audiopirx_dac.py web/index.html \
     engine/audiopirx_bus.py /opt/audiopirx-web/
 # Accès à la page : empreinte du mot de passe et sessions, lisibles par root seul. Un mot de passe mis dans l'ancienne
 # unité (AUDIOPIRX_WEB_PASSWORD, en clair) est repris avant que l'unité ne soit remplacée.

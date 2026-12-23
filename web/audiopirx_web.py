@@ -27,6 +27,8 @@ import audiopirx_update as update                # noqa: E402
 import audiopirx_wifi as wifi                    # noqa: E402
 import audiopirx_backup as backup                # noqa: E402
 import audiopirx_auth as auth                    # noqa: E402
+import audiopirx_dac as dac                      # noqa: E402
+import audiopirx_hardware as hardware            # noqa: E402
 
 VERSION = "0.2.1"
 RELEASE = "0.2.1"                                # version du projet (étiquette GitHub), dans release.json
@@ -219,6 +221,9 @@ def restore_conf(*paths):
         if (not cur or not cur.strip()) and b and b.strip():
             write_atomic(p, b, 0o600 if p.endswith(("-update", "-wifi")) else 0o644)
             print(f"Réglages {p} vides : copie de secours reprise", flush=True)
+
+
+_DAC_REBOOT = [False]                   # overlay du DAC changé : lu au prochain démarrage du Pi
 
 
 def url_install_allowed():
@@ -672,6 +677,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, read_file(os.path.join(HERE, "index.html")).encode(), "text/html")
             if path == "/api/status":
                 return self.send(200, status())
+            if path == "/api/dac":            # carte son : réglage, cartes présentes, cartes courantes
+                return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0]})
             if path == "/api/session":
                 return self.send(200, {**auth.summary(self.session_token()), "min": auth.MIN_LEN})
             if path == "/api/auth":            # pages des plugins (web_guard) : mêmes noms, même session ou mot de passe
@@ -796,6 +803,19 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if self.path == "/api/plugins":
                 return self.plugin_cmd(body)
+            if self.path == "/api/dac":                # carte son choisie : réglages, config.txt, moteur relancé
+                with LOCK:
+                    conf = read_kv(CONF)
+                    keys, reboot = dac.plan(conf, body.get("profile"), body.get("card") or None, body.get("channels"))
+                    update_kv(CONF, keys)
+                    cfg = hardware.config_path()
+                    if cfg and dac.write_boot_block(cfg, keys["DAC_OVERLAY"], keys["DAC_JACK"] == "1"):
+                        reboot = True
+                if reboot:
+                    _DAC_REBOOT[0] = True
+                run("systemctl", "restart", ENGINE, timeout=30)
+                systemd.invalidate()
+                return self.send(200, {"ok": True, "reboot": _DAC_REBOOT[0], "conf": keys})
             if self.path == "/api/service":            # moteur audio : marche, arrêt, redémarrage
                 action = body.get("action")
                 if action not in ("start", "stop", "restart"):

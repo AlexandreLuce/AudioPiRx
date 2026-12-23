@@ -173,6 +173,10 @@ def count_ok(fr, what, min_run):
     run = longest_count_run(fr)
     print(f"info  {what} : {len(j)} rupture(s) sur {len(fr)} trames, sauts {sorted({d for _, d in j})}, "
           f"écarts {[b[0] - a[0] for a, b in zip(j, j[1:])][:8]}", flush=True)
+    big = [i for i, d in j if d not in (0, 2)]
+    if big:
+        i = big[0]
+        print(f"info  autour de la trame {i} : {fr[max(0, i - 3):i + 4]}", flush=True)
     clock = all(d in (0, 2) for _, d in j) and all(b[0] - a[0] >= RATE // 100 for a, b in zip(j, j[1:]))
     check(run >= min_run and clock, f"{what} : compteur intact sur {run} trames d'affilée, "
           f"{len(j)} rattrapage(s) d'horloge d'une trame")
