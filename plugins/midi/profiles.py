@@ -24,7 +24,7 @@ FX8 = ["flt_dj", "flt_res", "echo_level", "echo_time", "echo_fb", "rev_level", "
 # Les dispositions viennent d'AudioPiTx : filtre, écho et réverbération y gardent leurs commandes (mêmes habitudes
 # d'un projet à l'autre) ; celles de l'enregistreur et du gain d'entrée (absents ici) pilotent les zones.
 RENAME = {"in_gain": "z1_vol", "rec_toggle": "z1_mute", "rec_split": "z2_mute", "rec_auto": "mute_all",
-          **{f"z{_n}_xf": f"z{_n}_mixb" for _n in range(1, 5)}}      # 0.3.0 : plus de crossfader, niveau B
+          **{f"z{_n}_xf": f"z{_n}_mixb" for _n in range(1, 5)}}      # 0.2.1 : plus de crossfader, niveau B
 
 
 def C(label, typ, ch, num, kind, fn=None, **kw):

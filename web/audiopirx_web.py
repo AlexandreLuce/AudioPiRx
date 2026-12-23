@@ -23,8 +23,8 @@ import audiopirx_update as update                # noqa: E402
 import audiopirx_wifi as wifi                    # noqa: E402
 import audiopirx_backup as backup                # noqa: E402
 
-VERSION = "0.3.0"
-RELEASE = "0.3.0"                                # version du projet (étiquette GitHub), dans release.json
+VERSION = "0.2.1"
+RELEASE = "0.2.1"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
 PASSWORD = os.environ.get("AUDIOPIRX_WEB_PASSWORD", "")
 HERE = os.path.dirname(os.path.abspath(__file__))

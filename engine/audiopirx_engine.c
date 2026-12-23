@@ -66,7 +66,7 @@
 #include "mix.h"
 #include "reserve.h"
 
-#define VERSION     "0.3.0"
+#define VERSION     "0.2.1"
 #define NSRC        8
 #define NZ          DSP_MAX_ZONES
 #define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */
