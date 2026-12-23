@@ -57,14 +57,14 @@ def settings(**kw):
     time.sleep(0.6)                                   # relus toutes les 100 ms ; fondu éventuel
 
 
-# ------------------------------------------------ sortie : tube nommé lu en temps réel, comme un vrai DAC. Son dossier
-# n'existe pas au démarrage : le moteur ne peut pas ouvrir la sortie (DAC absent) ; créé ensuite (DAC branché).
+# ------------------------------------------------ sortie : tube vers un lecteur cadencé en temps réel, comme un vrai DAC.
+# Déclarée dans un fichier de configuration ALSA vide au démarrage (DAC absent), rempli ensuite (DAC branché) : ALSA
+# relit ses fichiers quand ils changent.
 SINK = os.path.join(TMP, "sink.py")
-FIFO = os.path.join(TMP, "dac", "out.fifo")
 with open(SINK, "w") as f:
     f.write(f"""import sys, time
 out = open({OUT!r}, "ab", buffering=0)
-src = open({FIFO!r}, "rb", buffering=0)
+src = sys.stdin.buffer
 t0, n, step = time.monotonic(), 0, {RATE // 100 * FB}
 while True:
     b = src.read(step)
@@ -76,16 +76,16 @@ while True:
     if d > 0:
         time.sleep(d)
 """)
-ASOUNDRC = os.path.join(TMP, ".asoundrc")
+ALSACONF = os.path.join(TMP, "apx.conf")
 RC = f"""pcm.apxout {{
     type file
     slave.pcm "null"
-    file "{FIFO}"
+    file "|{sys.executable} {SINK}"
     format "raw"
 }}
 """
-with open(ASOUNDRC, "w") as f:
-    f.write(RC)
+open(ALSACONF, "w").close()
+SYS_ALSA = next((p for p in ("/usr/share/alsa/alsa.conf", "/etc/alsa/alsa.conf") if os.path.exists(p)), None)
 
 
 # ------------------------------------------------ messages au « systemd »
@@ -174,7 +174,8 @@ fa.start()
 fb.start()
 settings(zone1_source="vban")
 
-env = {**os.environ, "HOME": TMP, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"}
+env = {**os.environ, "HOME": TMP, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000",
+       "ALSA_CONFIG_PATH": f"{SYS_ALSA}:{ALSACONF}"}
 t_start = time.monotonic()
 eng = subprocess.Popen([ENGINE, "-d", "apxout", "-r", str(RATE), "-c", "2", "-x", "4096", "-P", "1024", "-t", "40",
                         "-V", "40"], env=env, stdout=open(os.path.join(TMP, "engine.log"), "w"),
@@ -184,9 +185,9 @@ try:
     check(eng.poll() is None, "DAC absent : le moteur attend sans s'arrêter")
     check(bool(got("READY=1")), "systemd : READY=1 dès le démarrage, même sans DAC")
     check(len(got("WATCHDOG=1")) >= 2, "systemd : WATCHDOG=1 pendant l'attente du DAC")
-    os.makedirs(os.path.dirname(FIFO))                # le DAC apparaît (carte branchée)
-    os.mkfifo(FIFO)
-    sink = subprocess.Popen([sys.executable, SINK])
+    time.sleep(1.1)                                   # horodatage du fichier : forcément nouveau
+    with open(ALSACONF, "w") as f:                    # le DAC apparaît (carte branchée)
+        f.write(RC)
     for _ in range(100):
         if os.path.exists(OUT) and os.path.getsize(OUT) > RATE * FB:
             break
@@ -248,13 +249,6 @@ try:
 finally:
     if eng.poll() is None:
         eng.kill()
-    try:
-        sink.wait(5)
-    except (NameError, subprocess.TimeoutExpired):
-        try:
-            sink.kill()
-        except NameError:
-            pass
     fa.stop = fb.stop = True
     time.sleep(0.1)
     if fails:
