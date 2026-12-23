@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-test:
+    name: Compilation et tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paquets
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
+      - name: Moteur audio
+        run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -o audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+      - name: Source VBAN
+        run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -pthread -o audiopirx-vban vban/audiopirx_vban.c -lasound -lm
+      - name: Tests du traitement du son et de la latence
+        run: gcc -O2 -Wall -Wextra -Werror -o test_dsp engine/test_dsp.c -lm && ./test_dsp
+      - name: Aide des programmes
+        run: ./audiopirx-engine -h && ./audiopirx-vban -h
+      - name: Page web
+        run: python3 tests/test_web.py
+      - name: Python (page web, plugins, agent Bluetooth)
+        run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py
+      - name: Manifestes des plugins
+        run: for f in plugins/*/plugin.json plugins/*/codes.json; do [ -f "$f" ] && python3 -m json.tool "$f" > /dev/null || exit 1; done
+      - name: Scripts shell
+        run: bash -n install.sh

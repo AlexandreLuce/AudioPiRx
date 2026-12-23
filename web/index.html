@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioPiRx</title>
+<style>
+:root { --bg:#0f1419; --card:#182029; --line:#2a3542; --txt:#e6edf3; --dim:#8b98a5; --acc:#2dd4bf; --warn:#fbbf24; --bad:#f87171; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display:flex; align-items:center; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+h1 { margin:0; font-size:20px; font-weight:650; } h1 span { color:var(--acc); }
+.sub { color:var(--dim); font-size:13px; }
+nav { display:flex; gap:4px; margin-left:auto; flex-wrap:wrap; }
+nav button { background:none; border:1px solid transparent; color:var(--dim); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
+nav button.on { color:var(--txt); border-color:var(--line); background:var(--card); }
+main { max-width:1180px; margin:0 auto; padding:18px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); }
+section.tab { display:contents; } section.tab[hidden] { display:none; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; }
+.card h2 { margin:0 0 12px; font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.wide { grid-column:1 / -1; }
+.row { display:flex; align-items:center; gap:10px; margin:8px 0; flex-wrap:wrap; }
+.row > label:first-child { min-width:110px; color:var(--dim); }
+.zone .row > label:first-child { min-width:60px; }
+.zone .seg button { padding:5px 8px; font-size:14px; }
+input[type=range] { flex:1; min-width:80px; accent-color:var(--acc); }
+.val { min-width:70px; text-align:right; font-variant-numeric:tabular-nums; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
+.seg button { background:none; border:none; color:var(--dim); padding:6px 11px; cursor:pointer; font:inherit; }
+.seg button.on { background:var(--acc); color:#04201c; font-weight:600; }
+.btn { background:#22303d; border:1px solid var(--line); color:var(--txt); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
+.btn:hover { border-color:var(--acc); } .btn.pri { background:var(--acc); color:#04201c; border-color:var(--acc); font-weight:600; }
+.btn[disabled] { opacity:.4; cursor:default; }
+.dot { width:9px; height:9px; border-radius:50%; background:#4b5563; display:inline-block; flex:none; }
+.dot.ok { background:#34d399; } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); } .dot.play { background:var(--acc); box-shadow:0 0 8px var(--acc); }
+.src { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+.src:first-child { border-top:none; } .src .name { flex:1; } .src .st { color:var(--dim); font-size:13px; }
+.meter { height:9px; background:#0b1015; border-radius:5px; overflow:hidden; flex:1; position:relative; min-width:80px; }
+.meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #34d399 0 70%, var(--warn) 85%, var(--bad)); transition:width .08s; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:14px; } .kv span { color:var(--dim); }
+.pill { font-size:12px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--dim); font-weight:400; }
+.pill.ok { color:#04201c; background:var(--acc); border-color:var(--acc); }
+.zone { border-top:1px solid var(--line); padding:10px 0; } .zone:first-child { border-top:none; padding-top:0; }
+.zone h3 { margin:0 0 6px; font-size:14px; display:flex; gap:8px; align-items:center; }
+canvas { width:100%; height:230px; display:block; background:#0b1015; border-radius:8px; }
+.hint { color:var(--dim); font-size:13px; margin:6px 0 0; }
+/* Matrice */
+.mx { width:100%; border-collapse:collapse; font-size:14px; }
+.mx th { font-weight:500; color:var(--dim); font-size:12px; padding:4px; text-align:center; }
+.mx th.zh { border-bottom:2px solid; } .mx td { padding:5px 4px; border-top:1px solid var(--line); text-align:center; }
+.mx td.lab { text-align:left; white-space:nowrap; } .mx td.lab b { display:block; } .mx td.lab small { color:var(--dim); }
+.cell { width:26px; height:26px; border-radius:50%; border:2px solid #3a4756; background:none; cursor:pointer; padding:0; }
+.cell:hover { border-color:var(--txt); } .cell.on { border-color:transparent; }
+.band { font-variant-numeric:tabular-nums; color:var(--txt); cursor:pointer; }
+.mx tr.sel td { background:#1e2833; }
+.ed { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:4px 18px; }
+.ed .row { flex-wrap:nowrap; } .ed .val { min-width:118px; }
+.presets { display:flex; flex-wrap:wrap; gap:8px; } .presets .btn small { display:block; color:var(--dim); font-size:11px; }
+.plug { border-top:1px solid var(--line); padding:12px 0; } .plug:first-child { border-top:none; }
+.plug .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .plug .top b { flex:1; }
+.plug form { display:grid; gap:8px; margin-top:8px; } .plug form label { display:grid; gap:2px; color:var(--dim); font-size:13px; }
+input[type=text], input[type=number], input[type=password], select { background:#0b1015; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; }
+pre { background:#0b1015; padding:10px; border-radius:8px; max-height:260px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+.err { color:var(--bad); } .muted { color:var(--dim); }
+.geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
+.geq input { writing-mode:vertical-lr; direction:rtl; height:120px; width:24px; min-width:0; flex:none; }
+footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AudioPi<span>Rx</span></h1><div class="sub" id="sub">récepteur audio · connexion…</div></div>
+  <nav id="nav">
+    <button data-tab="statut" class="on">Statut</button>
+    <button data-tab="sortie">Sortie</button>
+    <button data-tab="eq" id="navEq" hidden>Égaliseurs</button>
+    <button data-tab="plugins">Plugins</button>
+  </nav>
+</header>
+<main>
+  <!-- ======================================================== Statut -->
+  <section class="tab" id="tab-statut">
+    <div class="card">
+      <h2><i class="dot" id="engDot"></i>Zones <span class="pill" id="bp"></span></h2>
+      <div id="zones"></div>
+      <p class="hint">Chaque zone joue sa source sur ses voies du DAC (onglet Sortie). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p>
+    </div>
+    <div class="card">
+      <h2>Sources</h2>
+      <div id="srcList"></div>
+    </div>
+    <div class="card">
+      <h2>Voies du DAC</h2>
+      <div id="dacMeters"></div>
+      <div class="kv" id="rxInfo" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- ======================================================== Sortie -->
+  <section class="tab" id="tab-sortie" hidden>
+    <div class="card wide">
+      <h2>Modèles <span class="pill" id="hwPill"></span></h2>
+      <div class="presets" id="presets"></div>
+      <p class="hint">Un modèle remplit la matrice ci-dessous ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx).</p>
+    </div>
+    <div class="card wide">
+      <h2>Matrice de sortie
+        <span class="muted" style="font-weight:400;font-size:13px">zones</span><div class="seg" id="nZones"></div>
+        <span class="muted" style="font-weight:400;font-size:13px">pente</span><div class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></div>
+      </h2>
+      <table class="mx" id="mx"></table>
+      <p class="hint">Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande (passe-haut, passe-bas), son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p>
+      <div id="editor"></div>
+    </div>
+    <div class="card wide">
+      <h2>Réponse des voies <span class="pill">Linkwitz-Riley</span></h2>
+      <canvas id="cv" width="1100" height="240"></canvas>
+      <p class="hint" id="legend"></p>
+    </div>
+  </section>
+
+  <!-- ======================================================== Égaliseurs -->
+  <section class="tab" id="tab-eq" hidden>
+    <div class="card" id="peqCard" hidden>
+      <h2>Égaliseur paramétrique <span class="pill" id="peqSt"></span></h2>
+      <div id="peq"></div>
+      <div class="row"><label>Gain de sortie</label><input type="range" data-eq="gain" min="-24" max="12" step="0.5"><span class="val"></span></div>
+      <div class="row"><button class="btn" id="peqByp">Bypass</button></div>
+    </div>
+    <div class="card" id="geqCard" hidden>
+      <h2>Égaliseur 10 bandes <span class="pill" id="geqSt"></span></h2>
+      <div class="geq" id="geq"></div>
+      <div class="row"><button class="btn" id="geqByp">Bypass</button><button class="btn" id="geqFlat">À plat</button></div>
+    </div>
+  </section>
+
+  <!-- ======================================================== Plugins -->
+  <section class="tab" id="tab-plugins" hidden>
+    <div class="card wide"><h2>Plugins installés</h2><div id="plugList" class="muted">…</div></div>
+    <div class="card wide"><h2>Catalogue</h2><div id="plugCat"></div>
+      <div class="row"><input id="plugUrl" type="text" placeholder="Adresse d'une archive ZIP de plugin (https://…)" style="flex:1"><button class="btn" id="plugUrlGo">Installer</button></div>
+      <p class="hint" id="plugJob"></p></div>
+  </section>
+</main>
+<footer id="foot">AudioPiRx</footer>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const nf = (v, d = 1) => Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const hz = f => f >= 1000 ? nf(f / 1000, f >= 10000 ? 1 : 2) + " kHz" : Math.round(f) + " Hz";
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+let ST = null, DSP = null, EQV = null, SEL = 0;
+const NOUT = 8, NZ = 4, ZCOL = ["#2dd4bf", "#f472b6", "#fbbf24", "#a78bfa"];
+const OCOL = ["#fb923c", "#60a5fa", "#34d399", "#f472b6", "#facc15", "#a78bfa", "#f87171", "#22d3ee"];
+const SRC_LABEL = { vban: "VBAN", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", bluetooth: "Bluetooth" };
+
+/* ---------- onglets */
+$$("#nav button").forEach(b => b.onclick = () => {
+  $$("#nav button").forEach(x => x.classList.toggle("on", x === b));
+  $$("section.tab").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
+  if (b.dataset.tab === "plugins") loadPlugins();
+  if (b.dataset.tab === "sortie") renderOut();
+});
+
+/* ---------- voies du matériel */
+function nch() { return ST ? ST.channels : 2; }
+function chanLabel(i) {
+  const o = ST ? ST.output : "i2s", n = nch();
+  const L51 = ["Avant G", "Avant D", "Arrière G", "Arrière D", "Centre", "Sub (LFE)", "Côté G", "Côté D"];
+  if (o === "ac3" || (o === "usb" && n >= 6)) return L51[i] || `Voie ${i + 1}`;
+  if (n === 2) return (o === "spdif" ? "S/PDIF " : "") + (i ? "Droite" : "Gauche");
+  return `Paire ${(i >> 1) + 1} ${i & 1 ? "D" : "G"}`;
+}
+const subIndex = () => (ST && (ST.output === "ac3" || (ST.output === "usb" && nch() >= 6))) ? 5 : 2;
+
+/* ---------- statut */
+function bar(db) { return `<div class="meter"><i style="width:${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%"></i></div><span class="val">${db > -120 ? nf(db) + " dB" : "—"}</span>`; }
+function renderStatus() {
+  const s = ST, e = s.engine, d = DSP || s.dsp;
+  $("#sub").textContent = `${s.name} · ${s.host} · récepteur audio`;
+  $("#foot").textContent = `AudioPiRx ${s.version}` + (e ? ` · moteur ${e.version}` : "");
+  const playing = !!e && (e.zones || []).some(z => z.on && z.source);
+  $("#engDot").className = "dot " + (!e ? "bad" : playing ? "play" : "");
+  $("#bp").className = "pill" + (playing && e.bitperfect ? " ok" : "");
+  $("#bp").textContent = !e ? "moteur arrêté" : !playing ? "silence" : e.bitperfect ? "BitPerfect" : "traité";
+  const zs = e?.zones || [], srcs = ["auto", ...s.sources.map(x => x.id)];
+  let h = "";
+  for (let z = 1; z <= d.zones; z++) {
+    const zi = zs[z - 1] || {}, pref = d[`zone${z}_source`], vol = d[`zone${z}_volume_db`];
+    h += `<div class="zone"><h3><i class="dot" style="background:${ZCOL[z - 1]}"></i>Zone ${z}
+        <span class="muted" style="font-weight:400">${zi.source ? "écoute " + (SRC_LABEL[zi.source] || zi.source) : "aucune source"}</span>
+        ${zi.source && zi.latency_ms ? `<span class="pill" title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC">${nf(zi.latency_ms, 0)} ms</span>` : ""}</h3>
+      <div class="row"><div class="seg">${srcs.map(p => `<button data-z="${z}" data-src="${p}" class="${pref === p ? "on" : ""}">${p === "auto" ? "Auto" : SRC_LABEL[p]}</button>`).join("")}</div></div>
+      <div class="row"><label>Volume</label><input type="range" data-zvol="${z}" min="-80" max="0" step="0.5" value="${vol}"><span class="val">${vol <= -80 ? "coupé" : nf(vol) + " dB"}</span></div>
+      <div class="row"><label>G</label>${bar(zi.in ? zi.in[0][0] : -120)}</div>
+      <div class="row"><label>D</label>${bar(zi.in ? zi.in[1][0] : -120)}</div></div>`;
+  }
+  if (!document.activeElement || !document.activeElement.dataset.zvol) {
+    $("#zones").innerHTML = h;
+    $$("#zones [data-src]").forEach(b => b.onclick = () => setDsp({ [`zone${b.dataset.z}_source`]: b.dataset.src }));
+    $$("#zones [data-zvol]").forEach(r => r.oninput = () => setDsp({ [`zone${r.dataset.zvol}_volume_db`]: +r.value }));
+  }
+  const es = {}; (e?.sources || []).forEach(x => es[x.name] = x);
+  $("#srcList").innerHTML = s.sources.map(x => {
+    const r = es[x.id] || {}, run = Object.values(x.services).every(v => v === "active");
+    let st = !x.installed ? "non installée" : !x.enabled ? "arrêtée" : !run ? "service en panne" :
+      r.state === "sound" ? (r.zone ? `joue · zone ${r.zone}` : "joue, aucune zone") : r.state === "open" ? "ouverte, silence" : r.state === "error" ? "format refusé" : "en attente";
+    if (x.id === "vban" && s.vban && s.vban.sender && r.state && r.state !== "idle") st += ` · ${esc(s.vban.sender)} · ${esc(s.vban.format)}`;
+    if (r.direct) st += " · direct";
+    if (r.state && r.state !== "idle" && r.reserve_ms) st += ` · réserve ${nf(r.reserve_ms, 0)} ms`;
+    const dot = !x.enabled ? "" : !run ? "bad" : r.zone && r.state === "sound" ? "play" : r.state === "sound" ? "ok" : r.state === "error" ? "warn" : "";
+    return `<div class="src"><i class="dot ${dot}"></i><span class="name">${x.label}</span><span class="st">${st}</span>
+      <button class="btn" data-sid="${x.id}" data-on="${x.enabled ? 0 : 1}" ${x.installed || x.enabled ? "" : "disabled"}>${x.enabled ? "Arrêter" : "Démarrer"}</button></div>`;
+  }).join("");
+  $$("#srcList [data-sid]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api("/api/source", { id: b.dataset.sid, enabled: +b.dataset.on }); } catch (err) { alert(err.message); }
+    poll();
+  });
+  const dl = e?.dacl || [];
+  $("#dacMeters").innerHTML = Array.from({ length: nch() }, (_, i) => {
+    const nm = d[`out${i + 1}_name`], src = d[`out${i + 1}_src`];
+    return `<div class="row"><label title="${esc(chanLabel(i))}">${esc(nm || chanLabel(i))}${src === "off" ? " <span class='muted'>(muette)</span>" : ""}</label>${bar(dl[i] ? dl[i][0] : -120)}</div>`;
+  }).join("");
+  const dac = e?.dac || {};
+  $("#rxInfo").innerHTML = [
+    ["Sortie", `${esc({ i2s: "DAC I2S", usb: "carte USB", spdif: "S/PDIF (PCM)", ac3: "S/PDIF, Dolby Digital 5.1" }[s.output] || s.output)} · ${nch()} voies`],
+    ["Carte", `${esc(s.dac || "—")} · ${esc(dac.dev || "—")}`],
+    ["Format", e ? `${nf(e.rate / 1000, 1)} kHz · ${dac.fmt}` : "—"],
+    ["Tampon du DAC", e ? `${nf(e.latency_ms, 1)} ms · période ${dac.period}` : "—"],
+    ["Incidents", e ? `DAC ${dac.xrun} · écrêtages ${e.clips}` : "—"],
+  ].map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join("");
+}
+
+/* ---------- réglages de sortie : envoi groupé */
+let sendT = null, pend = {};
+function setDsp(patch) {
+  Object.assign(pend, patch); Object.assign(DSP, patch);
+  clearTimeout(sendT);
+  sendT = setTimeout(async () => { const p = pend; pend = {}; try { DSP = await api("/api/dsp", p); } catch (e) { alert(e.message); } renderOut(); }, 80);
+  renderOut();
+}
+
+/* ---------- modèles */
+function outsPatch(list, extra) {      // list : [{zone, src, hp, lp, name}] par voie du DAC
+  const p = Object.assign({ zones: 1 }, extra);
+  for (let i = 0; i < NOUT; i++) {
+    const o = list[i] || { src: "off" };
+    Object.assign(p, { [`out${i + 1}_zone`]: o.zone || 1, [`out${i + 1}_src`]: o.src, [`out${i + 1}_hp`]: o.hp || 0, [`out${i + 1}_lp`]: o.lp || 0,
+      [`out${i + 1}_gain_db`]: 0, [`out${i + 1}_delay_ms`]: 0, [`out${i + 1}_invert`]: 0, [`out${i + 1}_subsonic`]: o.sub || 0, [`out${i + 1}_name`]: o.name || "" });
+  }
+  return p;
+}
+function presets() {
+  const n = nch(), si = subIndex(), P = [];
+  const ways = (k, f) => {                       // stéréo k voies : la paire j porte la voie j (G, D)
+    const names = { 2: ["Grave", "Aigu"], 3: ["Grave", "Médium", "Aigu"], 4: ["Grave", "Bas-médium", "Haut-médium", "Aigu"] }[k], l = [];
+    for (let j = 0; j < k; j++) for (const [s, c] of [["L", "G"], ["R", "D"]])
+      l.push({ src: s, hp: j ? f[j - 1] : 0, lp: j < k - 1 ? f[j] : 0, name: `${names[j]} ${c}` });
+    return l;
+  };
+  P.push(["stereo", "Stéréo", "G et D", [{ src: "L", name: "Gauche" }, { src: "R", name: "Droite" }]]);
+  P.push(["mono", "Mono", "(G + D) / 2 partout", Array.from({ length: Math.min(n, 2) }, () => ({ src: "M", name: "Mono" }))]);
+  P.push(["mono2", "Mono 2 voies", "grave / aigu à 120 Hz", [{ src: "M", lp: 120, name: "Grave" }, { src: "M", hp: 120, name: "Aigu" }]]);
+  if (n >= 3) {
+    const l = [{ src: "L", hp: 80, name: "Gauche" }, { src: "R", hp: 80, name: "Droite" }];
+    l[si] = { src: "M", lp: 80, name: "Sub", sub: 20 };
+    P.push(["2.1", "2.1", "G, D et Sub à 80 Hz", l]);
+  }
+  if (n >= 4) P.push(["st2", "Stéréo 2 voies", "actif, coupure 2,5 kHz", ways(2, [2500])]);
+  if (n >= 6) P.push(["st3", "Stéréo 3 voies", "400 Hz · 3 kHz", ways(3, [400, 3000])]);
+  if (n >= 8) P.push(["st4", "Stéréo 2 × 4 voies", "120 Hz · 800 Hz · 5 kHz", ways(4, [120, 800, 5000])]);
+  for (let z = 2; z <= Math.min(NZ, n >> 1); z++) {
+    const l = [];
+    for (let k = 1; k <= z; k++) l.push({ zone: k, src: "L", name: `Zone ${k} G` }, { zone: k, src: "R", name: `Zone ${k} D` });
+    P.push([`z${z}`, `${z} zones stéréo`, `${z} sources à la fois, une paire chacune`, l, { zones: z }]);
+  }
+  return P;
+}
+function renderPresets() {
+  const P = presets();
+  $("#hwPill").textContent = `${nch()} voies · ${chanLabel(0)}…`;
+  $("#presets").innerHTML = P.map(([id, t, sub]) => `<button class="btn ${DSP.preset === id ? "pri" : ""}" data-p="${id}">${t}<small>${sub}</small></button>`).join("");
+  $$("#presets [data-p]").forEach(b => b.onclick = () => {
+    const p = P.find(x => x[0] === b.dataset.p);
+    if (!confirm(`Remplacer la matrice par le modèle « ${p[1]} » ?`)) return;
+    SEL = 0; setDsp(outsPatch(p[3], Object.assign({ preset: p[0] }, p[4] || {})));
+  });
+}
+
+/* ---------- matrice */
+const bandTxt = o => o.src === "off" ? "—" : !o.hp && !o.lp ? "pleine bande" : o.hp && o.lp ? `${hz(o.hp)} – ${hz(o.lp)}` : o.hp ? `au-dessus de ${hz(o.hp)}` : `sous ${hz(o.lp)}`;
+function out(i) { const d = DSP, k = `out${i + 1}_`; return { zone: d[k + "zone"], src: d[k + "src"], hp: d[k + "hp"], lp: d[k + "lp"], gain: d[k + "gain_db"], delay: d[k + "delay_ms"], inv: d[k + "invert"], sub: d[k + "subsonic"], name: d[k + "name"] }; }
+function renderMatrix() {
+  const d = DSP, n = nch(), nz = d.zones;
+  $("#nZones").innerHTML = Array.from({ length: Math.min(NZ, n) }, (_, i) => `<button data-v="${i + 1}" class="${nz === i + 1 ? "on" : ""}">${i + 1}</button>`).join("");
+  $$("#nZones button").forEach(b => b.onclick = () => setDsp({ zones: +b.dataset.v, preset: "" }));
+  $$("#slope button").forEach(b => { b.classList.toggle("on", b.dataset.v === d.xo_slope); b.onclick = () => setDsp({ xo_slope: b.dataset.v }); });
+  let h = `<tr><th></th>${Array.from({ length: nz }, (_, z) => `<th colspan="3" class="zh" style="border-color:${ZCOL[z]}">Zone ${z + 1}<br><span class="muted">${esc(SRC_LABEL[(ST?.engine?.zones || [])[z]?.source] || "")}</span></th>`).join("")}<th></th><th></th><th></th></tr>
+    <tr><th style="text-align:left">Voie du DAC</th>${Array.from({ length: nz }, () => "<th>G</th><th>D</th><th>G+D</th>").join("")}<th>Bande</th><th>Gain · retard</th><th>Niveau</th></tr>`;
+  const dl = ST?.engine?.dacl || [];
+  for (let i = 0; i < n; i++) {
+    const o = out(i);
+    h += `<tr data-row="${i}" class="${SEL === i ? "sel" : ""}"><td class="lab"><b><i class="dot" style="background:${OCOL[i]}"></i> ${esc(o.name || chanLabel(i))}</b><small>${esc(chanLabel(i))}</small></td>`;
+    for (let z = 1; z <= nz; z++) for (const s of ["L", "R", "M"]) {
+      const on = o.src === s && o.zone === z;
+      h += `<td><button class="cell ${on ? "on" : ""}" style="${on ? `background:${ZCOL[z - 1]}` : ""}" data-o="${i}" data-z="${z}" data-s="${s}" title="Zone ${z} ${s === "M" ? "G+D" : s === "L" ? "G" : "D"} → ${esc(chanLabel(i))}"></button></td>`;
+    }
+    h += `<td class="band">${bandTxt(o)}</td><td class="muted">${o.src === "off" ? "" : `${o.gain ? (o.gain > 0 ? "+" : "") + nf(o.gain) + " dB" : "0 dB"}${o.delay ? " · " + nf(o.delay, 2) + " ms" : ""}${o.inv ? " · inversée" : ""}`}</td>
+      <td style="min-width:90px"><div class="meter"><i style="width:${Math.max(0, Math.min(100, ((dl[i] ? dl[i][0] : -120) + 60) / 60 * 100))}%"></i></div></td></tr>`;
+  }
+  $("#mx").innerHTML = h;
+  $$("#mx .cell").forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    const i = +b.dataset.o, o = out(i), on = o.src === b.dataset.s && o.zone === +b.dataset.z;
+    SEL = i;
+    setDsp(on ? { [`out${i + 1}_src`]: "off", preset: "" } : { [`out${i + 1}_src`]: b.dataset.s, [`out${i + 1}_zone`]: +b.dataset.z, preset: "" });
+  });
+  $$("#mx tr[data-row]").forEach(r => r.onclick = () => { SEL = +r.dataset.row; renderOut(); });
+}
+
+/* Éditeur d'une voie. Coupure partagée : changer le bord d'une voie change le bord égal des voies de la même entrée. */
+const logF = (v, lo = 20, hi = 20000) => Math.round(lo * Math.pow(hi / lo, v / 1000)), unlogF = (f, lo = 20, hi = 20000) => Math.round(Math.log(f / lo) / Math.log(hi / lo) * 1000);
+function setEdge(i, which, f) {
+  const o = out(i), old = o[which], p = { [`out${i + 1}_${which}`]: f, preset: "" };
+  if (old) for (let j = 0; j < nch(); j++) {
+    if (j === i) continue;
+    const b = out(j);
+    if (b.src !== o.src || b.zone !== o.zone) continue;
+    for (const w of ["hp", "lp"]) if (b[w] && Math.abs(b[w] - old) < 0.5) p[`out${j + 1}_${w}`] = f;
+  }
+  setDsp(p);
+}
+function renderEditor() {
+  if (SEL >= nch()) SEL = 0;
+  const i = SEL, o = out(i), k = `out${i + 1}_`;
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#editor") && document.activeElement.type === "range") {
+    $$("#editor .val").forEach(v => { const f = v.dataset.f; if (f) v.textContent = FMT[f](DSP[k + f]); });
+    return;
+  }
+  $("#editor").innerHTML = `<h2 style="margin-top:16px"><i class="dot" style="background:${OCOL[i]}"></i> ${esc(chanLabel(i))}
+      <input type="text" id="edName" value="${esc(o.name)}" placeholder="nom (Tweeter G, Caisson…)" maxlength="24"></h2>
+    ${o.src === "off" ? '<p class="hint">Voie muette : allumez un rond de la matrice pour l\'alimenter.</p>' : `<div class="ed">
+      <div class="row"><label><input type="checkbox" id="edHp" ${o.hp ? "checked" : ""}> Passe-haut</label><input type="range" data-edge="hp" min="0" max="1000" value="${unlogF(o.hp || 80)}" ${o.hp ? "" : "disabled"}><span class="val" data-f="hp">${o.hp ? hz(o.hp) : "sans"}</span></div>
+      <div class="row"><label><input type="checkbox" id="edLp" ${o.lp ? "checked" : ""}> Passe-bas</label><input type="range" data-edge="lp" min="0" max="1000" value="${unlogF(o.lp || 2500)}" ${o.lp ? "" : "disabled"}><span class="val" data-f="lp">${o.lp ? hz(o.lp) : "sans"}</span></div>
+      <div class="row"><label>Gain</label><input type="range" data-k="gain_db" min="-24" max="12" step="0.5" value="${o.gain}"><span class="val" data-f="gain_db">${FMT.gain_db(o.gain)}</span></div>
+      <div class="row"><label>Retard</label><input type="range" data-k="delay_ms" min="0" max="20" step="0.05" value="${o.delay}"><span class="val" data-f="delay_ms">${FMT.delay_ms(o.delay)}</span></div>
+      <div class="row"><label>Subsonique</label><input type="range" data-k="subsonic" min="0" max="60" step="1" value="${o.sub}"><span class="val" data-f="subsonic">${FMT.subsonic(o.sub)}</span></div>
+      <div class="row"><label>Polarité</label><label><input type="checkbox" id="edInv" ${o.inv ? "checked" : ""}> inversée</label></div></div>`}`;
+  $("#edName").onchange = ev => setDsp({ [k + "name"]: ev.target.value });
+  if (o.src === "off") return;
+  $("#edHp").onchange = ev => setDsp({ [k + "hp"]: ev.target.checked ? 80 : 0, preset: "" });
+  $("#edLp").onchange = ev => setDsp({ [k + "lp"]: ev.target.checked ? 2500 : 0, preset: "" });
+  $$("#editor [data-edge]").forEach(r => r.oninput = () => setEdge(i, r.dataset.edge, logF(+r.value)));
+  $$("#editor [data-k]").forEach(r => r.oninput = () => setDsp({ [k + r.dataset.k]: +r.value, preset: "" }));
+  $("#edInv").onchange = ev => setDsp({ [k + "invert"]: ev.target.checked ? 1 : 0, preset: "" });
+}
+const FMT = { hp: v => v ? hz(v) : "sans", lp: v => v ? hz(v) : "sans", gain_db: v => (v > 0 ? "+" : "") + nf(v) + " dB",
+  delay_ms: v => nf(v, 2) + " ms · " + nf(v * 34.3, 0) + " cm", subsonic: v => v ? v + " Hz" : "sans" };
+
+/* ---------- courbes : même calcul que le moteur (engine/dsp.h), filtre en arbre compris */
+const FS = () => (ST?.engine?.rate) || 48000;
+function design(t, f, q) {
+  const fs = FS(), w = 2 * Math.PI * f / fs, cw = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
+  const b = t === "HP" ? [(1 + cw) / 2 / a0, -(1 + cw) / a0, (1 + cw) / 2 / a0] : t === "LP" ? [(1 - cw) / 2 / a0, (1 - cw) / a0, (1 - cw) / 2 / a0] : [(1 - al) / a0, -2 * cw / a0, 1];
+  return [...b, -2 * cw / a0, (1 - al) / a0];
+}
+function ap1(f) { const t = Math.tan(Math.PI * f / FS()), a = (t - 1) / (t + 1); return [a, 1, 0, a, 0]; }
+function plan(i) {
+  const o = out(i), slope = +DSP.xo_slope, nbq = { 12: 1, 24: 2, 48: 4 }[slope];
+  if (o.src === "off") return { c: [], sign: 0 };
+  const F = [...new Set(Array.from({ length: nch() }, (_, j) => out(j)).filter(b => b.src === o.src && b.zone === o.zone).flatMap(b => [b.hp, b.lp]).filter(x => x > 0))].sort((a, b) => a - b);
+  const secs = []; let sign = 1;
+  for (const f of F) {
+    let t;
+    if (o.hp && f <= o.hp * (1 + 1e-6)) t = "HP"; else if (o.lp && Math.abs(f - o.lp) < 1e-6 * f) t = "LP"; else if (o.lp && f > o.lp) t = "AP"; else continue;
+    if (t === "HP" && slope === 12) sign = -sign;
+    if (t === "AP" && nbq === 1) { secs.push(["AP1", f]); continue; }
+    for (let m = 0; m < (t === "AP" ? nbq / 2 : nbq); m++) secs.push([t, f]);
+  }
+  if (o.sub) secs.push(["SUB", o.sub]);
+  const c = []; let rank = 0;
+  secs.forEach(([t, f], j) => {
+    if (j && (t !== secs[j - 1][0] || f !== secs[j - 1][1])) rank = 0;
+    if (t === "AP1") { c.push(ap1(f)); return; }
+    const q = t === "SUB" ? Math.SQRT1_2 : slope === 12 ? 0.5 : slope === 24 ? Math.SQRT1_2 : [0.5411961, 1.30656296][rank & 1];
+    c.push(design(t === "SUB" ? "HP" : t, f, q)); rank++;
+  });
+  return { c, sign: sign * Math.pow(10, o.gain / 20) * (o.inv ? -1 : 1) };
+}
+function H(p, f) {           // réponse complexe d'une voie à f (sans le retard)
+  const w = 2 * Math.PI * f / FS(), zr = Math.cos(w), zi = -Math.sin(w), z2r = zr * zr - zi * zi, z2i = 2 * zr * zi;
+  let re = p.sign, im = 0;
+  for (const [b0, b1, b2, a1, a2] of p.c) {
+    const nr = b0 + b1 * zr + b2 * z2r, ni = b1 * zi + b2 * z2i, dr = 1 + a1 * zr + a2 * z2r, di = a1 * zi + a2 * z2i, dd = dr * dr + di * di;
+    const hr = (nr * dr + ni * di) / dd, hi = (ni * dr - nr * di) / dd, r2 = re * hr - im * hi; im = re * hi + im * hr; re = r2;
+  }
+  return [re, im];
+}
+function draw() {
+  const cv = $("#cv"); if (!DSP || cv.offsetParent === null) return;
+  const g = cv.getContext("2d"), W = cv.width, Hh = cv.height;
+  const x = f => Math.log(f / 20) / Math.log(1000) * W, y = db => (9 - db) / 57 * Hh;
+  g.clearRect(0, 0, W, Hh); g.lineWidth = 1; g.strokeStyle = "#1f2a35"; g.fillStyle = "#5b6b7a"; g.font = "17px system-ui";
+  for (const f of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) { g.beginPath(); g.moveTo(x(f), 0); g.lineTo(x(f), Hh); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + "k" : f, x(f) + 3, Hh - 6); }
+  for (const db of [6, 0, -12, -24, -36]) { g.beginPath(); g.moveTo(0, y(db)); g.lineTo(W, y(db)); g.stroke(); if (db !== 6) g.fillText(db + " dB", 4, y(db) - 4); }
+  const plans = Array.from({ length: nch() }, (_, i) => plan(i)), groups = {}, leg = [];
+  const curve = (col, fn, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); for (let k = 0; k <= 300; k++) { const f = 20 * Math.pow(1000, k / 300), v = Math.max(-48, fn(f)); k ? g.lineTo(x(f), y(v)) : g.moveTo(x(f), y(v)); } g.stroke(); g.setLineDash([]); };
+  const db = ([r, i]) => 10 * Math.log10(r * r + i * i + 1e-12);
+  plans.forEach((p, i) => {
+    if (!p.c.length && out(i).src === "off") return;
+    curve(OCOL[i], f => db(H(p, f)), 2.5);
+    const o = out(i), key = `${o.zone}${o.src}`; (groups[key] = groups[key] || []).push(i);
+    leg.push(`<b style="color:${OCOL[i]}">${esc(o.name || chanLabel(i))}</b>`);
+  });
+  for (const ids of Object.values(groups)) if (ids.length > 1)
+    curve("#e6edf3", f => db(ids.map(i => H(plans[i], f)).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0])), 1.5, [6, 5]);
+  $("#legend").innerHTML = leg.join(" · ") + (Object.values(groups).some(v => v.length > 1) ? " · <b>pointillés</b> : somme des voies d'une même entrée (sans les retards)" : "");
+}
+function renderOut() { if (!DSP || !ST) return; renderPresets(); renderMatrix(); renderEditor(); draw(); }
+
+/* ---------- égaliseurs (plugins Égaliseur paramétrique et 10 bandes) */
+const BANDS = [["Graves", 20, 2000, true], ["Bas-médium", 40, 8000, false], ["Haut-médium", 200, 16000, false], ["Aigus", 1000, 20000, true]];
+const GEQF = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+$("#peq").innerHTML = BANDS.map(([nm, lo, hi, sh], i) => `
+  <div class="row"><label>${nm}</label><input type="range" data-eq="b${i + 1}_gain" min="-12" max="12" step="0.5"><span class="val"></span></div>
+  <div class="row"><label class="muted">fréquence</label><input type="range" data-eq="b${i + 1}_freq" data-log="${lo},${hi}" min="0" max="1000"><span class="val"></span></div>
+  <div class="row"><label class="muted">largeur (Q)</label><input type="range" data-eq="b${i + 1}_q" min="0.3" max="${sh ? 2 : 5}" step="0.01"><span class="val"></span>
+  ${sh ? `<label><input type="checkbox" data-eqc="b${i + 1}_shelf"> plateau</label>` : ""}</div>`).join("");
+$("#geq").innerHTML = GEQF.map((f, i) => `<div><input type="range" data-eq="geq_${i + 1}" min="-12" max="12" step="0.5"><div class="val" style="text-align:center;min-width:0"></div><div>${f}</div></div>`).join("");
+let eqT = null, eqPend = {};
+function setEq(p) {
+  Object.assign(eqPend, p); Object.assign(EQV, p);
+  clearTimeout(eqT);
+  eqT = setTimeout(async () => { const q = eqPend; eqPend = {}; try { EQV = await api("/api/eq", q); } catch (e) { alert(e.message); } renderEq(); }, 60);
+  renderEq();
+}
+function renderEq() {
+  if (!EQV) return;
+  $$("[data-eq]").forEach(el => {
+    const k = el.dataset.eq, v = EQV[k], lg = el.dataset.log;
+    if (document.activeElement !== el) el.value = lg ? (() => { const [lo, hi] = lg.split(",").map(Number); return unlogF(v, lo, hi); })() : v;
+    const o = el.parentElement.querySelector(".val");
+    if (o) o.textContent = k.endsWith("_freq") ? hz(v) : k.endsWith("_q") ? nf(v, 2) : nf(v) + " dB";
+  });
+  $$("[data-eqc]").forEach(el => el.checked = !!EQV[el.dataset.eqc]);
+  $("#peqSt").textContent = EQV.bypass ? "bypass" : "en service"; $("#geqSt").textContent = EQV.geq_bypass ? "bypass" : "en service";
+}
+$$("[data-eq]").forEach(el => el.oninput = () => {
+  const lg = el.dataset.log; let v = +el.value;
+  if (lg) { const [lo, hi] = lg.split(",").map(Number); v = logF(v, lo, hi); }
+  setEq({ [el.dataset.eq]: v });
+});
+$$("[data-eqc]").forEach(el => el.onchange = () => setEq({ [el.dataset.eqc]: el.checked ? 1 : 0 }));
+$("#peqByp").onclick = () => setEq({ bypass: EQV.bypass ? 0 : 1 });
+$("#geqByp").onclick = () => setEq({ geq_bypass: EQV.geq_bypass ? 0 : 1 });
+$("#geqFlat").onclick = () => { const p = {}; for (let i = 1; i <= 10; i++) p["geq_" + i] = 0; setEq(p); };
+
+/* ---------- plugins (même API qu'AudioPiTx) */
+async function plugCmd(body) { try { await api("/api/plugins", body); } catch (e) { alert(e.message); } setTimeout(loadPlugins, 400); }
+async function loadPlugins() {
+  let L;
+  try { L = await api("/api/plugins"); } catch (e) { $("#plugList").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  const inst = new Set(L.plugins.map(p => p.id));
+  $("#plugList").innerHTML = L.plugins.length ? L.plugins.map(p => {
+    const sv = p.service || {}, on = sv.UnitFileState === "enabled", act = sv.ActiveState === "active", st = p.status;
+    const port = p.web_port ? `<a class="btn" href="http://${location.hostname}:${p.web_port}/" target="_blank">Ouvrir sa page</a>` : "";
+    const yes = v => v === true || v === "1" || v === "true";
+    const form = (p.settings || []).map(s => {
+      const v = (p.conf || {})[s.key] ?? s.default ?? "";
+      const inp = s.type === "select" ? `<select name="${s.key}">${s.options.map(([o, l]) => `<option value="${esc(o)}" ${String(v) === String(o) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+        : s.type === "bool" ? `<select name="${s.key}"><option value="1" ${yes(v) ? "selected" : ""}>oui</option><option value="0" ${yes(v) ? "" : "selected"}>non</option></select>`
+        : `<input name="${s.key}" type="${s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}" value="${esc(v)}" ${s.min !== undefined ? `min="${s.min}"` : ""} ${s.max !== undefined ? `max="${s.max}"` : ""} ${s.step !== undefined ? `step="${s.step}"` : ""}>`;
+      return `<label>${esc(s.label)}${inp}${s.help ? `<small>${esc(s.help)}</small>` : ""}</label>`;
+    }).join("");
+    return `<div class="plug" data-id="${p.id}">
+      <div class="top"><i class="dot ${act ? (st && st.ok === false ? "warn" : "ok") : on ? "bad" : ""}"></i><b>${esc(p.name)} <span class="muted">${esc(p.version || "")}</span></b>
+        ${port}<button class="btn" data-a="${on ? "disable" : "enable"}">${on ? "Désactiver" : "Activer"}</button>
+        <button class="btn" data-a="log">Journal</button><button class="btn" data-a="uninstall">Désinstaller</button></div>
+      ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
+      ${st ? `<div class="hint">${esc(st.text)}${(st.items || []).map(([k, v]) => ` · ${esc(k)} : ${esc(v)}`).join("")}</div>` : ""}
+      ${(p.missing_apt || []).length ? `<div class="err">Paquets manquants : ${esc(p.missing_apt.join(", "))}</div>` : ""}
+      <div class="row">${(p.actions || []).map(a => `<button class="btn" data-cmd="${a.id}" data-confirm="${esc(a.confirm || "")}">${esc(a.label)}</button>`).join("")}</div>
+      ${form ? `<details><summary class="muted">Réglages</summary><form>${form}<div><button class="btn pri" type="submit">Enregistrer</button></div></form></details>` : ""}
+      <pre hidden></pre></div>`;
+  }).join("") : '<span class="muted">Aucun plugin installé : ajoutez-en depuis le catalogue.</span>';
+  $$("#plugList .plug").forEach(el => {
+    const id = el.dataset.id;
+    el.querySelectorAll("[data-a]").forEach(b => b.onclick = async () => {
+      const a = b.dataset.a;
+      if (a === "log") { const pre = el.querySelector("pre"); pre.hidden = !pre.hidden; if (!pre.hidden) pre.textContent = (await api(`/api/plugins/log?id=${id}`)).log; return; }
+      if (a === "uninstall" && !confirm("Désinstaller ce plugin ? Ses réglages et données sont effacés.")) return;
+      plugCmd({ action: a, id });
+    });
+    el.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { if (!b.dataset.confirm || confirm(b.dataset.confirm)) plugCmd({ action: "command", id, command: b.dataset.cmd }); });
+    const f = el.querySelector("form");
+    if (f) f.onsubmit = ev => { ev.preventDefault(); plugCmd({ action: "settings", id, values: Object.fromEntries(new FormData(f)) }); };
+  });
+  $("#plugCat").innerHTML = L.catalog.map(c => `<div class="plug"><div class="top"><b>${esc(c.name)} <span class="muted">${esc(c.version)}</span></b>
+    <button class="btn ${inst.has(c.id) ? "" : "pri"}" data-inst="${c.id}">${inst.has(c.id) ? "Réinstaller" : "Installer"}</button></div>
+    <div class="hint">${esc(c.description)}</div></div>`).join("");
+  $$("[data-inst]").forEach(b => b.onclick = () => plugCmd({ action: "install", id: b.dataset.inst }));
+  const j = L.job;
+  $("#plugJob").innerHTML = j ? `Dernière installation : ${esc(j.id || "")} · <b class="${j.state === "error" ? "err" : ""}">${esc(j.state)}</b> ${esc(j.msg || "")}` : "";
+  if (j && j.state === "running") setTimeout(loadPlugins, 1500);
+}
+$("#plugUrlGo").onclick = () => { const u = $("#plugUrl").value.trim(); if (u) plugCmd({ action: "install", url: u }); };
+
+/* ---------- rafraîchissement */
+let lastOut = "";
+async function poll() {
+  try {
+    ST = await api("/api/status");
+    if (!DSP || !Object.keys(pend).length) DSP = ST.dsp;
+    renderStatus();
+    if (!$("#tab-sortie").hidden) {
+      const sig = JSON.stringify(DSP) + JSON.stringify((ST.engine?.zones || []).map(z => z.source));
+      if (sig !== lastOut) { lastOut = sig; renderOut(); }
+      else renderMatrix();
+    }
+  } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
+}
+async function pollEq() {
+  try {
+    const C = await api("/api/console"), any = C.peq || C.eq10;
+    $("#navEq").hidden = !any; $("#peqCard").hidden = !C.peq; $("#geqCard").hidden = !C.eq10;
+    if (any && !Object.keys(eqPend).length) { EQV = await api("/api/eq"); renderEq(); }
+  } catch (e) { /* page web en cours de redémarrage */ }
+}
+poll(); pollEq();
+setInterval(poll, 500); setInterval(pollEq, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Émetteur AudioPiTx
+    url: https://github.com/AlexandreLuce/AudioPiTx
+    about: Problèmes et idées pour l'émetteur (entrée analogique -> VBAN, Snapcast, Sendspin, DLNA)

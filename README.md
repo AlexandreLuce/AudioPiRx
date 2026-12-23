@@ -1,0 +1,204 @@
+# AudioPiRx : récepteur audio réseau multiprotocole (Raspberry Pi + DAC)
+
+[![CI](https://github.com/AlexandreLuce/AudioPiRx/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexandreLuce/AudioPiRx/actions/workflows/ci.yml)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
+![Raspberry Pi 3 à 5](https://img.shields.io/badge/Raspberry%20Pi-3%20%C2%B7%204%20%C2%B7%205%20%C2%B7%20Zero%202-c51a4a?logo=raspberrypi&logoColor=white)
+![Raspberry Pi OS trixie](https://img.shields.io/badge/Raspberry%20Pi%20OS-trixie-a22846)
+![Music Assistant](https://img.shields.io/badge/Music%20Assistant-Snapcast%20%C2%B7%20AirPlay%20%C2%B7%20DLNA-18bcf2)
+![Sorties](https://img.shields.io/badge/sorties-2%20%C3%A0%208%20voies%20%C2%B7%20S%2FPDIF%20%C2%B7%20AC--3%205.1-2dd4bf)
+
+**Le pendant d'[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx) : le son du réseau vers vos enceintes.** Un
+Raspberry Pi et un DAC reçoivent VBAN (AudioPiTx, Voicemeeter), Snapcast et Music Assistant, AirPlay, DLNA et
+Bluetooth, et les envoient vers 2 à 8 voies. En stéréo, en mono, en système actif 2, 3 ou 4 voies filtré sur le Pi,
+avec un caisson, ou en plusieurs **zones** : Music Assistant dans le salon sur une paire de voies, le téléphone en
+Bluetooth sur la terrasse sur une autre, en même temps.
+
+<p align="center">
+  <img src="docs/img/interface-sortie.png" width="780" alt="AudioPiRx, onglet Sortie : modèles, matrice de sortie (zone 1 Snapcast en 2 voies avec caisson, zone 2 Bluetooth sur la paire 3), réglages d'une voie et réponse des filtres Linkwitz-Riley">
+</p>
+
+> **Version 0.1 (préversion), pas encore essayée sur un Raspberry Pi.** Le traitement du son et la latence sont
+> vérifiés par des tests automatiques ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)), mais rien n'a été
+> joué sur du vrai matériel : réglages du rattrapage d'horloge, options des lecteurs, encodeur AC-3 restent à valider
+> (voir la [feuille de route](TODO.md)). [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
+
+## Points forts
+
+- 📡 **Toutes les sources, une seule sortie** : VBAN (AudioPiTx, Voicemeeter, Music Assistant), Snapcast
+  (multipièce synchronisé, Music Assistant), AirPlay (iPhone, Mac), DLNA (Windows, BubbleUPnP, Music Assistant),
+  Bluetooth (A2DP, appairage sans code). La dernière source qui se met à jouer prend la main.
+- 🏠 **Jusqu'à 4 zones en même temps** : chaque zone écoute sa source (auto ou imposée), a son volume, et alimente
+  ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
+- 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
+  (passe-haut, passe-bas), son gain, son retard (alignement temporel, au 1/48 de ms), sa polarité et un filtre
+  subsonique. Filtres **Linkwitz-Riley** 12, 24 ou 48 dB/octave, découpés en arbre : la somme des voies reste plate.
+  Modèles prêts : stéréo, mono, mono 2 voies, 2.1, stéréo 2, 3 ou **2 × 4 voies**, 2 à 4 zones stéréo.
+- 🔊 **Sorties** : DAC I2S (HiFiBerry DAC, DAC+, DAC8x 8 voies sur Pi 5…), carte USB (jusqu'à 7.1), S/PDIF optique
+  ou coaxial en stéréo, ou **optique multicanal en Dolby Digital 5.1** (G, D, Sub… encodé sur le Pi) vers un ampli
+  home-cinéma.
+- ⚡ **Latence minimale** : tampon du DAC de 8 ms, **VBAN direct** (lu par le moteur sans passer par ALSA : réserve
+  contre la gigue de 10 ms sur un réseau filaire), réserves **adaptatives** qui grandissent seules si le réseau
+  faiblit et redescendent ensuite, filtres sans retard (IIR), priorité temps réel, mémoire verrouillée. Retard réel
+  affiché par zone.
+- 🎚️ **BitPerfect** : en stéréo, une zone, 0 dB et sans filtre, la sortie est identique au son reçu au bit près.
+- 🧩 **Plugins** (mêmes plugins et même kit qu'AudioPiTx) : égaliseur paramétrique 4 bandes, égaliseur 10 bandes,
+  analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
+  Assistant quand le son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un
+  service isolé.
+- 🪶 **Léger et réglé en direct** : moteur en C, page web sans dépendance, réglages appliqués sans clic (fondus de
+  10 ms), enregistrés 2 s après le dernier changement (peu d'écritures sur la carte SD).
+
+## Latence
+
+Retard ajouté par AudioPiRx entre l'arrivée du son sur le Pi et la sortie du DAC (48 kHz, réglages par défaut) :
+
+| Source                         | Réserve (minimum, adaptative)             | DAC   | Total     |
+|--------------------------------|-------------------------------------------|-------|-----------|
+| **VBAN direct** (flux à 48 kHz) | 10 ms (réseau filaire ; Wi-Fi : grandit seule) | 8 ms | **≈ 18 ms** |
+| VBAN à une autre fréquence     | 10 ms + tampon ALSA 7,5 ms + Loopback 8 ms | 8 ms  | ≈ 34 ms   |
+| Snapcast, AirPlay, DLNA        | Loopback 8 ms                             | 8 ms  | ≈ 16 ms (*) |
+| Bluetooth                      | Loopback 8 ms + bluealsa-aplay 100 ms     | 8 ms  | ≈ 116 ms (*) |
+
+(*) S'y ajoute le retard propre au protocole, que AudioPiRx ne maîtrise pas : Snapcast et AirPlay retardent
+volontairement le son (environ 1 s et 2 s) pour jouer au même instant dans toutes les pièces, en compensant le
+retard du récepteur (`SNAPCAST_LATENCY`) ; le Bluetooth A2DP ajoute 100 à 200 ms selon le téléphone.
+
+Le DAC est l'horloge maîtresse. L'écart d'horloge avec chaque source est rattrapé sans rééchantillonner : en
+accélérant ou ralentissant très légèrement sa sous-voie du Loopback (±0,2 % au plus) ou, pour VBAN direct, en retirant
+ou doublant une trame de loin en loin (environ 15 par seconde pour 300 ppm d'écart).
+
+En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=1024` et `RX_PERIOD=256` dans
+`/etc/default/audiopirx` (21 ms de tampon).
+
+## Comment ça marche
+
+```
+ VBAN ─────────────── audiopirx-vban ── anneau partagé (VBAN direct) ───────────────┐
+ Snapcast ─ snapclient ──────┐                                                       │
+ AirPlay ── shairport-sync ──┤  pcm audiopirx_<source>   ┌──────────────── audiopirx-engine ────────────────┐
+ DLNA ───── gmediarender ────┼─► ALSA Loopback ─────────►│ zones 1 à 4 ─► égaliseurs ─► matrice ─► DAC ────►│─► I2S / USB
+ Bluetooth ─ bluealsa-aplay ─┘   (une sous-voie chacune)  │ (source auto     (plugins)    2 à 8 voies          │   S/PDIF
+                                                          │  ou imposée)     │            LR 12/24/48, retard  │   AC-3 5.1
+                                                          └──────────────────┼──────────────────────────────────┘
+                                                                  flux commun (zone 1) ─► plugins : analyse, WLED…
+```
+
+- **Une sous-voie du Loopback par source** : tous les lecteurs jouent en même temps, chacun dans la sienne ; le moteur
+  sait lesquels ont du son et choisit la source de chaque zone, sans couper ni relancer les lecteurs.
+- **Le moteur** lit les sources, applique les égaliseurs, puis la matrice de sortie (filtres en arbre : pour chaque
+  groupe de voies d'une même entrée, chaque coupure est un passe-haut, un passe-bas ou un passe-tout, ce qui garde la
+  somme plate et en phase), et écrit dans le DAC.
+- **La page web** (port 80) règle tout en direct ; le moteur relit ses réglages en moins de 100 ms.
+
+## Matériel
+
+- **Raspberry Pi** 3, 4, 5 ou Zero 2 W, Raspberry Pi OS Lite **trixie** (32 ou 64 bits).
+- **DAC** :
+  | Sortie (`RX_OUTPUT`)  | Matériel                                                        | Voies (`RX_CHANNELS`) |
+  |-----------------------|-----------------------------------------------------------------|-----------------------|
+  | `i2s`                 | HiFiBerry DAC / DAC+ (overlay `hifiberry-dac`, `hifiberry-dacplus`), cartes PCM5102A | 2 |
+  | `i2s`                 | HiFiBerry DAC8x sur Pi 5 (`hifiberry-dac8x`)                    | 8 |
+  | `usb`                 | carte son USB (stéréo, 5.1, 7.1)                                 | 2, 6 ou 8 |
+  | `spdif`               | HiFiBerry Digi, JustBoom Digi… (optique ou coaxial, PCM)         | 2 |
+  | `ac3`                 | même carte S/PDIF, **Dolby Digital 5.1** encodé sur le Pi (plugin ALSA a52, 640 kb/s) | 6 |
+
+  En AC-3, l'ordre des voies est celui d'ALSA : avant G, avant D, arrière G, arrière D, centre, **Sub (LFE)** ; le
+  modèle 2.1 place le caisson sur la voie 6. Le volume se règle alors sur l'ampli, et la qualité est celle du Dolby
+  Digital (compression avec pertes) : pour de la stéréo seule, préférez `spdif`.
+
+## Installation
+
+```sh
+sudo apt install -y git
+git clone https://github.com/AlexandreLuce/AudioPiRx.git
+cd AudioPiRx
+sudo nano conf/audiopirx.conf     # facultatif avant la 1re installation : DAC, sortie, voies, sources
+sudo ./install.sh
+sudo reboot
+```
+
+Puis ouvrez `http://<nom-du-pi>/` (ou son adresse IP). Les réglages du matériel sont dans `/etc/default/audiopirx`
+(relancer `sudo ./install.sh` après un changement de DAC ou de sortie) ; tout le reste se règle dans la page.
+
+L'installation compile le moteur, installe les lecteurs des sources demandées (`snapclient`, `shairport-sync`,
+`gmediarender`, `bluez-alsa-utils`), charge le module `snd-aloop`, déclare le DAC dans `/boot/firmware/config.txt`,
+crée `/etc/alsa/conf.d/60-audiopirx.conf` et les services `audiopirx-*`.
+
+## Exemples
+
+**Music Assistant dans le salon, téléphone sur la terrasse** (DAC 4 voies ou plus) : onglet Sortie, modèle « 2 zones
+stéréo » ; onglet Statut, zone 1 en Auto, zone 2 sur Bluetooth. Dans Music Assistant, ajoutez le fournisseur de
+lecteurs Snapcast (ou AirPlay, ou DLNA) : le Pi y apparaît sous le nom `RX_NAME`.
+
+**Enceintes actives 2 voies + caisson** (DAC8x) : modèle « Stéréo 2 voies », puis branchez la voie 7 sur G+D de la
+zone 1, passe-bas à 80 Hz, et réglez le passe-haut des voies de grave à 80 Hz : le caisson et les graves partagent
+leur coupure. Alignez les haut-parleurs avec le retard (1 ms = 34 cm).
+
+**Ampli home-cinéma par câble optique** : `RX_OUTPUT=ac3`, `RX_CHANNELS=6`, `SPDIF_CARD=<carte>` dans
+`/etc/default/audiopirx`, `sudo ./install.sh`, puis modèle « 2.1 » et coupure du caisson à votre goût.
+
+**Liaison AudioPiTx → AudioPiRx** (platine vinyle dans une autre pièce) : VBAN à 48 kHz des deux côtés ; le flux part
+en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
+
+## Plugins
+
+Onglet Plugins de la page : installation depuis le catalogue (fourni avec AudioPiRx) ou depuis une archive ZIP.
+Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
+flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux
+d'AudioPiTx.
+
+| Plugin                    | Rôle                                                                            |
+|---------------------------|---------------------------------------------------------------------------------|
+| Égaliseur paramétrique    | 4 bandes (plateaux grave et aigu), kill et bypass par bande, gain de sortie      |
+| Égaliseur 10 bandes       | 31 Hz à 16 kHz, ±12 dB                                                           |
+| Analyse audio             | spectre, niveaux crête et RMS, page de mesure                                    |
+| Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
+| Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
+| WLED Audio Sync           | rubans LED au rythme de la musique                                               |
+
+## Fichiers
+
+| Chemin                               | Contenu                                                                 |
+|--------------------------------------|-------------------------------------------------------------------------|
+| `/etc/default/audiopirx`             | matériel, sources, latence (`conf/audiopirx.conf`)                      |
+| `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
+| `/etc/default/audiopirx-eq`          | égaliseurs                                                              |
+| `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |
+| `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
+| `/run/audiopirx-vban/audio`          | VBAN direct                                                             |
+
+## Dépannage
+
+- **Pas de son** : onglet Statut, la source « joue » ? la zone l'écoute ? la voie du DAC a un rond allumé dans la
+  matrice ? Journal : `journalctl -u audiopirx-engine -n 50`.
+- **DAC introuvable** : overlay dans `/boot/firmware/config.txt` (`DAC_OVERLAY`), `aplay -l`, `DAC_DEVICE`.
+- **Craquements** : « Incidents » de l'onglet Statut ; augmentez `RX_BUFSIZE` / `RX_PERIOD`.
+- **VBAN haché en Wi-Fi** : la réserve grandit seule (affichée dans Sources) ; pour partir plus haut, `VBAN_LATENCY=40`.
+- **Snapcast décalé par rapport aux autres pièces** : `SNAPCAST_LATENCY` = retard de la zone affiché dans Statut.
+
+## Développement
+
+```sh
+gcc -O2 -Wall -o test_dsp engine/test_dsp.c -lm && ./test_dsp     # filtres, matrice, zones, égaliseurs, latence
+python3 tests/test_web.py                                         # réglages de la page web
+```
+
+La CI GitHub compile le moteur et la source VBAN avec `-Wall -Wextra -Werror` et lance ces tests à chaque envoi.
+
+---
+
+## English
+
+**AudioPiRx** turns a Raspberry Pi with a DAC into a multi-protocol network audio receiver, the counterpart of
+[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx). Sources: VBAN, Snapcast (Music Assistant), AirPlay, DLNA,
+Bluetooth. Up to **4 simultaneous zones** (each with its own source and volume) feed an **output matrix** of 2 to 8
+DAC channels: stereo, mono, 2/3/4-way active crossovers (Linkwitz-Riley 12/24/48 dB/oct, flat-sum tree topology),
+2.1, per-channel gain, delay, polarity and subsonic filter. Outputs: I2S DACs (incl. HiFiBerry DAC8x), USB, S/PDIF,
+or **Dolby Digital 5.1 over optical** (on-Pi AC-3 encoding). Built for **minimal latency**: 8 ms DAC buffer, direct
+shared-memory VBAN path (≈ 18 ms total on wired networks), self-adjusting jitter reserves, real-time priority, locked
+memory. Bit-perfect in plain stereo. Plugin system shared with AudioPiTx (EQs, analyzer, IR remote, Home Assistant
+webhook, WLED). Install: `sudo ./install.sh`, then open `http://<pi>/`. Pre-release 0.1, not yet tested on hardware.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Alexandre Luce

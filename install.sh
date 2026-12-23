@@ -1,0 +1,171 @@
+#!/bin/bash
+# Installation et mise à jour d'AudioPiRx (moteur audio, sources VBAN, Snapcast, AirPlay, DLNA, Bluetooth, page web,
+# plugins) sur Raspberry Pi 2 à 5 (et Pi 400, 500, Zero 2 W, CM3 à CM5), Raspberry Pi OS Lite trixie, 32 ou 64 bits.
+# Relancer ce script après un « git pull » met tout à jour ; les réglages (/etc/default/audiopirx, -dsp, -eq) sont
+# conservés.
+set -e
+[ "$(id -u)" = 0 ] || { echo "Lancer avec sudo"; exit 1; }
+cd "$(dirname "$0")"
+
+# Matériel et système : avertissement seulement (l'installation continue)
+MODEL=""; [ -r /proc/device-tree/model ] && MODEL=$(tr -d '\0' < /proc/device-tree/model)
+. /etc/os-release
+echo "Matériel : ${MODEL:-inconnu} · système : $PRETTY_NAME ($(dpkg --print-architecture))"
+case "$MODEL" in
+    "Raspberry Pi "[2345]*|"Raspberry Pi Zero 2"*|"Raspberry Pi Compute Module "[345]*) ;;
+    *) echo "ATTENTION : modèle non prévu ; AudioPiRx fonctionne sur Raspberry Pi 2 à 5 (connecteur GPIO à 40 broches, I2S)." ;;
+esac
+[ "$VERSION_CODENAME" = trixie ] \
+    || echo "ATTENTION : système « ${VERSION_CODENAME:-inconnu} » ; AudioPiRx est prévu pour Raspberry Pi OS trixie (Debian 13)."
+
+# 1. Dépendances. Le cœur d'abord (moteur, VBAN, page web) ; puis chaque source, à part : une source absente des
+#    dépôts n'empêche pas les autres
+PKGS="build-essential libasound2-dev libasound2-plugins alsa-utils python3 avahi-daemon"
+dpkg -s $PKGS >/dev/null 2>&1 || { apt-get update; apt-get install -y $PKGS; }
+optional() {    # optional "description" paquet…
+    local what=$1; shift
+    dpkg -s "$@" >/dev/null 2>&1 && return 0
+    { apt-get update -qq && apt-get install -y --no-install-recommends "$@"; } \
+        || echo "ATTENTION : $what non installé (accès internet ?) ; relancer plus tard."
+}
+optional "Snapcast (snapclient)" snapclient
+optional "AirPlay (shairport-sync)" shairport-sync
+optional "DLNA (gmediarender)" gmediarender gstreamer1.0-alsa gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    gstreamer1.0-plugins-ugly gstreamer1.0-libav
+optional "Bluetooth (bluez-alsa)" bluez bluez-alsa-utils python3-dbus python3-gi
+# Les paquets lancent leur propre service, sur la carte par défaut : AudioPiRx lance les siens à la place
+for s in snapclient shairport-sync gmediarender bluealsa-aplay; do
+    systemctl disable --now "$s" 2>/dev/null || true
+done
+
+# 2. Moteur audio et source VBAN
+CPU_FLAGS=
+if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /proc/cpuinfo; then
+    CPU_FLAGS="-march=armv7-a -mfpu=neon-vfpv4"
+fi
+gcc -O2 -Wall $CPU_FLAGS -o /tmp/audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+gcc -O2 -Wall $CPU_FLAGS -pthread -o /tmp/audiopirx-vban vban/audiopirx_vban.c -lasound -lm
+install -m 755 /tmp/audiopirx-engine /usr/local/bin/audiopirx-engine
+install -m 755 /tmp/audiopirx-vban /usr/local/bin/audiopirx-vban
+rm -f /tmp/audiopirx-engine /tmp/audiopirx-vban
+install -m 755 bluetooth/audiopirx_btagent.py /usr/local/bin/audiopirx-btagent.py
+
+# 3. Configuration (jamais écrasée ; nouvelles clés ajoutées)
+[ -f /etc/default/audiopirx ] || cp conf/audiopirx.conf /etc/default/audiopirx
+[ -f /etc/default/audiopirx-dsp ] || cp conf/audiopirx-dsp.conf /etc/default/audiopirx-dsp
+[ -f /etc/default/audiopirx-eq ] || cp conf/audiopirx-eq.conf /etc/default/audiopirx-eq
+grep -q '^DLNA_UUID=.' /etc/default/audiopirx \
+    || sed -i "s/^DLNA_UUID=.*/DLNA_UUID=$(cat /proc/sys/kernel/random/uuid)/" /etc/default/audiopirx
+. /etc/default/audiopirx
+
+# 4. Overlay du DAC et module Loopback. Bloc AudioPiRx à la fin de config.txt, dans une section [all], réécrit à
+#    chaque installation (changement de DAC_OVERLAY pris en compte)
+BOOT=/boot/firmware; [ -d $BOOT/overlays ] || BOOT=/boot
+CFG=$BOOT/config.txt
+BEGIN="# AudioPiRx : DAC (bloc géré par install.sh, ne pas modifier)"
+END="# AudioPiRx : fin du DAC"
+sed -i "/^$BEGIN\$/,/^$END\$/d" $CFG
+sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG        # audio intégré (jack, HDMI) coupé : le DAC seul
+if [ -n "$DAC_OVERLAY" ]; then                              # vide : carte USB, rien à charger
+    printf '%s\n[all]\ndtoverlay=%s\n%s\n' "$BEGIN" "$DAC_OVERLAY" "$END" >> $CFG
+fi
+# Loopback : 8 sous-voies (une par source), nommé « Loopback »
+echo "options snd-aloop index=10 id=Loopback pcm_substreams=8" > /etc/modprobe.d/audiopirx-loopback.conf
+echo "snd-aloop" > /etc/modules-load.d/audiopirx.conf
+modprobe snd-aloop 2>/dev/null || true
+
+# 5. Sorties ALSA des sources : une sous-voie du Loopback chacune, convertie à la fréquence du moteur (ordre des
+#    sous-voies : le même que dans audiopirx_engine.c)
+SOURCES="vban snapcast airplay dlna bluetooth spotify sendspin test"
+{
+    echo "# Généré par install.sh d'AudioPiRx (RX_RATE=$RX_RATE) : ne pas modifier, relancer install.sh"
+    i=0
+    for s in $SOURCES; do
+        cat <<EOF
+pcm.audiopirx_$s {
+    type plug
+    slave { pcm "hw:Loopback,0,$i"; rate $RX_RATE; format S32_LE; channels 2 }
+    rate_converter "speexrate_medium"
+    hint { show on; description "AudioPiRx : source $s" }
+}
+EOF
+        i=$((i + 1))
+    done
+    # Sortie optique multicanal : Dolby Digital 5.1 (AC-3) encodé par le plugin a52 (libasound2-plugins, avec
+    # FFmpeg) puis envoyé en S/PDIF ; voies AvG AvD ArG ArD Centre Sub (LFE)
+    if [ "$RX_OUTPUT" = ac3 ]; then
+        cat <<EOF
+pcm.audiopirx_ac3 {
+    type a52
+    card "$SPDIF_CARD"
+    rate $RX_RATE
+    channels 6
+    bitrate 640
+    hint { show on; description "AudioPiRx : S/PDIF en Dolby Digital 5.1" }
+}
+EOF
+    fi
+} > /etc/alsa/conf.d/60-audiopirx.conf
+
+# 6. Bluetooth : bluez-alsa en récepteur A2DP seul, codecs SBC, aptX et aptX HD (s'il sait les décoder)
+if dpkg -s bluez-alsa-utils >/dev/null 2>&1; then
+    BA=$(command -v bluealsad || command -v bluealsa || true)
+    BAUNIT=bluealsa.service; systemctl cat bluealsad.service >/dev/null 2>&1 && BAUNIT=bluealsad.service
+    if [ -n "$BA" ]; then
+        CODECS=""
+        for c in aptX aptX-HD; do "$BA" --help 2>&1 | grep -qi -- "$c" && CODECS="$CODECS -c $c"; done
+        install -d /etc/systemd/system/$BAUNIT.d
+        printf '# AudioPiRx : récepteur A2DP seul (le téléphone envoie, le Pi joue)\n[Service]\nExecStart=\nExecStart=%s -S -p a2dp-sink -c SBC%s\n' \
+            "$BA" "$CODECS" > /etc/systemd/system/$BAUNIT.d/audiopirx-recepteur.conf
+        sed "s/bluealsa.service/$BAUNIT/g" systemd/audiopirx-bluetooth.service > /etc/systemd/system/audiopirx-bluetooth.service
+    fi
+fi
+
+# 7. Utilisateur des lecteurs (Snapcast, AirPlay, DLNA, Bluetooth) : système, sans droits, groupe audio
+getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-dir /nonexistent \
+    --shell /usr/sbin/nologin --groups audio audiopirx
+
+# 8. Page web et plugins. Aucun plugin n'est installé ici : on les ajoute depuis la page web (onglet Plugins). Les
+#    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
+install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
+install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
+    web/index.html engine/audiopirx_bus.py /opt/audiopirx-web/
+install -m 644 plugins/sdk/audiopirx_plugin.py engine/audiopirx_bus.py /opt/audiopirx-plugins/lib/
+rm -rf /opt/audiopirx-web/plugins
+install -d /opt/audiopirx-web/plugins
+for d in plugins/*/; do
+    [ -f "${d}plugin.json" ] && cp -r "${d%/}" /opt/audiopirx-web/plugins/
+done
+find /opt/audiopirx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
+chmod -R u=rwX,go=rX /opt/audiopirx-web/plugins
+
+# 9. Services
+for u in systemd/*.service; do
+    [ "$(basename "$u")" = audiopirx-bluetooth.service ] && [ -f /etc/systemd/system/audiopirx-bluetooth.service ] && continue
+    cp "$u" /etc/systemd/system/
+done
+systemctl daemon-reload
+systemctl enable audiopirx-engine audiopirx-web
+systemctl restart audiopirx-engine audiopirx-web
+source_unit() {     # source_unit DRAPEAU commande unités…
+    local flag=$1 cmd=$2; shift 2
+    if grep -q "^$flag=1" /etc/default/audiopirx && command -v "$cmd" >/dev/null; then
+        { systemctl enable "$@" && systemctl restart "$@"; } || echo "ATTENTION : $* ne démarre pas (journalctl -u $1)"
+    else
+        systemctl disable --now "$@" 2>/dev/null || true
+    fi
+}
+source_unit VBAN_ENABLED audiopirx-vban audiopirx-vban
+source_unit SNAPCAST_ENABLED snapclient audiopirx-snapcast
+source_unit AIRPLAY_ENABLED shairport-sync audiopirx-airplay
+source_unit DLNA_ENABLED gmediarender audiopirx-dlna
+if grep -q '^BLUETOOTH_ENABLED=1' /etc/default/audiopirx && command -v bluealsa-aplay >/dev/null; then
+    rfkill unblock bluetooth 2>/dev/null || true
+    systemctl restart "$BAUNIT" 2>/dev/null || true
+fi
+source_unit BLUETOOTH_ENABLED bluealsa-aplay audiopirx-btagent audiopirx-bluetooth
+
+echo
+echo "OK. Première installation, ou DAC changé : redémarrez (sudo reboot)."
+echo "Page web : http://$(hostname -I | cut -d' ' -f1)"
+echo "Essai des voies sans source : speaker-test -D audiopirx_test -c 2 -t sine -f 440"

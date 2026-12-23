@@ -1,0 +1,65 @@
+name: Retour d'essai
+description: Vous avez essayé AudioPiRx sur votre matériel ? Racontez-nous, même si tout a marché.
+title: "[Essai] Pi … · carte …"
+labels: ["retour d'essai"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci ! Ces retours servent à déclarer AudioPiRx prêt pour la production (version 1.0) et à compléter la liste
+        du matériel et des lecteurs essayés.
+  - type: input
+    id: version
+    attributes:
+      label: Version d'AudioPiRx
+      description: Pied de page de la page web, par exemple « AudioPiRx 0.1.0 · moteur 0.1.0 »
+    validations:
+      required: true
+  - type: input
+    id: pi
+    attributes:
+      label: Raspberry Pi et système
+      placeholder: "Raspberry Pi 4 Model B 4 Go, Raspberry Pi OS Lite 64 bits"
+    validations:
+      required: true
+  - type: input
+    id: dac
+    attributes:
+      label: DAC
+      description: Modèle, sortie (I2S, USB, S/PDIF, AC-3), nombre de voies ; vendeur ou lien si possible
+      placeholder: "HiFiBerry DAC8x, 8 voies (Pi 5)"
+    validations:
+      required: true
+  - type: checkboxes
+    id: sources
+    attributes:
+      label: Sources utilisées
+      options:
+        - label: VBAN (AudioPiTx, Voicemeeter, Music Assistant)
+        - label: Snapcast (Music Assistant, serveur Snapcast)
+        - label: AirPlay
+        - label: DLNA
+        - label: Bluetooth
+  - type: input
+    id: sortie
+    attributes:
+      label: Sortie
+      description: Modèle choisi dans l'onglet Sortie et nombre de zones
+      placeholder: "Stéréo 2 voies + caisson, 2 zones (Snapcast et Bluetooth)"
+  - type: textarea
+    id: lecteurs
+    attributes:
+      label: Émetteurs et logiciels
+      description: Version de Music Assistant, téléphone, ordinateur, émetteur AudioPiTx… et le retard affiché par zone (onglet Statut)
+  - type: textarea
+    id: resultat
+    attributes:
+      label: Ce qui a marché, ce qui n'a pas marché
+    validations:
+      required: true
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal (en cas d'erreur)
+      description: `journalctl -u audiopirx-engine -u audiopirx-vban -n 50`
+      render: text

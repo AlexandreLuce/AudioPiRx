@@ -1,0 +1,23 @@
+[Unit]
+Description=AudioPiRx : source Snapcast (lecteur multipièce synchronisé, snapclient)
+After=network-online.target avahi-daemon.service audiopirx-engine.service
+Wants=network-online.target
+
+[Service]
+# SNAPCAST_SERVER (vide : serveur trouvé seul par mDNS), SNAPCAST_LATENCY (retard du moteur, compensé)
+EnvironmentFile=/etc/default/audiopirx
+ExecStart=/usr/bin/snapclient --player alsa --soundcard audiopirx_snapcast --latency ${SNAPCAST_LATENCY} $SNAPCAST_SERVER
+# Utilisateur système (pas DynamicUser : la recherche du serveur passe par Avahi, sur le bus D-Bus du système)
+User=audiopirx
+Group=audio
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=18
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

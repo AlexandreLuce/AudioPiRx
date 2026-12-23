@@ -1,0 +1,21 @@
+[Unit]
+Description=AudioPiRx : source Bluetooth (A2DP, bluealsa-aplay)
+After=bluealsa.service audiopirx-engine.service
+Requires=bluealsa.service
+PartOf=bluealsa.service
+
+[Service]
+# Un seul appareil à la fois ; volume réglé depuis le téléphone (logiciel). Tampon de 100 ms au lieu de 500 ms
+# (valeur de bluealsa-aplay) : la latence propre au Bluetooth (A2DP, 100 à 200 ms) reste, sans s'y ajouter
+ExecStart=/usr/bin/bluealsa-aplay -S --single-audio --pcm=audiopirx_bluetooth --volume=software --pcm-buffer-time=100000 --pcm-period-time=20000 00:00:00:00:00:00
+User=audiopirx
+Group=audio
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=bluealsa.service

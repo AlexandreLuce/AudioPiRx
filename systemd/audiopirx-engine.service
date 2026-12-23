@@ -1,0 +1,38 @@
+[Unit]
+Description=AudioPiRx : moteur audio (sources -> égaliseurs -> matrice de sortie 2 à 8 voies -> DAC)
+After=sound.target
+
+[Service]
+# DAC_DEVICE, RX_CHANNELS, RX_RATE, RX_BUFSIZE, RX_PERIOD, RX_TARGET_MS, VBAN_LATENCY
+EnvironmentFile=/etc/default/audiopirx
+# Réglages lus en direct : /run/audiopirx-web/dsp et /eq (page web), sinon /etc/default/audiopirx-dsp et -eq
+# Niveaux et état pour la page web et les plugins : /dev/shm/audiopirx-level
+# Flux audio commun pour les plugins : /run/audiopirx/audio ; VBAN direct lu dans /run/audiopirx-vban/audio
+ExecStart=/usr/local/bin/audiopirx-engine -d ${DAC_DEVICE} -r ${RX_RATE} -x ${RX_BUFSIZE} -P ${RX_PERIOD} -c ${RX_CHANNELS} -t ${RX_TARGET_MS} -V ${VBAN_LATENCY}
+RuntimeDirectory=audiopirx
+RuntimeDirectoryMode=0755
+# Utilisateur sans droits créé par systemd ; accès aux cartes son seulement (groupe audio)
+DynamicUser=yes
+SupplementaryGroups=audio
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# Latence minimale : priorité temps réel (tampon du DAC de 8 ms : la boucle audio passe avant tout le reste) et
+# mémoire verrouillée (jamais d'attente du disque)
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=60
+LimitMEMLOCK=infinity
+LimitRTPRIO=60
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

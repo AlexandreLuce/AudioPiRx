@@ -1,0 +1,33 @@
+[Unit]
+Description=AudioPiRx : source VBAN (AudioPiTx, Voicemeeter… -> moteur audio)
+After=network-online.target audiopirx-engine.service
+Wants=network-online.target
+
+[Service]
+# VBAN_PORT, VBAN_STREAM, VBAN_FROM, VBAN_LATENCY, RX_RATE (flux à cette fréquence : direct au moteur) ; VBAN_ENABLED : source en marche ou non (page web)
+EnvironmentFile=/etc/default/audiopirx
+ExecStart=/usr/local/bin/audiopirx-vban -p ${VBAN_PORT} -s "${VBAN_STREAM}" -f "${VBAN_FROM}" -l ${VBAN_LATENCY} -r ${RX_RATE}
+# État lu par la page web : /run/audiopirx-vban/status.json ; VBAN direct : anneau /run/audiopirx-vban/audio (lu par le moteur)
+RuntimeDirectory=audiopirx-vban
+RuntimeDirectoryMode=0755
+DynamicUser=yes
+SupplementaryGroups=audio
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# Juste sous le moteur : chaque paquet est déposé dès son arrivée
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=58
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
