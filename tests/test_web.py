@@ -149,6 +149,48 @@ w.dac.detect({"DAC_PROFILE": "pcm5122-wm8804"})
 w.dac.detect({"DAC_PROFILE": "pcm5122-wm8804"})
 check(len(calls) == n0, "détection gardée en mémoire : pas d'amixer tant que les cartes ne changent pas")
 w.dac.subprocess.run = real
+
+# Cartes supplémentaires (en même temps que le DAC)
+w.dac._I2C.update(chips=None, done=True)
+mc = {"DAC_DEVICE": "hw:CARD=sndrpihifiberry,DEV=0", "DAC_PROFILE": "pcm5122-wm8804", "RX_CHANNELS": "2"}
+k = w.dac.plan_extras(mc, [{"card": "DAC", "channels": 2}])
+check(k["DAC_EXTRA"] == "hw:CARD=DAC,DEV=0:2" and k["DAC_PCM512X"] == "0x4c" and k["DAC_JACK"] == "0"
+      and k["DAC_EXTRA_OVERLAY"] == "", "carte USB en plus de la carte I2S : voies 3 et 4, PCM5122 toujours réveillé")
+check(w.dac.plan_extras(mc, [{"card": "Headphones", "channels": 2}])["DAC_JACK"] == "1",
+      "prise casque en carte supplémentaire : audio du Pi gardé (dtparam=audio=on)")
+def refused(conf, ex, what):
+    try:
+        w.dac.plan_extras(conf, ex)
+        check(False, what)
+    except ValueError as e:
+        check(True, f"{what} ({e})")
+refused(mc, [{"card": "DAC", "channels": 2}, {"card": "vc4hdmi", "channels": 8}], "plus de 8 voies en tout refusé")
+refused(mc, [{"card": "DAC"}, {"card": "DAC"}], "même carte deux fois refusée")
+refused(mc, [{"card": "sndrpihifiberry"}], "carte principale en carte supplémentaire refusée")
+refused(mc, [{"card": "absente"}], "carte absente refusée")
+refused(mc, [{"card": "DAC", "channels": 6}], "plus de voies que la carte refusé")
+uc = {"DAC_DEVICE": "hw:CARD=DAC,DEV=0", "DAC_PROFILE": "usb", "RX_CHANNELS": "2"}
+k = w.dac.plan_extras(uc, [{"card": "sndrpihifiberry", "channels": 2}])
+check(k["DAC_EXTRA_PROFILE"] == "hifiberry-digi" and k["DAC_EXTRA_OVERLAY"] == "hifiberry-digi" and k["DAC_PCM512X"] == "",
+      "carte I2S en carte supplémentaire : son overlay gardé (modèle simple sans puce I2C repérée)")
+w.dac._I2C.update(chips=[{"addr": 0x4c, "chip": "pcm512x", "bound": False}, {"addr": 0x3b, "chip": "wm8804", "bound": True}])
+k = w.dac.plan_extras(uc, [{"card": "sndrpihifiberry", "channels": 2}])
+check(k["DAC_EXTRA_PROFILE"] == "pcm5122-wm8804" and k["DAC_PCM512X"] == "0x4c",
+      "carte PCM5122 + WM8804 repérée sur le bus I2C : PCM5122 réveillé aussi en carte supplémentaire")
+w.dac._I2C.update(chips=None)
+keys, _ = w.dac.plan({**mc, "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2 hw:CARD=Headphones,DEV=0:2"}, "usb", "DAC")
+check(keys["DAC_EXTRA"] == "hw:CARD=Headphones,DEV=0:2" and keys["DAC_JACK"] == "1",
+      "carte supplémentaire devenue le DAC : retirée des cartes supplémentaires, les autres gardées")
+check([e["card"] for e in w.dac.extras_of({"DAC_EXTRA": "hw:CARD=DAC,DEV=0:2  hw:CARD=vc4hdmi,DEV=0:6 n'importe"})] == ["DAC", "vc4hdmi"],
+      "DAC_EXTRA relu (entrées invalides ignorées)")
+oc = w.out_channels({"RX_CHANNELS": "2", "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2 hw:CARD=Headphones,DEV=0:2"})
+check(oc["channels"] == 6 and oc["main_channels"] == 2 and [e["first"] for e in oc["extra"]] == [3, 5],
+      "page : 6 voies de matrice, cartes supplémentaires sur les voies 3-4 et 5-6")
+cfg2 = os.path.join(TMP, "config2.txt")
+open(cfg2, "w").write("arm_boost=1\n")
+w.dac.write_boot_block(cfg2, ["", "hifiberry-digi", "hifiberry-digi"], True)
+check(open(cfg2).read().count("dtoverlay=hifiberry-digi") == 1 and "dtparam=audio=on" in open(cfg2).read(),
+      "config.txt : overlay de la carte supplémentaire écrit une fois, prise casque gardée")
 check(set(w.dac.BY_ID) >= {"usb", "pcm5102", "dacplus", "hifiberry-digi", "rpi-dacplus", "justboom-dac", "allo-boss", "hdmi"},
       "cartes courantes proposées")
 

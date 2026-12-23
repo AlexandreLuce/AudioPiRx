@@ -57,6 +57,10 @@ install -m 755 bluetooth/audiopirx_btagent.py /usr/local/bin/audiopirx-btagent.p
 
 # 3. Configuration (jamais écrasée ; nouvelles clés ajoutées)
 [ -f /etc/default/audiopirx ] || cp conf/audiopirx.conf /etc/default/audiopirx
+# Réglages apparus depuis l'installation : ajoutés avec leur valeur par défaut (les valeurs déjà réglées sont gardées)
+grep -E '^[A-Z][A-Z0-9_]*=' conf/audiopirx.conf | while IFS= read -r line; do
+    grep -q "^${line%%=*}=" /etc/default/audiopirx || echo "$line" >> /etc/default/audiopirx
+done
 [ -f /etc/default/audiopirx-dsp ] || cp conf/audiopirx-dsp.conf /etc/default/audiopirx-dsp
 [ -f /etc/default/audiopirx-eq ] || cp conf/audiopirx-eq.conf /etc/default/audiopirx-eq
 grep -q '^DLNA_UUID=.' /etc/default/audiopirx \
@@ -75,6 +79,9 @@ sed -i 's/^dtparam=audio=on/#dtparam=audio=on/' $CFG        # audio intégré (p
 # choisie (DAC_JACK=1). Le même bloc est écrit par la page web (onglet Sortie, « Carte son »).
 BLOCK=""
 [ -n "$DAC_OVERLAY" ] && BLOCK="dtoverlay=$DAC_OVERLAY"
+# carte I2S jouant en carte supplémentaire (le DAC principal est alors USB, HDMI ou la prise casque)
+[ -n "$DAC_EXTRA_OVERLAY" ] && [ "$DAC_EXTRA_OVERLAY" != "$DAC_OVERLAY" ] && BLOCK="${BLOCK:+$BLOCK
+}dtoverlay=$DAC_EXTRA_OVERLAY"
 [ "${DAC_JACK:-0}" = 1 ] && BLOCK="${BLOCK:+$BLOCK
 }dtparam=audio=on"
 if [ -n "$BLOCK" ]; then

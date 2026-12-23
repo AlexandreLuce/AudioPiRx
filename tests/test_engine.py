@@ -25,6 +25,7 @@ RATE, FB = 48000, 8                                   # S32_LE stéréo : 8 octe
 RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx")
 TMP = tempfile.mkdtemp(prefix="audiopirx-engine-")
 OUT = os.path.join(TMP, "out.raw")
+OUT2 = os.path.join(TMP, "out2.raw")                   # carte supplémentaire (voies 3 et 4 de la matrice)
 fails = 0
 
 
@@ -76,11 +77,27 @@ while True:
     if d > 0:
         time.sleep(d)
 """)
+SINK2 = os.path.join(TMP, "sink2.py")                  # carte supplémentaire : lue sans cadence (son horloge « dérive »)
+with open(SINK2, "w") as f:
+    f.write(f"""import sys
+out = open({OUT2!r}, "ab", buffering=0)
+while True:
+    b = sys.stdin.buffer.read(4096)
+    if not b:
+        break
+    out.write(b)
+""")
 ALSACONF = os.path.join(TMP, "apx.conf")
 RC = f"""pcm.apxout {{
     type file
     slave.pcm "null"
     file "|{sys.executable} {SINK}"
+    format "raw"
+}}
+pcm.apxout2 {{
+    type file
+    slave.pcm "null"
+    file "|{sys.executable} {SINK2}"
     format "raw"
 }}
 """
@@ -139,9 +156,9 @@ class Feeder(threading.Thread):
         self.wr.close()
 
 
-def tail(secs):
+def tail(secs, path=None):
     """Dernières secondes de la sortie : liste de (gauche, droite) en 24 bits."""
-    with open(OUT, "rb") as f:
+    with open(path or OUT, "rb") as f:
         f.seek(0, 2)
         size = f.tell()
         n = min(size // FB, int(secs * RATE))
@@ -216,10 +233,16 @@ def count_ok(fr, what, min_run):
 
 
 def level():
-    try:
-        return json.load(open("/dev/shm/audiopirx-level"))
-    except (OSError, ValueError):
-        return {}
+    """Relevé du moteur essayé (pas celui d'un moteur installé qui tournerait sur la même machine)."""
+    for _ in range(40):
+        try:
+            d = json.load(open("/dev/shm/audiopirx-level"))
+        except (OSError, ValueError):
+            d = {}
+        if d.get("pid") == eng.pid:
+            return d
+        time.sleep(0.03)
+    return {}
 
 
 fa = Feeder("/run/audiopirx-vban/audio", "count")
@@ -232,7 +255,7 @@ env = {**os.environ, "HOME": TMP, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500
        "ALSA_CONFIG_PATH": f"{SYS_ALSA}:{ALSACONF}"}
 t_start = time.monotonic()
 eng = subprocess.Popen([ENGINE, "-d", "apxout", "-r", str(RATE), "-c", "2", "-x", "4096", "-P", "1024", "-t", "40",
-                        "-V", "40"], env=env, stdout=open(os.path.join(TMP, "engine.log"), "w"),
+                        "-V", "40", "-a", "apxout2:2 apxabsente:2"], env=env, stdout=open(os.path.join(TMP, "engine.log"), "w"),
                        stderr=subprocess.STDOUT)
 try:
     time.sleep(2.5)
@@ -261,6 +284,18 @@ try:
             break
         time.sleep(0.1)
     check(bps[-1] == 1, f"relevé du moteur : bitperfect={bps[-1]} ({len(bps)} relevé(s))")
+
+    # Cartes supplémentaires : voies 3 et 4 de la matrice sur la seconde carte (horloge différente : une trame de plus
+    # ou de moins de loin en loin) ; la troisième, absente, ne gêne rien
+    settings(zone1_source="vban", out3_zone=1, out3_src="L", out4_zone=1, out4_src="R")
+    time.sleep(2)
+    fr2, _ = tail(1.0, OUT2) if os.path.exists(OUT2) else ([], [])
+    count_ok(fr2, "carte supplémentaire (voies 3 et 4)", 1000)
+    fr, _ = tail(1.0)
+    count_ok(fr, "DAC principal pendant ce temps", 1000)
+    ex = level().get("extra") or []
+    check(len(ex) == 2 and ex[0].get("ok") == 1 and ex[0].get("first") == 3 and ex[1].get("ok") == 0
+          and level().get("channels") == 6, f"relevé : carte supplémentaire en marche, l'absente signalée ({ex})")
     t_play = time.monotonic()
     time.sleep(1.5)
     check(len(got("WATCHDOG=1", t_play)) >= 2, "systemd : WATCHDOG=1 pendant la lecture")

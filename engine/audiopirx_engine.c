@@ -733,6 +733,235 @@ static void to_dac(const int32_t *in, void *out, long samples, snd_pcm_format_t 
     }
 }
 
+/* ------------------------------------------------------------------ Cartes supplémentaires
+ *
+ * Le DAC principal donne l'horloge (écritures bloquantes). Chaque carte supplémentaire (-a « dev:voies ... », trois au
+ * plus) reçoit les voies de la matrice qui suivent celles du DAC principal. Elle a son propre quartz : sa réserve est
+ * tenue au niveau de celle du DAC principal (latences alignées) en écrivant de loin en loin une trame de moins ou de
+ * plus, répartie sur la période par interpolation (pas de « tic »). Écritures non bloquantes : une carte absente,
+ * débranchée ou en difficulté ne coupe jamais le son des autres ; elle est rouverte toutes les 5 s. */
+#define XO_MAX 3
+
+typedef struct {
+    char dev[128];
+    unsigned ch, off;                 /* voies de la carte ; première voie de la matrice qui lui revient */
+    snd_pcm_t *pcm;
+    snd_pcm_format_t fmt;
+    snd_pcm_uframes_t per, buf;
+    long target;                      /* réserve visée (trames) : celle du DAC principal */
+    double avg;
+    int64_t retry_at, t_corr;
+    unsigned long corr, xruns, drops;
+    int32_t *tmp, *res;               /* voies extraites ; période d'une trame de plus ou de moins */
+    void *obuf;
+    char why[160];
+} xout_t;
+
+static xout_t XO[XO_MAX];
+static int NXO;
+
+/* « dev:voies dev:voies » (le dernier « : » sépare les voies) ; renvoie les voies de toutes les cartes, -1 si erreur */
+static int xo_parse(const char *spec, unsigned main_ch)
+{
+    char buf[512], *save = NULL, *tok;
+    unsigned off = main_ch;
+    snprintf(buf, sizeof buf, "%s", spec ? spec : "");
+    NXO = 0;
+    for (tok = strtok_r(buf, " \t", &save); tok; tok = strtok_r(NULL, " \t", &save)) {
+        char *c = strrchr(tok, ':');
+        int ch = c ? atoi(c + 1) : 0;
+        if (!c || ch < 1 || off + (unsigned)ch > DSP_MAX_OUT || NXO >= XO_MAX || c - tok >= (long)sizeof XO[0].dev)
+            return -1;
+        *c = 0;
+        memset(&XO[NXO], 0, sizeof XO[NXO]);
+        snprintf(XO[NXO].dev, sizeof XO[NXO].dev, "%s", tok);
+        XO[NXO].ch = (unsigned)ch;
+        XO[NXO].off = off;
+        off += (unsigned)ch;
+        NXO++;
+    }
+    return (int)off;
+}
+
+/* m trames depuis n (interpolation linéaire, première et dernière gardées, grille 24 bits) */
+static void xo_stretch(int32_t *dst, long m, const int32_t *src, long n, unsigned ch)
+{
+    long i;
+    double step = m > 1 ? (double)(n - 1) / (double)(m - 1) : 0.0;
+    for (i = 0; i < m; i++) {
+        double p = (double)i * step, f;
+        long j = (long)p;
+        unsigned c;
+        if (j >= n - 1) {
+            j = n - 1;
+            f = 0.0;
+        } else {
+            f = p - (double)j;
+        }
+        for (c = 0; c < ch; c++) {
+            double v = (double)src[j * ch + c];
+            if (f > 1e-9)
+                v += ((double)src[(j + 1) * ch + c] - v) * f;
+            dst[i * ch + c] = f > 1e-9 ? (int32_t)(lrint(v / 256.0) * 256) : src[j * ch + c];
+        }
+    }
+}
+
+static void xo_close(xout_t *x)
+{
+    if (x->pcm) {
+        snd_pcm_drop(x->pcm);
+        snd_pcm_close(x->pcm);
+        x->pcm = NULL;
+    }
+}
+
+/* Réserve de silence, puis départ */
+static void xo_prime(xout_t *x)
+{
+    long left = x->target;
+    memset(x->obuf, 0, (size_t)(x->per + 1) * x->ch * 4);
+    while (left > 0) {
+        long n = left > (long)x->per ? (long)x->per : left;
+        snd_pcm_sframes_t w = snd_pcm_writei(x->pcm, x->obuf, (snd_pcm_uframes_t)n);
+        if (w <= 0)
+            break;
+        left -= w;
+    }
+    snd_pcm_start(x->pcm);
+    x->avg = (double)x->target;
+}
+
+static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_uframes_t main_buf, int64_t t)
+{
+    static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S16_LE };
+    char why[160];
+    x->retry_at = t + 5000;
+    x->per = period;
+    x->buf = 2 * main_buf + 4 * period;
+    if (!x->tmp) {
+        x->tmp = calloc(period * x->ch, sizeof(int32_t));
+        x->res = calloc((period + 1) * x->ch, sizeof(int32_t));
+        x->obuf = calloc((period + 1) * x->ch, sizeof(int32_t));
+        if (!x->tmp || !x->res || !x->obuf)
+            return;
+    }
+    if (snd_pcm_open(&x->pcm, x->dev, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0) {
+        x->pcm = NULL;
+        snprintf(why, sizeof why, "introuvable (carte branchée ?)");
+    } else if (set_hw(x->pcm, SND_PCM_STREAM_PLAYBACK, rate, x->ch, fmts, 3, &x->fmt, &x->per, &x->buf, why, sizeof why) < 0) {
+        xo_close(x);
+    } else if (x->per != period) {               /* même période que le DAC principal : une période écrite par tour */
+        snprintf(why, sizeof why, "période %lu refusée (proposé : %lu)", (unsigned long)period, (unsigned long)x->per);
+        xo_close(x);
+    } else {
+        x->target = (long)main_buf - (long)period / 2;
+        if (x->target > (long)x->buf - 2 * (long)period)
+            x->target = (long)x->buf - 2 * (long)period;
+        if (x->target < 2 * (long)period)
+            x->target = 2 * (long)period;
+        xo_prime(x);
+        x->t_corr = t;
+        x->why[0] = 0;
+        logmsg("Carte supplémentaire %s : voies %u à %u de la matrice, %s, réserve %.1f ms (alignée sur le DAC principal)",
+               x->dev, x->off + 1, x->off + x->ch, snd_pcm_format_name(x->fmt), 1000.0 * x->target / rate);
+        return;
+    }
+    if (strcmp(why, x->why)) {                   /* une fois par motif, pas toutes les 5 s */
+        logmsg("Carte supplémentaire %s : %s ; nouvel essai toutes les 5 s", x->dev, why);
+        snprintf(x->why, sizeof x->why, "%s", why);
+    }
+}
+
+/* Une période (voies x->off à x->off + ch - 1 de out, nt voies) vers la carte x */
+static void xo_write(xout_t *x, const int32_t *out, unsigned nt, long period, unsigned rate, snd_pcm_uframes_t main_buf,
+                     uint32_t *rng, int64_t t)
+{
+    snd_pcm_sframes_t dl, w;
+    const int32_t *src;
+    long i, m = period;
+    unsigned c;
+    int k = 0;
+    if (!x->pcm) {
+        if (t >= x->retry_at)
+            xo_open(x, rate, (snd_pcm_uframes_t)period, main_buf, t);
+        if (!x->pcm)
+            return;
+    }
+    for (i = 0; i < period; i++)
+        for (c = 0; c < x->ch; c++)
+            x->tmp[i * x->ch + c] = out[i * nt + x->off + c];
+    if (snd_pcm_delay(x->pcm, &dl) == 0) {
+        if (dl > x->target + 2 * period) {       /* bien trop d'avance (démarrage du DAC principal, à-coup) : une
+                                                    période sautée d'un coup plutôt que des centaines de rattrapages */
+            x->drops++;
+            x->avg = (double)(dl - period);
+            return;
+        }
+        x->avg += ((double)dl - x->avg) * ((double)period / (0.25 * rate));
+        if (t - x->t_corr >= SKEW_EVERY_MS) {
+            long band = (long)rate / 2000;       /* ± 0,5 ms autour du retard du DAC principal */
+            k = x->avg > (double)(x->target + band) ? 1 : x->avg < (double)(x->target - band) ? -1 : 0;
+            if (k) {
+                x->t_corr = t;
+                x->corr++;
+                x->avg -= k;
+            }
+        }
+    }
+    src = x->tmp;
+    if (k) {                                     /* trop d'avance : une trame de moins ; trop peu : une de plus */
+        m = period - k;
+        xo_stretch(x->res, m, x->tmp, period, x->ch);
+        src = x->res;
+    }
+    to_dac(src, x->obuf, m * (long)x->ch, x->fmt, rng);
+    w = snd_pcm_writei(x->pcm, x->obuf, (snd_pcm_uframes_t)m);
+    if (w == -EAGAIN || (w >= 0 && w < m)) {
+        x->drops++;
+    } else if (w == -EPIPE || w == -ESTRPIPE) {  /* la carte a manqué de son : on repart avec la réserve */
+        x->xruns++;
+        if (snd_pcm_prepare(x->pcm) == 0)
+            xo_prime(x);
+    } else if (w < 0) {
+        logmsg("Carte supplémentaire %s perdue (%s) : nouvel essai toutes les 5 s", x->dev, snd_strerror((int)w));
+        snprintf(x->why, sizeof x->why, "perdue");
+        xo_close(x);
+        x->retry_at = t + 5000;
+    }
+}
+
+/* Arrêt : le son de la carte descend en 5 ms depuis sa dernière trame, puis elle se vide */
+static void xo_stop(xout_t *x, unsigned rate, uint32_t *rng)
+{
+    long k, n = (long)rate * 5 / 1000 < (long)x->per ? (long)rate * 5 / 1000 : (long)x->per;
+    unsigned c;
+    if (!x->pcm)
+        return;
+    for (k = 0; k < (long)x->per; k++)
+        for (c = 0; c < x->ch; c++)
+            x->res[k * x->ch + c] = k < n ? (int32_t)lrint(x->tmp[((long)x->per - 1) * x->ch + c]
+                                                           * (1.0 - (double)(k + 1) / (double)(n + 1))) : 0;
+    to_dac(x->res, x->obuf, (long)x->per * x->ch, x->fmt, rng);
+    snd_pcm_nonblock(x->pcm, 0);
+    if (snd_pcm_writei(x->pcm, x->obuf, x->per) == (snd_pcm_sframes_t)x->per)
+        snd_pcm_drain(x->pcm);
+    xo_close(x);
+}
+
+static int xo_json(char *b, size_t n, unsigned rate)
+{
+    int i, l = 0;
+    for (i = 0; i < NXO && l >= 0 && l < (int)n; i++) {
+        const xout_t *x = &XO[i];
+        l += snprintf(b + l, n - l, "%s{\"dev\":\"%s\",\"ch\":%u,\"first\":%u,\"ok\":%d,\"fmt\":\"%s\",\"reserve_ms\":%.1f,"
+                      "\"fill_ms\":%.1f,\"corr\":%lu,\"xrun\":%lu,\"drops\":%lu,\"why\":\"%s\"}", i ? "," : "", x->dev, x->ch,
+                      x->off + 1, x->pcm != NULL, x->pcm ? snd_pcm_format_name(x->fmt) : "", 1000.0 * x->target / rate,
+                      1000.0 * x->avg / rate, x->corr, x->xruns, x->drops, x->why);
+    }
+    return l >= 0 && l < (int)n ? l : -1;
+}
+
 /* ------------------------------------------------------------------ Relevé */
 
 typedef struct { double pk[DSP_MAX_OUT], sum[DSP_MAX_OUT]; unsigned long clip[DSP_MAX_OUT]; } meter_t;
@@ -792,7 +1021,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[16384], eqs[2400], srcs[2000], zones[3600], dacl[400], in0[100], out0[100];
+    char buf[16384], eqs[2400], srcs[2000], zones[3600], dacl[400], in0[100], out0[100], xo[1400];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, stall = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0, nch = d->cfg.n_out;
     int64_t t = now_ms();
@@ -832,18 +1061,19 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                        eqp[z].fx.eact || eqp[z].fx.ract, zi);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
-        || json_meter(in0, sizeof in0, &st->in[0], 2, fr, stall) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0)
+        || json_meter(in0, sizeof in0, &st->in[0], 2, fr, stall) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0
+        || xo_json(xo, sizeof xo, rate) < 0)
         return;
     clock_gettime(CLOCK_REALTIME, &ts);
     /* rate, bits, ch, stall, in, out, eq : comme AudioPiTx, pour les plugins (zone 1 ; out : après les égaliseurs,
      * le flux commun) ; zones, sources, dacl (voies du DAC) : pour la page web */
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
-        "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},"
+        "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
         "\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"eq\":%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
-        snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns,
+        snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
         zones, srcs, nch, d->clips, !stall && st->bitperfect, eqs, in0, out0, dacl);
@@ -866,6 +1096,8 @@ static void usage(void)
            "  -x TRAMES  tampon du DAC (384 : 8 ms à 48 kHz)\n"
            "  -P TRAMES  période du DAC (128)\n"
            "  -c VOIES   voies du DAC : 1 à 8 (2) ; AC-3 5.1 par S/PDIF : 6\n"
+           "  -a LISTE   cartes supplémentaires « dev:voies dev:voies » (3 au plus, 8 voies en tout) : voies de la matrice\n"
+           "             après celles du DAC, horloge rattrapée, latence alignée sur le DAC\n"
            "  -l NOM     carte Loopback (Loopback)\n"
            "  -t MS      réserve minimale de chaque source du Loopback (8 ; grandit seule si le son manque)\n"
            "  -V MS      réserve minimale de VBAN direct, contre la gigue du réseau (10)\n");
@@ -894,7 +1126,8 @@ int main(int argc, char **argv)
 {
     static const snd_pcm_format_t dac_fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S16_LE };
     const char *dac_dev = "hw:CARD=sndrpihifiberry,DEV=0", *use;
-    unsigned rate = 48000, nch = 2;
+    unsigned rate = 48000, nch = 2, ntot;
+    const char *extra = "";
     snd_pcm_uframes_t period = 128, buffer = 384;
     double target_ms = 8.0, vban_ms = 10.0;
     snd_pcm_t *dac = NULL;
@@ -916,7 +1149,7 @@ int main(int argc, char **argv)
     stats_t st;
     bus_t bus;
     int bus_ok, opt, i, z, nz_run = 1;
-    int32_t *zbuf[NZ], *din, *scratch, *outb, *mbuf[NMX];
+    int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX];
     void *dacbuf;
     uint32_t rng = 22222;
     int64_t t_poll = 0, t_level = 0;
@@ -924,13 +1157,14 @@ int main(int argc, char **argv)
 
     memset(&S, 0, sizeof S);
     snprintf(S.card, sizeof S.card, "Loopback");
-    while ((opt = getopt(argc, argv, "d:r:x:P:c:l:t:V:h")) != -1) {
+    while ((opt = getopt(argc, argv, "d:r:x:P:c:a:l:t:V:h")) != -1) {
         switch (opt) {
         case 'd': dac_dev = optarg; break;
         case 'r': rate = (unsigned)atoi(optarg); break;
         case 'x': buffer = (snd_pcm_uframes_t)atol(optarg); break;
         case 'P': period = (snd_pcm_uframes_t)atol(optarg); break;
         case 'c': nch = (unsigned)atoi(optarg); break;
+        case 'a': extra = optarg; break;
         case 'l': snprintf(S.card, sizeof S.card, "%s", optarg); break;
         case 't': target_ms = atof(optarg); break;
         case 'V': vban_ms = atof(optarg); break;
@@ -942,6 +1176,13 @@ int main(int argc, char **argv)
         usage();
         return 2;
     }
+    if (xo_parse(extra, nch) < 0) {
+        fprintf(stderr, "cartes supplémentaires « %s » : « dev:voies », 3 au plus, 8 voies en tout avec le DAC\n", extra);
+        return 2;
+    }
+    ntot = nch;
+    for (i = 0; i < NXO; i++)
+        ntot += XO[i].ch;
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGPIPE, SIG_IGN);
@@ -972,18 +1213,21 @@ int main(int argc, char **argv)
     }
     logmsg("AudioPiRx " VERSION " : DAC %s, %u Hz, %u voies, %s, période %lu, tampon %lu", dac_dev, rate, nch,
            snd_pcm_format_name(dac_fmt), (unsigned long)period, (unsigned long)buffer);
+    if (NXO)
+        logmsg("Matrice : %u voies (DAC %u, cartes supplémentaires %u)", ntot, nch, ntot - nch);
 
     for (z = 0; z < NZ; z++)
         zbuf[z] = calloc(period * 2, sizeof(int32_t));
     din = calloc(period * 2 * NZ, sizeof(int32_t));
     mbuf[0] = calloc(period * 2, sizeof(int32_t));
     mbuf[1] = calloc(period * 2, sizeof(int32_t));
-    outb = calloc(period * nch, sizeof(int32_t));
+    outb = calloc(period * ntot, sizeof(int32_t));
+    mainb = NXO ? calloc(period * nch, sizeof(int32_t)) : outb;
     scratch = calloc(period * 32, sizeof(int32_t));
     dacbuf = calloc(period * nch, sizeof(int32_t));
-    dsp_cfg_default(&c0, (int)nch);
+    dsp_cfg_default(&c0, (int)ntot);                    /* matrice : voies du DAC puis des cartes supplémentaires */
     eq_default(&e0);
-    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !outb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
+    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
     }
@@ -1066,7 +1310,7 @@ int main(int argc, char **argv)
                 oc_reset(&oc, &c0);
                 if (use)
                     read_kv(use, dsp_kv, &oc);
-                oc.c.n_out = (int)nch;
+                oc.c.n_out = (int)ntot;
                 dsp_set(&d, &oc.c);
                 S.nz = oc.c.n_zones < 1 || oc.c.n_zones > NZ ? 1 : oc.c.n_zones;
                 memcpy(S.pref, oc.pref, sizeof S.pref);
@@ -1219,11 +1463,19 @@ int main(int argc, char **argv)
         }
 
         /* Matrice de sortie -> DAC */
-        bp &= dsp_process_z(&d, din, nz_run, outb, period);
-        meter(&st.dac, outb, period, nch, 0, nch);
+        if (!dsp_process_z(&d, din, nz_run, outb, period)) {
+            int same = NXO && nz_run == 1 && nch == 2;   /* cartes supplémentaires : le DAC principal est-il intact ? */
+            for (i = 0; same && i < (int)period; i++)
+                same = outb[(long)i * ntot] == din[2 * i] && outb[(long)i * ntot + 1] == din[2 * i + 1];
+            bp &= same;
+        }
+        meter(&st.dac, outb, period, ntot, 0, ntot);
         st.frames += period;
         st.bitperfect &= bp;
-        to_dac(outb, dacbuf, period * nch, dac_fmt, &rng);
+        if (NXO)                                         /* voies du DAC principal */
+            for (i = 0; i < (int)period; i++)
+                memcpy(mainb + (long)i * nch, outb + (long)i * ntot, nch * sizeof(int32_t));
+        to_dac(mainb, dacbuf, period * nch, dac_fmt, &rng);
         w = snd_pcm_writei(dac, dacbuf, period);
         if (w < 0) {
             st.dac_xruns++;
@@ -1246,6 +1498,8 @@ int main(int argc, char **argv)
         } else {
             dac_fail = 0;
         }
+        for (i = 0; i < NXO; i++)                        /* cartes supplémentaires : jamais bloquantes */
+            xo_write(&XO[i], outb, ntot, (long)period, rate, buffer, &rng, t);
 
         if (t - t_level >= 50) {
             t_level = t;
@@ -1266,13 +1520,19 @@ int main(int argc, char **argv)
         int32_t lastf[DSP_MAX_OUT];
         int ch;
         for (ch = 0; ch < (int)nch; ch++)
-            lastf[ch] = outb[((long)period - 1) * nch + ch];
+            lastf[ch] = mainb[((long)period - 1) * nch + ch];
         for (k = 0; k < (long)period; k++)
             for (ch = 0; ch < (int)nch; ch++)
-                outb[k * nch + ch] = k < n ? (int32_t)lrint(lastf[ch] * (1.0 - (double)(k + 1) / (double)(n + 1))) : 0;
-        to_dac(outb, dacbuf, period * nch, dac_fmt, &rng);
+                mainb[k * nch + ch] = k < n ? (int32_t)lrint(lastf[ch] * (1.0 - (double)(k + 1) / (double)(n + 1))) : 0;
+        to_dac(mainb, dacbuf, period * nch, dac_fmt, &rng);
         if (snd_pcm_writei(dac, dacbuf, period) == (snd_pcm_sframes_t)period)
             snd_pcm_drain(dac);
+    }
+    for (i = 0; i < NXO; i++) {
+        if (dac_lost)
+            xo_close(&XO[i]);
+        else
+            xo_stop(&XO[i], rate, &rng);
     }
     snd_pcm_drop(dac);
     snd_pcm_close(dac);

@@ -141,6 +141,16 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   veille, PLL sur l'horloge BCK). Le même son part alors sur les deux sorties. Changer de carte relance le moteur ;
   le Pi n'est redémarré que si la carte choisie n'est pas encore chargée.
 
+  **Plusieurs cartes en même temps** (« Jouer aussi sur d'autres cartes ») : jusqu'à trois cartes supplémentaires
+  (USB, HDMI, prise casque, ou une carte I2S si le DAC principal n'en est pas une : le Pi n'a qu'un bus I2S)
+  reçoivent les voies de la matrice qui suivent celles du DAC, 8 voies en tout (`DAC_EXTRA`, par exemple
+  `hw:CARD=DAC,DEV=0:2`). Une zone, un caisson ou une autre pièce se branche alors sur une autre carte, depuis la
+  matrice. Le DAC principal donne l'horloge ; chaque carte supplémentaire a son quartz, son écart est rattrapé en
+  douceur (une trame de plus ou de moins répartie sur 5 ms, environ deux par seconde entre une carte I2S et une carte
+  USB) et sa réserve est tenue à ±0,5 ms de celle du DAC : les sorties restent alignées (le retard de chaque voie de
+  la matrice affine si besoin). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; le
+  moteur la rouvre seul dès qu'elle revient.
+
   **Sorties séparées** : sur la carte PCM5122 + WM8804, la page propose « analogique + optique », « analogique seule »
   ou « optique seule » (`DAC_OUTPUTS`). La sortie coupée se tait sans arrêter le son : sourdine douce du PCM5122, ou
   émetteur S/PDIF du WM8804 branché sur son récepteur vide ; réappliqué à chaque démarrage du moteur. Sur une carte

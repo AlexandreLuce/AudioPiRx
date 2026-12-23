@@ -413,7 +413,19 @@ def status():
             "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
             "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
-            "output": conf.get("RX_OUTPUT", "i2s"), "channels": int(clean_num(conf.get("RX_CHANNELS"), 1, NOUT, 2))}
+            "output": conf.get("RX_OUTPUT", "i2s"), **out_channels(conf)}
+
+
+def out_channels(conf):
+    """Voies de la matrice : celles du DAC puis celles des cartes supplémentaires (noms pour la page)."""
+    main = int(clean_num(conf.get("RX_CHANNELS"), 1, NOUT, 2))
+    extra, first = [], main + 1
+    for e in dac.extras_of(conf):
+        if first + e["channels"] - 1 > NOUT:
+            break
+        extra.append({"card": e["card"], "channels": e["channels"], "first": first})
+        first += e["channels"]
+    return {"channels": first - 1, "main_channels": main, "extra": extra}
 
 
 def set_source_enabled(sid, on):
@@ -825,11 +837,20 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/dac":                # carte son choisie : réglages, config.txt, moteur relancé
                 with LOCK:
                     conf = read_kv(CONF)
-                    keys, reboot = dac.plan(conf, body.get("profile"), body.get("card") or None, body.get("channels"))
+                    if body.get("action") == "extra":    # cartes supplémentaires, en même temps que le DAC
+                        ex = body.get("extras")
+                        if not isinstance(ex, list) or not all(isinstance(e, dict) for e in ex):
+                            return self.send(400, {"error": "extras : liste de {card, channels}"})
+                        keys, reboot = dac.plan_extras(conf, ex), False
+                    else:
+                        keys, reboot = dac.plan(conf, body.get("profile"), body.get("card") or None, body.get("channels"))
                     update_kv(CONF, keys)
+                    new = {**conf, **keys}
                     cfg = hardware.config_path()
-                    if cfg and dac.write_boot_block(cfg, keys["DAC_OVERLAY"], keys["DAC_JACK"] == "1"):
-                        reboot = True
+                    if cfg:                              # overlays gardés pour le prochain démarrage (cartes déjà là)
+                        dac.write_boot_block(cfg, [new.get("DAC_OVERLAY", ""), new.get("DAC_EXTRA_OVERLAY", "")],
+                                             new.get("DAC_JACK") == "1")
+                    dac.set_outputs(new)
                 if reboot:
                     _DAC_REBOOT[0] = True
                 run("systemctl", "restart", ENGINE, timeout=30)

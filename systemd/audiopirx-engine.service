@@ -13,7 +13,7 @@ ExecStartPre=+/bin/sh -c 'for f in /etc/default/audiopirx /etc/default/audiopirx
 # Réglages lus en direct : /run/audiopirx-web/dsp et /eq (page web), sinon /etc/default/audiopirx-dsp et -eq
 # Niveaux et état pour la page web et les plugins : /dev/shm/audiopirx-level
 # Flux audio commun pour les plugins : /run/audiopirx/audio ; VBAN direct lu dans /run/audiopirx-vban/audio
-ExecStart=/usr/local/bin/audiopirx-engine -d ${DAC_DEVICE} -r ${RX_RATE} -x ${RX_BUFSIZE} -P ${RX_PERIOD} -c ${RX_CHANNELS} -t ${RX_TARGET_MS} -V ${VBAN_LATENCY}
+ExecStart=/usr/local/bin/audiopirx-engine -d ${DAC_DEVICE} -r ${RX_RATE} -x ${RX_BUFSIZE} -P ${RX_PERIOD} -c ${RX_CHANNELS} -a ${DAC_EXTRA} -t ${RX_TARGET_MS} -V ${VBAN_LATENCY}
 RuntimeDirectory=audiopirx
 RuntimeDirectoryMode=0755
 # Utilisateur sans droits créé par systemd ; accès aux cartes son seulement (groupe audio)

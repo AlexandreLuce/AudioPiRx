@@ -168,9 +168,10 @@ par la réserve ; même chose pour VBAN à une autre fréquence que le moteur, s
 
 ## 8. DAC 8 voies et cartes USB multicanal
 
-Deux cartes à la fois (ex. carte I2S et carte USB du second Pi) : une zone par carte. Le moteur n'écrit aujourd'hui
-que dans un DAC ; il faudrait une seconde sortie ALSA avec son propre rattrapage d'horloge (deux quartz), comme pour
-la pré-écoute (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
+Fait : plusieurs cartes en même temps (DAC + trois cartes supplémentaires, 8 voies de matrice en tout), horloge
+rattrapée et latence alignée ; essayé sur le second Pi (carte I2S + carte USB PCM2704, environ 45 ppm d'écart, aucun
+manque). Reste : rééchantillonneur fin plutôt que trame interpolée (chantier 7), compensation de la latence interne
+des cartes USB (1 à 2 ms) mesurée plutôt que réglée à la main, pré-écoute sur une carte supplémentaire (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
 se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 
 HiFiBerry DAC8x (Pi 5), cartes USB 5.1 et 7.1 : ordre des voies, noms dans la matrice, réglage `RX_CHANNELS` depuis

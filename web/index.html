@@ -578,7 +578,15 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zsec">Cartes détectées</div>
         <div id="dacCards"></div>
         <div class="actions"><button class="btn sm" type="button" id="dacScan">Rechercher une carte I2S sur le connecteur</button></div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Cartes son</summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p></details>
+        <div class="zsec">Jouer aussi sur d'autres cartes</div>
+        <div id="dacX"></div>
+        <div class="acform" id="dacXAdd" hidden>
+          <select id="dacXCard" aria-label="Carte supplémentaire"></select>
+          <select id="dacXCh" aria-label="Voies de la carte supplémentaire"></select>
+          <button class="btn primary" type="button" id="dacXGo">Ajouter</button>
+        </div>
+        <p class="hint" id="dacXHint"></p>
+        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Cartes son</summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p><p class="hint"><b>Plusieurs cartes en même temps</b> : chaque carte supplémentaire reçoit les voies de la matrice qui suivent celles du DAC (8 voies en tout, 3 cartes supplémentaires au plus) ; branchez-y une zone, un caisson, une autre pièce. Le DAC donne l'horloge : celle des autres cartes est rattrapée en douceur (une trame de plus ou de moins, répartie sur 5 ms) et leur retard est aligné sur celui du DAC ; affinez si besoin avec le retard de chaque voie de la matrice. Une seule carte I2S en tout (le Pi n'a qu'un bus I2S). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; elle reprend seule dès qu'elle revient.</p></details>
       </div>
     </section>
 
@@ -1036,14 +1044,21 @@ function go(id) {
 
 /* ---------- voies du matériel */
 function nch() { return ST ? ST.channels : 2; }
+function mainCh() { return ST ? (ST.main_channels || ST.channels) : 2; }
 function chanLabel(i) {
-  const o = ST ? ST.output : "i2s", n = nch();
+  const o = ST ? ST.output : "i2s", n = mainCh();
+  const e = i >= n && ST && (ST.extra || []).find(x => i + 1 >= x.first && i + 1 < x.first + x.channels);
+  if (e) {                                       /* carte supplémentaire : son nom, puis G / D ou le numéro de voie */
+    const c = (DAC && DAC.cards || []).find(x => x.id === e.card), k = i + 1 - e.first;
+    const nm = c ? c.name : e.card;
+    return e.channels === 2 ? `${nm} ${k ? "D" : "G"}` : e.channels === 1 ? nm : `${nm} ${k + 1}`;
+  }
   const L51 = ["Avant G", "Avant D", "Arrière G", "Arrière D", "Centre", "Sub (LFE)", "Côté G", "Côté D"];
   if (o === "ac3" || (o === "usb" && n >= 6)) return L51[i] || `Voie ${i + 1}`;
   if (n === 2) return (o === "spdif" ? "S/PDIF " : "") + (i ? "Droite" : "Gauche");
   return `Paire ${(i >> 1) + 1} ${i & 1 ? "D" : "G"}`;
 }
-const subIndex = () => (ST && (ST.output === "ac3" || (ST.output === "usb" && nch() >= 6))) ? 5 : 2;
+const subIndex = () => (ST && (ST.output === "ac3" || (ST.output === "usb" && mainCh() >= 6))) ? 5 : 2;
 
 /* ---------- en-tête, onglet Statut, chaîne audio */
 const SCOL = { vban: "#2dd4bf", snapcast: "#fb923c", airplay: "#60a5fa", dlna: "#f472b6", sendspin: "#a78bfa", bluetooth: "#38bdf8" };
@@ -1379,6 +1394,7 @@ async function loadDac() {
     ? `Cette carte a une sortie <b>analogique</b> et une sortie <b>optique</b> : ${c.chip ? "la sortie optique recopie la sortie analogique (même son, en numérique) ; elles ne se séparent pas" : "le même son part sur les deux"}. ${DAC.split && DAC.split.outputs ? "Choisissez ci-dessous celles qui jouent (l'autre se tait, sans arrêter le son)." : "Branchez l'une, l'autre ou les deux."} Le volume des zones agit sur les deux.` : "";
   $("#dacNote").innerHTML = note; $("#dacNote").hidden = !note;
   dacSplit();
+  dacExtras();
   $("#dacReboot").hidden = !DAC.reboot;
   dacI2s();
   const sel = $("#dacProf");
@@ -1392,10 +1408,53 @@ async function loadDac() {
     dacForm();
   }
   $("#dacCards").innerHTML = DAC.cards.length ? `<table class="kv">${kvHtml(DAC.cards.map(k => [
-    `${esc(k.name)}${k.port ? ` <span class="b bmut">port USB ${esc(k.port)}</span>` : ""}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : ""}`,
+    `${esc(k.name)}${k.port ? ` <span class="b bmut">port USB ${esc(k.port)}</span>` : ""}${k.id === DAC.card ? ' <span class="b bok">utilisée</span>' : (DAC.extras || []).some(e => e.card === k.id) ? ' <span class="b bok">en plus</span>' : ""}`,
     `${esc(KIND_TXT[k.kind] || k.kind)}${outs(k.outputs) !== (KIND_TXT[k.kind] || k.kind) ? " · " + esc(outs(k.outputs)) : ""} · ${k.channels} voie(s)${k.usbid ? ` · <code>${esc(k.usbid)}</code>` : ""} · <code>${esc(k.id)}</code>`]))}</table>`
     : '<p class="hint">Aucune carte son détectée (une carte I2S n\'apparaît qu\'après le redémarrage qui charge son overlay).</p>';
 }
+/* cartes supplémentaires : voies de la matrice après celles du DAC, état relevé par le moteur */
+function dacExtras() {
+  const ex = DAC.extras || [], live = (ST && ST.engine && ST.engine.extra) || [];
+  const vs = e => `voie${e.channels > 1 ? "s" : ""} ${e.first}${e.channels > 1 ? " à " + (e.first + e.channels - 1) : ""}`;
+  setHtml($("#dacX"), ex.length ? `<table class="kv">${kvHtml(ex.map((e, i) => {
+    const l = live.find(x => (x.dev || "").includes(`CARD=${e.card},`));
+    const st = !e.present ? '<span class="b bbad">absente</span>'
+      : !l ? '<span class="b bmut">moteur relancé…</span>'
+      : l.ok ? `<span class="b bok">joue</span> ${esc(l.fmt)} · réserve ${nf(l.fill_ms, 1)} ms (visée ${nf(l.reserve_ms, 1)}) · ${l.corr} rattrapage(s)${l.xrun ? ` · <span class="b bwarn">${l.xrun} manque(s)</span>` : ""}`
+      : `<span class="b bbad">${esc(l.why || "arrêtée")}</span>`;
+    return [`${esc(e.name)} <span class="b bmut">${vs(e)} de la matrice</span>`, `${st} <button class="btn sm" type="button" data-xdel="${i}">Retirer</button>`];
+  }))}</table>` : '<p class="hint">Aucune : le DAC joue seul.</p>');
+  $("#dacX").querySelectorAll("[data-xdel]").forEach(b => b.onclick = () =>
+    dacXSave(ex.filter((_, i) => i !== +b.dataset.xdel), "Carte retirée"));
+  const used = new Set([DAC.card, ...ex.map(e => e.card)]), i2s = k => k === "i2s" || k === "spdif";
+  const mainI2s = DAC.current ? i2s(DAC.current.kind) : false, xI2s = ex.some(e => i2s(e.kind));
+  const free = (DAC.max_channels || 8) - (DAC.total_channels || 2);
+  const cand = DAC.cards.filter(c => !used.has(c.id) && !(i2s(c.kind) && (mainI2s || xI2s)));
+  const sel = $("#dacXCard"), keep = sel.value;
+  if (sel.dataset.v !== cand.map(c => c.id).join()) {
+    sel.innerHTML = cand.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.port ? " (port USB " + esc(c.port) + ")" : ""} · ${esc(KIND_TXT[c.kind] || c.kind)}</option>`).join("");
+    sel.dataset.v = cand.map(c => c.id).join();
+    if (cand.some(c => c.id === keep)) sel.value = keep;
+    dacXCh();
+  }
+  $("#dacXAdd").hidden = !cand.length || free < 1 || ex.length >= 3;
+  $("#dacXHint").textContent = ex.length >= 3 ? "Trois cartes supplémentaires au plus."
+    : free < 1 ? "Les 8 voies de la matrice sont prises." : !cand.length ? "Aucune autre carte branchée." : `${free} voie(s) libre(s) dans la matrice.`;
+}
+function dacXCh() {
+  const c = DAC.cards.find(x => x.id === $("#dacXCard").value), free = (DAC.max_channels || 8) - (DAC.total_channels || 2);
+  const n = c ? Math.max(1, Math.min(c.channels, free)) : 0;
+  $("#dacXCh").innerHTML = Array.from({ length: n }, (_, i) => n - i).map(k => `<option value="${k}">${k} voie${k > 1 ? "s" : ""}</option>`).join("");
+  if (n >= 2) $("#dacXCh").value = "2";
+}
+$("#dacXCard").onchange = dacXCh;
+async function dacXSave(list, msg) {
+  try { await api("/api/dac", { action: "extra", extras: list.map(e => ({ card: e.card, channels: e.channels })) }); toast(msg, "moteur relancé", "ok"); }
+  catch (e) { toast("Cartes supplémentaires", e.message, "err"); }
+  loadDac();
+}
+$("#dacXGo").onclick = () => dacXSave([...(DAC.extras || []), { card: $("#dacXCard").value, channels: +$("#dacXCh").value }], "Carte ajoutée");
+
 /* sorties séparées (carte qui le permet) : analogique, optique ou les deux ; état de la puce analogique */
 const PCM_ST = { 0: "arrêtée", 5: "en lecture", 8: "en veille (pas d'horloge I2S)" };
 function dacSplit() {
@@ -2189,9 +2248,10 @@ async function poll() {
     renderStatus();
     renderMix();
     if (!$("#tab-sortie").hidden) {
-      const sig = JSON.stringify(DSP) + JSON.stringify((ST.engine?.zones || []).map(z => z.source));
+      const sig = JSON.stringify(DSP) + JSON.stringify((ST.engine?.zones || []).map(z => z.source)) + ST.channels + JSON.stringify(ST.extra || []);
       if (sig !== lastOut) { lastOut = sig; renderOut(); }
       else renderMatrix();
+      if (DAC) dacExtras();                     /* état des cartes supplémentaires relevé par le moteur */
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }

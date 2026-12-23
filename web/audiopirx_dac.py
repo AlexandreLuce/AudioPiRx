@@ -18,6 +18,9 @@
   WM8804 dont l'émetteur S/PDIF lit son récepteur vide au lieu du flux I2S (« Tx Source ») ; les horloges I2S ne
   changent pas, le moteur continue. Carte USB PCM2704… : les deux sorties sont câblées ensemble, pas de séparation.
 - Détection gardée en mémoire tant que la liste des cartes ne change pas ; bus I2C relu seulement sur demande.
+- Cartes supplémentaires jouant en même temps que le DAC (plan_extras, DAC_EXTRA « dev:voies … », 3 au plus) : elles
+  reçoivent les voies de la matrice qui suivent celles du DAC ; le moteur rattrape leur horloge et aligne leur latence.
+  Une seule carte I2S en tout (un seul bus I2S sur le Pi) ; son overlay reste dans config.txt (DAC_EXTRA_OVERLAY).
 
 Bibliothèque standard uniquement.
 """
@@ -32,6 +35,7 @@ I2C_SYS = os.environ.get("AUDIOPIRX_I2C_SYS", "/sys/bus/i2c/devices")
 HAT = os.environ.get("AUDIOPIRX_HAT", "/proc/device-tree/hat")
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 I2C_ADDRS = {0x4c: "pcm512x", 0x4d: "pcm512x", 0x3a: "wm8804", 0x3b: "wm8804"}
+MAX_CH, MAX_EXTRA = 8, 3                         # voies de la matrice en tout ; cartes supplémentaires
 OUT_TXT = {"analog": "analogique", "optical": "optique", "coaxial": "coaxiale", "hdmi": "HDMI"}
 
 # kind : i2s (overlay), spdif (overlay, sortie numérique), usb, hdmi, jack ; card : nom ALSA attendu (indicatif :
@@ -304,8 +308,12 @@ def set_outputs(conf):
     """Sorties séparées appliquées à la carte (root) : PCM5122 en sourdine douce ou non, émetteur S/PDIF du WM8804
     sur le flux I2S (AIF) ou sur son récepteur vide. Renvoie la liste des erreurs."""
     p = BY_ID.get(conf.get("DAC_PROFILE", ""), {})
-    if not p.get("split"):
-        return []
+    if not p.get("split"):                          # en carte supplémentaire : toutes ses sorties en service
+        p = BY_ID.get(conf.get("DAC_EXTRA_PROFILE", ""), {})
+        if not p.get("split"):
+            return []
+        conf = {**conf, "DAC_PROFILE": p["id"], "DAC_OUTPUTS": "", "SPDIF_CARD": p["card"],
+                "DAC_PCM512X": conf.get("DAC_PCM512X") or p.get("pcm512x", "")}
     on, err = outputs_on(conf), []
     a = conf.get("DAC_PCM512X") or p.get("pcm512x", "")
     if a and "analog" in p["split"]:
@@ -344,7 +352,14 @@ def summary(conf):
         a = conf.get("DAC_PCM512X") or p.get("pcm512x", "")
         if a:
             split["analog"] = pcm512x_state(int(a, 16))
-    return {"split": split, "profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
+    ex, byid, first = [], {c["id"]: c for c in cards}, int(conf.get("RX_CHANNELS") or 2) + 1
+    for e in extras_of(conf):
+        c = byid.get(e["card"])
+        ex.append({**e, "first": first, "present": bool(c), "name": c["name"] if c else e["card"],
+                   "kind": c["kind"] if c else ""})
+        first += e["channels"]
+    return {"extras": ex, "total_channels": first - 1, "max_channels": MAX_CH,
+            "split": split, "profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
             "overlay": conf.get("DAC_OVERLAY", ""), "channels": conf.get("RX_CHANNELS", "2"), "card": cur,
             "present": bool(present), "current": present, "cards": cards,
             "profiles": [{k: v for k, v in p.items()} for p in PROFILES], "out_txt": OUT_TXT,
@@ -410,11 +425,67 @@ def plan(conf, profile, card=None, channels=None):
     keys["DAC_PCM512X"] = p.get("pcm512x", "")
     if conf.get("DAC_PROFILE") != p["id"]:
         keys["DAC_OUTPUTS"] = ""                              # autre carte : toutes ses sorties
+    rest = [e for e in extras_of(conf) if e["card"] != card]  # la nouvelle carte principale n'est plus en plus
+    keys.update(plan_extras({**conf, **keys}, rest))
     return keys, reboot
 
 
+def extras_of(conf):
+    """Cartes supplémentaires réglées : [{device, card, channels}] (DAC_EXTRA « dev:voies dev:voies »)."""
+    out = []
+    for tok in (conf.get("DAC_EXTRA") or "").split():
+        dev, _, ch = tok.rpartition(":")
+        if dev and ch.isdigit():
+            out.append({"device": dev, "card": card_of(dev) or dev, "channels": int(ch)})
+    return out
+
+
+def plan_extras(conf, extras):
+    """Clés pour jouer aussi sur d'autres cartes : [{card, channels}] (cartes présentes). ValueError si impossible."""
+    if len(extras) > MAX_EXTRA:
+        raise ValueError(f"{MAX_EXTRA} cartes supplémentaires au plus")
+    cards = {c["id"]: c for c in detect(conf)}
+    main = card_of(conf.get("DAC_DEVICE", ""))
+    mp = BY_ID.get(conf.get("DAC_PROFILE", ""), {})
+    mkind = cards[main]["kind"] if main in cards else mp.get("kind", "")
+    total = int(conf.get("RX_CHANNELS") or 2)
+    spec, seen, xprof = [], set(), ""
+    for e in extras:
+        cid = str(e.get("card") or "")
+        c = cards.get(cid)
+        if not c:
+            raise ValueError(f"carte « {cid} » absente")
+        if cid == main or cid in seen:
+            raise ValueError(f"« {c['name']} » est déjà utilisée")
+        try:
+            ch = int(e.get("channels") or min(2, c["channels"]))
+        except (TypeError, ValueError):
+            raise ValueError("nombre de voies invalide") from None
+        if not 1 <= ch <= max(1, min(8, c["channels"])):
+            raise ValueError(f"« {c['name']} » a {c['channels']} voie(s) au plus")
+        if c["kind"] in ("i2s", "spdif"):
+            if mkind in ("i2s", "spdif") or xprof:
+                raise ValueError("une seule carte I2S à la fois : le Pi n'a qu'un bus I2S")
+            sug = suggest(scan_i2c())[0]
+            fits = sorted(c.get("fits") or [], key=lambda f: bool(BY_ID[f].get("pcm512x")))   # sans puce à réveiller d'abord
+            xprof = (conf.get("DAC_EXTRA_PROFILE") if conf.get("DAC_EXTRA_PROFILE") in fits else
+                     sug if sug in fits else fits[0] if fits else "")
+        total += ch
+        if total > MAX_CH:
+            raise ValueError(f"{MAX_CH} voies au plus en tout (matrice de sortie)")
+        seen.add(cid)
+        spec.append(f"hw:CARD={cid},DEV=0:{ch}")
+    xp = BY_ID.get(xprof, {})
+    return {"DAC_EXTRA": " ".join(spec), "DAC_EXTRA_PROFILE": xprof, "DAC_EXTRA_OVERLAY": xp.get("overlay", ""),
+            "DAC_PCM512X": mp.get("pcm512x") or xp.get("pcm512x", ""),
+            "DAC_JACK": "1" if mkind == "jack" or any(cards[x]["kind"] == "jack" for x in seen) else "0"}
+
+
 def write_boot_block(config_path, overlay, jack):
-    """Bloc du DAC dans config.txt, comme install.sh ; renvoie True s'il a changé."""
+    """Bloc du DAC dans config.txt, comme install.sh ; overlay : un nom ou une liste (DAC et carte supplémentaire
+    I2S) ; renvoie True s'il a changé."""
+    ovs = [o for i, o in enumerate([overlay] if isinstance(overlay, str) else overlay or []) if o and o not in
+           ([overlay] if isinstance(overlay, str) else overlay)[:i]]
     with open(config_path, encoding="utf-8", errors="surrogateescape") as f:
         old = f.read()
     keep, inside = [], False
@@ -427,7 +498,7 @@ def write_boot_block(config_path, overlay, jack):
         else:
             keep.append(line)
     new = "".join(keep).rstrip("\n") + "\n"
-    lines = ([f"dtoverlay={overlay}"] if overlay else []) + (["dtparam=audio=on"] if jack else [])
+    lines = [f"dtoverlay={o}" for o in ovs] + (["dtparam=audio=on"] if jack else [])
     if lines:
         new += f"{BEGIN}\n[all]\n" + "".join(x + "\n" for x in lines) + f"{END}\n"
     if new == old:
