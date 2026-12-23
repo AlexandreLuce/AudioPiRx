@@ -80,6 +80,7 @@
 #define SOUND_DB    (-70.0)                            /* au-dessus : la source a du son */
 #define HOLD_MS     5000                               /* silence toléré avant de lâcher une source */
 #define EDGE_MS     2                                  /* son qui manque ou qui reprend : fondu de 2 ms, sans clic */
+#define XF_MAX      512                                /* trames d'un fondu de bord au plus (2 ms à 192 kHz : 384) */
 #define SHIFT_MAX   200                                /* écart de vitesse max du Loopback, en 1/100000 */
 #define VBAN_SRC    0
 #define SENDSPIN_SRC 6
@@ -128,6 +129,8 @@ typedef struct {
     long       fin;               /* trames du fondu d'entrée déjà jouées (reprise après un manque) */
     int32_t    last[2];           /* dernière trame jouée : point de départ du fondu de sortie si le son manque */
     long       dk;                /* trames du fondu de sortie déjà jouées (il continue d'une période à l'autre) */
+    int32_t    xf[2 * XF_MAX];    /* suite de l'ancienne position quand la réserve est ramenée d'un coup : */
+    long       nxf;               /*   fondu enchaîné vers la nouvelle, au lieu d'un saut */
 } src_t;
 
 /* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
@@ -524,7 +527,18 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
     }
     lim = target + (8 * period > target ? 8 * period : target);
     if (av > lim) {                                         /* beaucoup trop d'avance : retour à la réserve */
-        src_skip(S, i, av - target - period, scratch);
+        long drop = av - target - period;
+        s->nxf = 0;
+        if (s->primed && s->fin >= S->edge && S->edge <= XF_MAX) {   /* en pleine lecture : la suite de l'ancienne
+                                                                        position, pour un fondu enchaîné */
+            long r = src_read(s, s->xf, S->edge);
+            if (r > 0) {
+                s->nxf = r;
+                drop -= r;
+            }
+        }
+        if (drop > 0)
+            src_skip(S, i, drop, scratch);
         s->over++;
         if (!src_live(s) || (av = src_avail(S, i)) < 0)
             goto out;
@@ -543,6 +557,15 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
             if (got > period)
                 got = period;
         }
+        if (got > 0 && s->nxf) {                            /* réserve ramenée d'un coup : fondu enchaîné */
+            long k, n = s->nxf < got ? s->nxf : got;
+            for (k = 0; k < n; k++) {
+                double g = (double)(k + 1) / (double)(n + 1);
+                buf[2 * k] = (int32_t)lrint(s->xf[2 * k] + (buf[2 * k] - (double)s->xf[2 * k]) * g);
+                buf[2 * k + 1] = (int32_t)lrint(s->xf[2 * k + 1] + (buf[2 * k + 1] - (double)s->xf[2 * k + 1]) * g);
+            }
+        }
+        s->nxf = 0;
         if (got > 0 && s->fin < S->edge) {                  /* fondu d'entrée (début, reprise après un manque) */
             long k;
             for (k = 0; k < got && s->fin < S->edge; k++, s->fin++) {
@@ -753,6 +776,8 @@ typedef struct {
     int64_t retry_at, t_corr;
     unsigned long corr, xruns, drops;
     int32_t *tmp, *res;               /* voies extraites ; période d'une trame de plus ou de moins */
+    int32_t *xf;                      /* début de la période jetée (suite du son écrit) : fondu enchaîné ensuite */
+    long nxf;
     void *obuf;
     char why[160];
 } xout_t;
@@ -820,6 +845,7 @@ static void xo_close(xout_t *x)
 static void xo_prime(xout_t *x)
 {
     long left = x->target;
+    x->nxf = 0;                                  /* après le silence : rien à enchaîner */
     memset(x->obuf, 0, (size_t)(x->per + 1) * x->ch * 4);
     while (left > 0) {
         long n = left > (long)x->per ? (long)x->per : left;
@@ -842,6 +868,7 @@ static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_
     if (!x->tmp) {
         x->tmp = calloc(period * x->ch, sizeof(int32_t));
         x->res = calloc((period + 1) * x->ch, sizeof(int32_t));
+        x->xf = calloc((size_t)XF_MAX * x->ch, sizeof(int32_t));
         x->obuf = calloc((period + 1) * x->ch, sizeof(int32_t));
         if (!x->tmp || !x->res || !x->obuf)
             return;
@@ -894,8 +921,17 @@ static void xo_write(xout_t *x, const int32_t *out, unsigned nt, long period, un
     if (snd_pcm_delay(x->pcm, &dl) == 0) {
         if (dl > x->target + 2 * period) {       /* bien trop d'avance (démarrage du DAC principal, à-coup) : une
                                                     période sautée d'un coup plutôt que des centaines de rattrapages */
+            long e = (long)rate * EDGE_MS / 1000;
+            if (e > XF_MAX)
+                e = XF_MAX;
+            if (e > period)
+                e = period;
             x->drops++;
             x->avg = (double)(dl - period);
+            if (x->xf && !x->nxf) {              /* la suite de ce qui a été écrit, pour enchaîner sans saut */
+                memcpy(x->xf, x->tmp, (size_t)e * x->ch * sizeof(int32_t));
+                x->nxf = e;
+            }
             return;
         }
         x->avg += ((double)dl - x->avg) * ((double)period / (0.25 * rate));
@@ -908,6 +944,17 @@ static void xo_write(xout_t *x, const int32_t *out, unsigned nt, long period, un
                 x->avg -= k;
             }
         }
+    }
+    if (x->nxf) {                                /* après une période jetée : fondu enchaîné, pas de saut */
+        long n = x->nxf, j;
+        for (j = 0; j < n; j++) {
+            double g = (double)(j + 1) / (double)(n + 1);
+            for (c = 0; c < x->ch; c++) {
+                double a = x->xf[j * x->ch + c];
+                x->tmp[j * x->ch + c] = (int32_t)lrint(a + (x->tmp[j * x->ch + c] - a) * g);
+            }
+        }
+        x->nxf = 0;
     }
     src = x->tmp;
     if (k) {                                     /* trop d'avance : une trame de moins ; trop peu : une de plus */
@@ -1537,5 +1584,23 @@ int main(int argc, char **argv)
     snd_pcm_drop(dac);
     snd_pcm_close(dac);
     dsp_free(&d);
+    for (z = 0; z < NZ; z++) {                 /* tout est rendu : les essais sous AddressSanitizer voient les fuites */
+        eq_free(&eqp[z]);
+        free(zbuf[z]);
+    }
+    for (i = 0; i < NXO; i++) {
+        free(XO[i].tmp);
+        free(XO[i].res);
+        free(XO[i].xf);
+        free(XO[i].obuf);
+    }
+    if (mainb != outb)
+        free(mainb);
+    free(outb);
+    free(din);
+    free(mbuf[0]);
+    free(mbuf[1]);
+    free(scratch);
+    free(dacbuf);
     return dac_lost ? 1 : 0;   /* 1 : systemd relance le moteur */
 }

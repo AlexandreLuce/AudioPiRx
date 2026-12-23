@@ -138,6 +138,7 @@ class Feeder(threading.Thread):
     def __init__(self, path, kind):
         super().__init__(daemon=True)
         self.wr, self.kind, self.n, self.stop = bus.Writer(path, RATE), kind, 0, False
+        self.burst = 0                                # trames écrites d'un coup en plus (source bien trop en avance)
 
     def frames(self, k):
         if self.kind == "count":
@@ -148,8 +149,10 @@ class Feeder(threading.Thread):
     def run(self):
         t0, step = time.monotonic(), RATE // 100
         while not self.stop:
-            self.wr.write(self.frames(step))
-            self.n += step
+            k, self.burst = step + self.burst, 0
+            t0 -= (k - step) / RATE                    # la cadence reprend ensuite sans attendre
+            self.wr.write(self.frames(k))
+            self.n += k
             d = t0 + self.n / RATE - time.monotonic()
             if d > 0:
                 time.sleep(d)
@@ -343,6 +346,28 @@ try:
     check(k is not None and any(l == B_CONST for l, _ in fr[:100]) and step < 0x2000,
           f"changement de source en jouant : la nouvelle entre en fondu (premier pas {step}, coupure franche : ~{A0})")
     count_ok(fr[-RATE // 2:], "retour à VBAN", 1000)
+
+    # Source bien trop en avance (300 ms d'un coup) : ramenée à sa réserve par un fondu enchaîné, sans saut
+    over0 = next((x.get("over", 0) for x in level().get("sources", []) if x.get("name") == "vban"), 0)
+    fa.burst = RATE * 3 // 10
+    time.sleep(1.0)
+    fr, _ = tail(1.5)
+    over1 = next((x.get("over", 0) for x in level().get("sources", []) if x.get("name") == "vban"), 0)
+    bad = [i for i, (l, r) in enumerate(fr) if l < A0 or abs(r + l) > 1]   # fondu de manque, silence : hors analyse
+    skip = set()
+    for i in bad:
+        skip.update(range(i - 300, i + 301))
+    d = [(i, fr[i][0] - fr[i - 1][0]) for i in range(1, len(fr)) if i not in skip and i - 1 not in skip
+         and fr[i][0] - fr[i - 1][0] != -0xFFFFF]                     # tour du compteur
+    adv = sum(x for _, x in d) - len(d)                                # avance du compteur au-delà d'une par trame
+    big = max((abs(x) for _, x in d), default=0)
+    print(f"info  source rattrapée : {over1 - over0} retour(s) à la réserve, avance {adv} trames, plus grand pas {big}"
+          f"{f', {len(bad)} trame(s) en fondu de manque' if bad else ''}", flush=True)
+    if over1 > over0 and adv > RATE // 20:
+        check(big < 1000, f"source bien trop en avance : retour à la réserve en fondu enchaîné (plus grand pas {big}, "
+              f"saut franc : ~{adv})")
+    else:
+        print("info  retour à la réserve non vu dans la fenêtre (machine trop lente ?) : non vérifié", flush=True)
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)

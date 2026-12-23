@@ -101,10 +101,14 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 - ~~**P1 — Essai de l'API web en CI**~~ Fait (`tests/test_api.py`, 129 vérifications) : chaque GET et POST, refus
   (sans en-tête, sans session, jeton de plugin faux, nom d'hôte), mot de passe, plugins hors catalogue, `.bak`,
   sauvegarde puis restauration à l'identique.
-- **P2 — Page web** : `node --check` du script de la page en CI, puis essai dans un navigateur sans écran
-  (Playwright) : chaque onglet s'affiche sans erreur JavaScript, avec des réponses d'API enregistrées.
-- **P2 — Analyse statique** : `shellcheck install.sh`, `ruff` sur le Python, compilation du moteur avec
-  `-fsanitize=address,undefined` pour les tests, `cppcheck`.
+- **P2 — Page web** : fait, `node --check` du script de la page et des pages des plugins en CI
+  (`tests/check_pages.py`). Reste : essai dans un navigateur sans écran (Playwright), chaque onglet s'affiche sans
+  erreur JavaScript, avec des réponses d'API enregistrées.
+- ~~**P2 — Analyse statique**~~ Fait (job « Analyse statique et sanitizers » de la CI) : `shellcheck install.sh`,
+  `cppcheck`, `ruff` (règles de `ruff.toml`), tests du traitement du son et moteur de bout en bout compilés avec
+  AddressSanitizer + UBSan, fuites comprises (UBSan seul sur le Pi : ASan ne tourne pas avec son noyau). A trouvé : une
+  source bien trop en avance ramenée à sa réserve d'un saut franc (clic), désormais par un fondu enchaîné de 2 ms ; de
+  même pour une période jetée sur une carte supplémentaire.
 - **P3 — Mesure de charge en CI** (temps de calcul par période, pour repérer une régression).
 
 ### Exploitation et publication
