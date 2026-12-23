@@ -45,7 +45,7 @@
 #include "../engine/audiobus.h"
 #include "../engine/sdnotify.h"
 
-#define VERSION      "0.1.0"
+#define VERSION      "0.1.1"
 #define VBAN_HEADER  28
 #define RING         (1u << 16)                  /* trames : 1,4 s à 48 kHz, 0,7 s à 96 kHz */
 #define STATUS_FILE  "/run/audiopirx-vban/status.json"

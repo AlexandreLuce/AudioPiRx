@@ -45,7 +45,7 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopirx-sendspin"))
 BUS_PATH = os.environ.get("AUDIOPIRX_SENDSPIN_BUS", "/run/audiopirx-sendspin/audio")
