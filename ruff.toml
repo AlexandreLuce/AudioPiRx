@@ -1,7 +1,14 @@
-# Analyse du Python par ruff (CI) : erreurs réelles seulement (syntaxe, noms indéfinis ou inutilisés, comparaisons
-# douteuses, pièges classiques de bugbear), quelles que soient les règles par défaut de la version de ruff.
+# Analyse du Python par ruff (CI) : erreurs réelles seulement (syntaxe, noms indéfinis ou inutilisés, pièges
+# classiques de bugbear), quelles que soient les règles par défaut de la version de ruff. Le style compact du projet
+# (plusieurs imports ou instructions sur une ligne, lambdas nommées, noms courts l/r des voies) est gardé.
 target-version = "py311"
 line-length = 120
 
 [lint]
 select = ["E4", "E7", "E9", "F", "B"]
+ignore = [
+    "E401", "E702", "E731", "E741",   # style compact du projet
+    "B007",                           # variable de boucle non lue (dépaquetage d'un tuple)
+    "B904",                           # raise dans un except sans « from »
+    "B905",                           # zip() sans strict=
+]

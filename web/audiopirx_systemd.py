@@ -335,7 +335,7 @@ def show(units, props):
 
 
 if __name__ == "__main__":                          # essai : python3 audiopirx_systemd.py UNITÉ…
-    import sys, json
+    import sys
     u = sys.argv[1:] or ["audiopirx-engine", "audiopirx-web", "audiopirx-dlna"]
     p = ["ActiveState", "SubState", "UnitFileState", "MainPID", "NRestarts", "Result", "ActiveEnterTimestamp",
          "ActiveEnterTimestampMonotonic"]
