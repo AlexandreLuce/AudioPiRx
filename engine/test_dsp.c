@@ -137,11 +137,12 @@ static void test_ways(int slope, const double *e, int ne)
     snprintf(what, sizeof what, "LR%d, %d voies, coupures %.0f…%.0f Hz : somme plate, écart max (dB)", slope / 6,
              ne + 1, e[0], e[ne - 1]);
     check(fabs(worst) < 0.01, what, worst);
-    for (i = 0; i < ne; i++) {
+    for (i = 0; i < ne; i++) {                       /* LR2 : pentes douces, les coupures voisines s'en mêlent */
+        double tol = slope == 12 ? 0.5 : 0.3;
         lo = mag_db(H[i], e[i]);
         hi = mag_db(H[i + 1], e[i]);
-        snprintf(what, sizeof what, "LR%d, coupure %5.0f Hz : voies voisines à −6 dB (±0,3)", slope / 6, e[i]);
-        check(fabs(lo + 6.02) < 0.3 && fabs(hi + 6.02) < 0.3, what, lo);
+        snprintf(what, sizeof what, "LR%d, coupure %5.0f Hz : voies voisines à −6 dB (±%.1f)", slope / 6, e[i], tol);
+        check(fabs(lo + 6.02) < tol && fabs(hi + 6.02) < tol, what, fabs(lo + 6.02) > fabs(hi + 6.02) ? lo : hi);
     }
     lo = mag_db(H[0], e[0] * 4.0);
     hi = mag_db(H[ne], e[ne - 1] / 4.0);
