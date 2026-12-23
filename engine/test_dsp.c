@@ -336,7 +336,7 @@ static simres_t sim_vban(double ppm, double jit_ms, double spike_ms, double spik
     const long P = 128, PK = 256, band = (long)(FS / 1000);
     const double alpha = P / (0.25 * FS);
     reserve_t r;
-    skew_t k;
+    skew_t k = { 0 };
     simres_t o = { 0 };
     uint32_t rng = 12345;
     long j = 0, n, nper = (long)(secs * FS / P), cnt = 0;
