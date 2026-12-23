@@ -1,0 +1,33 @@
+[Unit]
+Description=AudioPiRx : lecteur Sendspin (Music Assistant -> moteur audio)
+After=network-online.target audiopirx-engine.service
+Wants=network-online.target
+
+[Service]
+# SENDSPIN_NAME, SENDSPIN_PORT, SENDSPIN_UNPAIRED, RX_RATE ; SENDSPIN_ENABLED : source en marche ou non (page web)
+Environment=AUDIOPIRX_CONF=/etc/default/audiopirx AUDIOPIRX_LIB=/usr/local/lib/audiopirx PYTHONUNBUFFERED=1
+ExecStart=/opt/audiopirx-sendspin/venv/bin/python /opt/audiopirx-sendspin/audiopirx_sendspin.py
+# Identité, appairages, volume : /var/lib/audiopirx-sendspin ; anneau lu par le moteur : /run/audiopirx-sendspin/audio
+StateDirectory=audiopirx-sendspin
+StateDirectoryMode=0700
+RuntimeDirectory=audiopirx-sendspin
+RuntimeDirectoryMode=0755
+DynamicUser=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+# Dépôt juste à temps toutes les 4 ms : juste sous le moteur et VBAN
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

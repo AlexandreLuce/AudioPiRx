@@ -287,3 +287,77 @@ class Reader:
 
     def __exit__(self, *exc):
         self.close()
+
+
+class Writer:
+    """Écrivain d'un anneau au même format, pour un lecteur de source lu directement par le moteur (Sendspin :
+    /run/audiopirx-sendspin/audio). Un seul écrivain par anneau ; le dossier ne doit être modifiable que par lui.
+
+        wr = bus.Writer("/run/audiopirx-sendspin/audio", 48000)
+        wr.write(frames_bytes)                  # stéréo entrelacée, int32 petit-boutiste
+        wr.heartbeat(bus.RUNNING)               # au moins toutes les 500 ms, RUNNING ou STALL
+        wr.close()
+
+    Le verrou de séquence reste pair : la position (32 bits alignés) est écrite en dernier, d'un seul mot, après les
+    échantillons ; le moteur lit les trames bien après leur écriture (sa réserve), elles sont alors visibles."""
+
+    def __init__(self, path, rate, channels=2, frames=1 << 18):
+        self.path, self.rate, self.channels, self.capacity = path, int(rate), int(channels), int(frames)
+        self.fb = self.channels * 4
+        self.size = HDR + self.capacity * self.fb
+        self.wpos = 0
+        self.state = STALL
+        tmp = f"{path}.tmp"
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        fd = os.open(tmp, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                     | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0), 0o644)
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o644)
+            os.ftruncate(fd, self.size)
+            self._mm = mmap.mmap(fd, self.size)
+        finally:
+            os.close(fd)
+        _FIXED.pack_into(self._mm, 0, MAGIC, VERSION, HDR, self.rate, self.channels, 4, 32, self.capacity, 8192)
+        now = time.monotonic_ns()
+        _VAR.pack_into(self._mm, 40, 0, 0, now, now, STALL, 0, 0, os.getpid())
+        struct.pack_into("<q", self._mm, 80, time.time_ns())
+        os.replace(tmp, path)
+
+    def write(self, data):
+        """Ajoute des trames (octets : stéréo entrelacée int32), puis publie la position."""
+        n = len(data) // self.fb
+        if not n:
+            return
+        mv = memoryview(data)[:n * self.fb]
+        done = 0
+        while done < n:
+            slot = (self.wpos + done) & (self.capacity - 1)
+            k = min(n - done, self.capacity - slot)
+            off = HDR + slot * self.fb
+            self._mm[off:off + k * self.fb] = mv[done * self.fb:(done + k) * self.fb]
+            done += k
+        self.wpos = (self.wpos + n) & M32
+        self.state = RUNNING
+        now = time.monotonic_ns()
+        struct.pack_into("<qqI", self._mm, 48, now, now, RUNNING)
+        _SEQ.pack_into(self._mm, 44, self.wpos)          # position en dernier
+
+    def heartbeat(self, state=None):
+        if state is not None:
+            self.state = state
+        struct.pack_into("<qI", self._mm, 56, time.monotonic_ns(), self.state)
+
+    def close(self):
+        try:
+            self.heartbeat(STOPPED)
+            os.unlink(self.path)
+        except (OSError, ValueError):
+            pass
+        try:
+            self._mm.close()
+        except (BufferError, ValueError):
+            pass

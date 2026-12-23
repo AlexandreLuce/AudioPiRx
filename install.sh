@@ -33,6 +33,7 @@ optional "AirPlay (shairport-sync)" shairport-sync
 optional "DLNA (gmediarender)" gmediarender gstreamer1.0-alsa gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav
 optional "Bluetooth (bluez-alsa)" bluez bluez-alsa-utils python3-dbus python3-gi
+optional "Sendspin (environnement Python)" python3-venv python3-numpy
 # Les paquets lancent leur propre service, sur la carte par défaut : AudioPiRx lance les siens à la place
 for s in snapclient shairport-sync gmediarender bluealsa-aplay; do
     systemctl disable --now "$s" 2>/dev/null || true
@@ -139,6 +140,19 @@ done
 find /opt/audiopirx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopirx-web/plugins
 
+# Lecteur Sendspin : aiosendspin (versions figées, celles de Music Assistant) dans son propre environnement ;
+# numpy du système pour le volume
+if command -v python3 >/dev/null && python3 -c 'import venv' 2>/dev/null; then
+    install -d /opt/audiopirx-sendspin /usr/local/lib/audiopirx
+    install -m 644 engine/audiopirx_bus.py /usr/local/lib/audiopirx/
+    install -m 755 sendspin/audiopirx_sendspin.py /opt/audiopirx-sendspin/
+    install -m 644 sendspin/requirements.txt /opt/audiopirx-sendspin/
+    [ -x /opt/audiopirx-sendspin/venv/bin/python ] || python3 -m venv --system-site-packages /opt/audiopirx-sendspin/venv
+    /opt/audiopirx-sendspin/venv/bin/pip install -q --disable-pip-version-check \
+        --extra-index-url https://www.piwheels.org/simple -r /opt/audiopirx-sendspin/requirements.txt \
+        || echo "ATTENTION : aiosendspin non installé (accès internet ?) ; relancer plus tard."
+fi
+
 # 9. Services
 for u in systemd/*.service; do
     [ "$(basename "$u")" = audiopirx-bluetooth.service ] && [ -f /etc/systemd/system/audiopirx-bluetooth.service ] && continue
@@ -159,6 +173,7 @@ source_unit VBAN_ENABLED audiopirx-vban audiopirx-vban
 source_unit SNAPCAST_ENABLED snapclient audiopirx-snapcast
 source_unit AIRPLAY_ENABLED shairport-sync audiopirx-airplay
 source_unit DLNA_ENABLED gmediarender audiopirx-dlna
+source_unit SENDSPIN_ENABLED /opt/audiopirx-sendspin/venv/bin/python audiopirx-sendspin
 if grep -q '^BLUETOOTH_ENABLED=1' /etc/default/audiopirx && command -v bluealsa-aplay >/dev/null; then
     rfkill unblock bluetooth 2>/dev/null || true
     systemctl restart "$BAUNIT" 2>/dev/null || true

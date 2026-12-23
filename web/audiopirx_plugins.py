@@ -37,7 +37,7 @@ ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", 
 ENV_PREFIXES = ("AUDIOPIRX_", "PYTHON", "LD_", "LC_", "SYSTEMD_")
 GROUPS = ("audio", "gpio", "i2c", "spi", "dialout", "video")
 # Parties de l'API de la page web qu'un plugin peut piloter (champ « api » de plugin.json), avec un jeton à lui
-APIS = ("eq", "plugins")
+APIS = ("eq", "plugins", "zones")
 # Supports où un plugin peut écrire en plus de son dossier (champ « storage » de plugin.json) : clé ou disque USB,
 # monté par la page web dans /media/audiopirx/usb (audiopirx_storage.py), ouvert au groupe audiopirx-usb
 STORAGE = ()                                  # pas encore de clé USB pour les plugins (feuille de route)

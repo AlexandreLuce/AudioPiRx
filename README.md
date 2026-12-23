@@ -4,17 +4,21 @@
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Raspberry Pi 3 à 5](https://img.shields.io/badge/Raspberry%20Pi-3%20%C2%B7%204%20%C2%B7%205%20%C2%B7%20Zero%202-c51a4a?logo=raspberrypi&logoColor=white)
 ![Raspberry Pi OS trixie](https://img.shields.io/badge/Raspberry%20Pi%20OS-trixie-a22846)
-![Music Assistant](https://img.shields.io/badge/Music%20Assistant-Snapcast%20%C2%B7%20AirPlay%20%C2%B7%20DLNA-18bcf2)
+![Music Assistant](https://img.shields.io/badge/Music%20Assistant-Sendspin%20%C2%B7%20Snapcast%20%C2%B7%20AirPlay%20%C2%B7%20DLNA-18bcf2)
 ![Sorties](https://img.shields.io/badge/sorties-2%20%C3%A0%208%20voies%20%C2%B7%20S%2FPDIF%20%C2%B7%20AC--3%205.1-2dd4bf)
 
 **Le pendant d'[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx) : le son du réseau vers vos enceintes.** Un
-Raspberry Pi et un DAC reçoivent VBAN (AudioPiTx, Voicemeeter), Snapcast et Music Assistant, AirPlay, DLNA et
-Bluetooth, et les envoient vers 2 à 8 voies. En stéréo, en mono, en système actif 2, 3 ou 4 voies filtré sur le Pi,
+Raspberry Pi et un DAC reçoivent VBAN (AudioPiTx, Voicemeeter), Music Assistant (Sendspin), Snapcast, AirPlay, DLNA
+et Bluetooth, et les envoient vers 2 à 8 voies. En stéréo, en mono, en système actif 2, 3 ou 4 voies filtré sur le Pi,
 avec un caisson, ou en plusieurs **zones** : Music Assistant dans le salon sur une paire de voies, le téléphone en
 Bluetooth sur la terrasse sur une autre, en même temps.
 
 <p align="center">
-  <img src="docs/img/interface-sortie.png" width="780" alt="AudioPiRx, onglet Sortie : modèles, matrice de sortie (zone 1 Snapcast en 2 voies avec caisson, zone 2 Bluetooth sur la paire 3), réglages d'une voie et réponse des filtres Linkwitz-Riley">
+  <img src="docs/img/interface-mixage.png" width="780" alt="AudioPiRx, onglet Mixage : zones affichées, zone 1 (Sendspin mélangé au Bluetooth, crossfader, master et vumètres), zone 2 AirPlay">
+</p>
+<p align="center">
+  <img src="docs/img/interface-egaliseurs.png" width="385" alt="AudioPiRx, onglet Mixage : égaliseurs paramétrique et 10 bandes en boutons rotatifs et faders">
+  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie : modèles, matrice de sortie, réglages d'une voie et réponse des filtres Linkwitz-Riley">
 </p>
 
 > **Version 0.1 (préversion), pas encore essayée sur un Raspberry Pi.** Le traitement du son et la latence sont
@@ -24,11 +28,17 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 
 ## Points forts
 
-- 📡 **Toutes les sources, une seule sortie** : VBAN (AudioPiTx, Voicemeeter, Music Assistant), Snapcast
+- 📡 **Toutes les sources, une seule sortie** : **Sendspin** (le lecteur natif de Music Assistant, synchronisé avec
+  ses autres lecteurs, son intact lu directement par le moteur), VBAN (AudioPiTx, Voicemeeter), Snapcast
   (multipièce synchronisé, Music Assistant), AirPlay (iPhone, Mac), DLNA (Windows, BubbleUPnP, Music Assistant),
   Bluetooth (A2DP, appairage sans code). La dernière source qui se met à jouer prend la main.
 - 🏠 **Jusqu'à 4 zones en même temps** : chaque zone écoute sa source (auto ou imposée), a son volume, et alimente
   ses voies du DAC. Exemple : zone 1 Music Assistant par Snapcast sur les voies 1-2, zone 2 Bluetooth sur les voies 3-4.
+- 🎚️ **Console de mixage** (onglet Mixage, dans le style de la console d'AudioPiTx) : par zone, une platine A, une
+  platine B (seconde source mélangée, par exemple les annonces d'un téléphone sur la musique), un crossfader de DJ, un
+  fader master gradué en dB, des vumètres et la sourdine ; égaliseurs en boutons rotatifs et faders, en service zone
+  par zone. Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en
+  10 ms, source retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage.
 - 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
   (passe-haut, passe-bas), son gain, son retard (alignement temporel, au 1/48 de ms), sa polarité et un filtre
   subsonique. Filtres **Linkwitz-Riley** 12, 24 ou 48 dB/octave, découpés en arbre : la somme des voies reste plate.
@@ -44,7 +54,8 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 - 🧩 **Plugins** (mêmes plugins et même kit qu'AudioPiTx) : égaliseur paramétrique 4 bandes, égaliseur 10 bandes,
   analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
   Assistant quand le son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un
-  service isolé.
+  service isolé. **Surface MIDI** : un contrôleur USB (MPK mini, APC mini, nanoKONTROL2, Launch Control XL,
+  X-Touch…) règle les volumes, les sources, le crossfader et les égaliseurs.
 - 🪶 **Léger et réglé en direct** : moteur en C, page web sans dépendance, réglages appliqués sans clic (fondus de
   10 ms), enregistrés 2 s après le dernier changement (peu d'écritures sur la carte SD).
 
@@ -137,6 +148,14 @@ leur coupure. Alignez les haut-parleurs avec le retard (1 ms = 34 cm).
 **Ampli home-cinéma par câble optique** : `RX_OUTPUT=ac3`, `RX_CHANNELS=6`, `SPDIF_CARD=<carte>` dans
 `/etc/default/audiopirx`, `sudo ./install.sh`, puis modèle « 2.1 » et coupure du caisson à votre goût.
 
+**Music Assistant avec Sendspin** : laissez `SENDSPIN_ENABLED=1` ; Music Assistant trouve le lecteur seul (nom
+`SENDSPIN_NAME`) et le synchronise avec ses autres lecteurs Sendspin. Le son arrive à la fréquence du moteur, sans
+rééchantillonnage ni Loopback, et sort à l'heure demandée par le serveur (environ 33 ms de retard dans AudioPiRx,
+compensés par Music Assistant). Volume et sourdine de Music Assistant sont appliqués sur le Pi.
+
+**Annonces sur la musique** : onglet Mixage, zone 1, platine B sur « Bluetooth » : le téléphone se mélange à la
+musique ; le bouton Niveau B ou le crossfader dosent les deux.
+
 **Liaison AudioPiTx → AudioPiRx** (platine vinyle dans une autre pièce) : VBAN à 48 kHz des deux côtés ; le flux part
 en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
 
@@ -155,6 +174,7 @@ d'AudioPiTx.
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
 | WLED Audio Sync           | rubans LED au rythme de la musique                                               |
+| Surface de contrôle MIDI  | volumes, sourdines, sources A et B, crossfader des zones, égaliseurs, préréglages |
 
 ## Fichiers
 
@@ -166,6 +186,8 @@ d'AudioPiTx.
 | `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |
 | `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
 | `/run/audiopirx-vban/audio`          | VBAN direct                                                             |
+| `/run/audiopirx-sendspin/audio`      | Sendspin, déposé juste à temps par le lecteur                           |
+| `/var/lib/audiopirx-sendspin`        | identité, appairages et volume du lecteur Sendspin                      |
 
 ## Dépannage
 

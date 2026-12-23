@@ -9,13 +9,13 @@ essayé sur diverses configurations. D'ici là, les versions sont numérotées 0
 - [ ] **1. Premiers essais sur Raspberry Pi** (DAC I2S stéréo, Pi 3, 4 et 5)
 - [ ] **2. Réglage du rattrapage d'horloge et de la latence**
 - [ ] **3. Sortie optique multicanal AC-3 5.1**
-- [ ] **4. Lecteur Sendspin pour Music Assistant**
+- [x] **4. Lecteur Sendspin pour Music Assistant** (reste : essais avec Music Assistant)
 - [ ] **5. Spotify Connect (librespot)**
 - [ ] **6. Rééchantillonneur fin pour VBAN direct**
 - [ ] **7. DAC 8 voies et cartes USB multicanal**
 - [ ] **8. Relecture des plugins repris d'AudioPiTx**
 - [ ] **9. Plugins propres au récepteur** (relais d'ampli, MIDI, enregistreur)
-- [ ] **10. Égaliseurs par zone et par voie**
+- [ ] **10. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone)
 - [ ] **11. Wiki de documentation**
 
 ---
@@ -52,8 +52,10 @@ automatiques (CI), le reste doit l'être sur un Pi.
 
 ## 4. Lecteur Sendspin pour Music Assistant
 
-Le protocole de Music Assistant (déjà émis par AudioPiTx) : lecteur Sendspin vers la sous-voie 6 du Loopback,
-synchronisé, volume piloté depuis Music Assistant.
+Fait : lecteur `sendspin/audiopirx_sendspin.py` (aiosendspin, rôle player), PCM à la fréquence du moteur, dépôt
+juste à temps dans `/run/audiopirx-sendspin/audio` lu directement par le moteur, volume et sourdine de Music
+Assistant, appairage depuis l'onglet Statut. À faire : essais avec Music Assistant (synchronisation avec d'autres
+lecteurs, réserve minimale de 25 ms à affiner), FLAC si le réseau est faible.
 
 ## 5. Spotify Connect (librespot)
 
@@ -78,13 +80,14 @@ zones (aujourd'hui, les plugins voient la zone 1).
 ## 9. Plugins propres au récepteur
 
 - relais ou prise connectée de l'ampli (allumé quand une zone joue) ;
-- surface MIDI (volumes des zones, coupures) ;
+- ~~surface MIDI~~ : fait (plugin `midi`, repris d'AudioPiTx : zones, crossfader, égaliseurs) ; à essayer avec de
+  vrais contrôleurs ;
 - enregistreur du son reçu (clé USB).
 
 ## 10. Égaliseurs par zone et par voie
 
-Aujourd'hui les égaliseurs traitent toutes les zones avec les mêmes réglages. À faire : égaliseur par zone, et
-correction de pièce par voie de sortie (paramétrique ou FIR).
+Les égaliseurs se mettent en service zone par zone (onglet Mixage), avec les mêmes réglages partout. À faire :
+réglages propres à chaque zone, et correction de pièce par voie de sortie (paramétrique ou FIR).
 
 ## 11. Wiki de documentation
 

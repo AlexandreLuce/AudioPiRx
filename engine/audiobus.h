@@ -308,6 +308,32 @@ static inline void bus_snapshot(const bus_hdr_t *h, bus_snap_t *s)
     __atomic_thread_fence(__ATOMIC_ACQUIRE);       /* échantillons lus après la position */
 }
 
+/* Comme bus_snapshot, mais renonce après max_tries essais (écrivain arrêté en pleine mise à jour de l'en-tête) :
+ * renvoie 0 sans attendre. Pour le moteur, qui ne doit jamais rester bloqué sur un anneau d'un autre programme. */
+static inline int bus_snapshot_try(const bus_hdr_t *h, bus_snap_t *s, int max_tries)
+{
+    uint32_t s1, s2;
+    int tries;
+    for (tries = 0; tries < max_tries; tries++) {
+        s1 = __atomic_load_n(&h->seq, __ATOMIC_ACQUIRE);
+        if (s1 & 1)
+            continue;
+        s->wpos = __atomic_load_n(&h->wpos, __ATOMIC_RELAXED);
+        s->t_ns = h->t_ns;
+        s->hb_ns = h->hb_ns;
+        s->state = h->state;
+        s->disc = h->disc;
+        s->disc_pos = h->disc_pos;
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+        s2 = __atomic_load_n(&h->seq, __ATOMIC_RELAXED);
+        if (s1 == s2) {
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static inline const int32_t *bus_rslot(const busr_t *r, uint32_t pos)
 {
     return r->data + (size_t)(pos & (r->h->capacity - 1)) * r->h->channels;

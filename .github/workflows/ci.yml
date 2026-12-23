@@ -22,8 +22,10 @@ jobs:
         run: ./audiopirx-engine -h && ./audiopirx-vban -h
       - name: Page web
         run: python3 tests/test_web.py
-      - name: Python (page web, plugins, agent Bluetooth)
-        run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py
+      - name: Anneau partagé écrit en Python (lecteur Sendspin)
+        run: python3 tests/test_bus.py
+      - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)
+        run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py sendspin/*.py
       - name: Manifestes des plugins
         run: for f in plugins/*/plugin.json plugins/*/codes.json; do [ -f "$f" ] && python3 -m json.tool "$f" > /dev/null || exit 1; done
       - name: Scripts shell

@@ -27,6 +27,8 @@ DSP_LIVE, DSP_SAVED = os.path.join(RUN, "dsp"), os.environ.get("AUDIOPIRX_DSP_SA
 EQ_LIVE, EQ_SAVED = os.path.join(RUN, "eq"), os.environ.get("AUDIOPIRX_EQ_SAVED", "/etc/default/audiopirx-eq")
 LEVEL = os.environ.get("AUDIOPIRX_LEVEL", "/dev/shm/audiopirx-level")
 VBAN_STATUS = "/run/audiopirx-vban/status.json"
+SENDSPIN_STATUS = "/dev/shm/audiopirx-sendspin.json"
+SENDSPIN_CMD = os.path.join(RUN, "sendspin-cmd")     # appairage : lu par audiopirx-sendspin (sans droits)
 
 EXTRA_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("AUDIOPIRX_WEB_HOSTS", "").split(",") if h.strip()}
 HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".box", ".fritz.box")
@@ -40,6 +42,8 @@ SOURCES = {
     "snapcast": ("Snapcast", "SNAPCAST_ENABLED", ["audiopirx-snapcast"], "/usr/bin/snapclient"),
     "airplay": ("AirPlay", "AIRPLAY_ENABLED", ["audiopirx-airplay"], "/usr/bin/shairport-sync"),
     "dlna": ("DLNA / UPnP", "DLNA_ENABLED", ["audiopirx-dlna"], "/usr/bin/gmediarender"),
+    "sendspin": ("Sendspin (Music Assistant)", "SENDSPIN_ENABLED", ["audiopirx-sendspin"],
+                 "/opt/audiopirx-sendspin/venv/bin/python"),
     "bluetooth": ("Bluetooth", "BLUETOOTH_ENABLED", ["audiopirx-btagent", "audiopirx-bluetooth"], "/usr/bin/bluealsa-aplay"),
 }
 SERVICES = ["audiopirx-engine", "audiopirx-web"] + [u for s in SOURCES.values() for u in s[2]]
@@ -52,6 +56,12 @@ DSPDEF = {"zones": ("ZONES", "int", (1, NZONES), 1), "xo_slope": ("XO_SLOPE", "c
 for _z in range(1, NZONES + 1):
     DSPDEF[f"zone{_z}_source"] = (f"ZONE{_z}_SOURCE", "choice", ["auto"] + list(SOURCES), "auto")
     DSPDEF[f"zone{_z}_volume_db"] = (f"ZONE{_z}_VOLUME_DB", "num", (-80, 0), 0.0)
+    DSPDEF[f"zone{_z}_mix_source"] = (f"ZONE{_z}_MIX_SOURCE", "choice", ["none"] + list(SOURCES), "none")
+    DSPDEF[f"zone{_z}_mix_a_db"] = (f"ZONE{_z}_MIX_A_DB", "num", (-80, 0), 0.0)
+    DSPDEF[f"zone{_z}_mix_b_db"] = (f"ZONE{_z}_MIX_B_DB", "num", (-80, 0), 0.0)
+    DSPDEF[f"zone{_z}_eq"] = (f"ZONE{_z}_EQ", "flag", None, 1)
+# Réglages des zones que les plugins peuvent changer (droit « zones ») : source, volume, mixage, égaliseurs
+ZONE_KEYS = {k for k in DSPDEF if k.startswith("zone") and k[4:5].isdigit()}
 for _o in range(1, NOUT + 1):
     DSPDEF[f"out{_o}_zone"] = (f"OUT{_o}_ZONE", "int", (1, NZONES), 1)
     DSPDEF[f"out{_o}_src"] = (f"OUT{_o}_SRC", "choice", ["L", "R", "M", "off"], "L" if _o == 1 else "R" if _o == 2 else "off")
@@ -261,6 +271,7 @@ def status():
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
     return {"version": VERSION, "name": conf.get("RX_NAME", "AudioPiRx"), "host": os.uname().nodename,
             "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
+            "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
             "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
             "output": conf.get("RX_OUTPUT", "i2s"), "channels": int(clean_num(conf.get("RX_CHANNELS"), 1, NOUT, 2))}
@@ -299,6 +310,7 @@ class H(BaseHTTPRequestHandler):
     server_version = "AudioPiRx"
     # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json)
     PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
+                  ("GET", "/api/zones"): "zones", ("POST", "/api/zones"): "zones",
                   ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins"}
 
     def log_message(self, *a):
@@ -383,6 +395,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, read_dsp())
             if path == "/api/eq":
                 return self.send(200, read_eq())
+            if path == "/api/level":          # vumètres de la console (Mixage) : relevé du moteur seul, léger
+                return self.send(200, read_json(LEVEL, max_age=2.5) or {})
+            if path == "/api/zones":
+                d = read_dsp()
+                return self.send(200, {k: v for k, v in d.items() if k in ZONE_KEYS or k == "zones"})
             if path == "/api/plugins":
                 return self.send(200, plugins.listing_for_plugins() if self.plugin_api else plugins.listing())
             if path == "/api/console":
@@ -413,6 +430,23 @@ class H(BaseHTTPRequestHandler):
                     v = dsp_clean(v)
                     DSPSTORE.set(v)
                 return self.send(200, v)
+            if self.path == "/api/zones":       # page Mixage, plugins (MIDI) : réglages des zones seulement
+                with LOCK:
+                    v = read_dsp()
+                    v.update({k: x for k, x in body.items() if k in ZONE_KEYS})
+                    v = dsp_clean(v)
+                    DSPSTORE.set(v)
+                return self.send(200, {k: x for k, x in v.items() if k in ZONE_KEYS or k == "zones"})
+            if self.path == "/api/sendspin":
+                cmd = body.get("cmd")
+                if cmd not in ("pair", "cancel"):
+                    return self.send(400, {"error": "cmd : pair ou cancel"})
+                tmp = SENDSPIN_CMD + ".tmp"            # fichier nouveau à chaque demande (autre inode)
+                with open(tmp, "w") as f:
+                    f.write(cmd + "\n")
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, SENDSPIN_CMD)
+                return self.send(200, {"ok": True})
             if self.path == "/api/eq":
                 with LOCK:                     # page et plugins à la fois : aucun changement perdu
                     eq = read_eq()

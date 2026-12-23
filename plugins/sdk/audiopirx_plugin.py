@@ -119,7 +119,8 @@ class ApiError(Exception):
 
 def api(method, path, body=None, timeout=3.0):
     """Appel de l'API de la page web d'AudioPiRx (JSON). Les droits viennent du champ "api" de plugin.json :
-    "eq" (GET et POST /api/eq), "plugins" (GET /api/plugins, POST /api/plugins action « command »). Sans mot de
+    "eq" (GET et POST /api/eq), "plugins" (GET /api/plugins, POST /api/plugins action « command »), "zones" (GET et
+    POST /api/zones : source, volume et mixage des zones). Sans mot de
     passe sur la page web, tout est ouvert ; avec, seul ce qui est déclaré passe."""
     hdr = {"X-AudioPiRx": "1", "Content-Type": "application/json"}
     if API_TOKEN:
@@ -202,6 +203,18 @@ def set_eq(**patch):
     """Change des réglages de l'égaliseur (mêmes clés que eq()), appliqués en direct et sans clic ; renvoie les
     réglages complets (bornés par la page web). Pas plus de 20 appels par seconde."""
     return api("POST", "/api/eq", patch)
+
+
+def zones():
+    """Réglages des zones (droit « zones ») : zones (nombre), zoneN_source (auto ou une source), zoneN_volume_db,
+    zoneN_mix_source (none ou une source), zoneN_mix_a_db, zoneN_mix_b_db, zoneN_eq."""
+    return api("GET", "/api/zones")
+
+
+def set_zones(**patch):
+    """Change des réglages des zones (mêmes clés que zones()), appliqués en direct, sans clic (rampe de 10 ms) ;
+    renvoie les réglages complets. Pas plus de 20 appels par seconde."""
+    return api("POST", "/api/zones", patch)
 
 
 def plugins():

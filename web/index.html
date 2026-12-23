@@ -5,18 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AudioPiRx</title>
 <style>
-:root { --bg:#0f1419; --card:#182029; --line:#2a3542; --txt:#e6edf3; --dim:#8b98a5; --acc:#2dd4bf; --warn:#fbbf24; --bad:#f87171; }
+:root { --bg:#0a0f1c; --card:rgba(255,255,255,.045); --line:rgba(255,255,255,.09); --in:rgba(0,0,0,.25); --txt:#e8ecf4; --dim:#8a94a8; --faint:#5d677c;
+  --acc:#2dd4bf; --acc2:#38bdf8; --warn:#eab308; --bad:#ef4444; --mono:ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace; color-scheme:dark; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-header { display:flex; align-items:center; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-h1 { margin:0; font-size:20px; font-weight:650; } h1 span { color:var(--acc); }
+body { margin:0; min-height:100vh; color:var(--txt); font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%, rgba(45,212,191,.13), transparent 60%), radial-gradient(900px 500px at 110% 10%, rgba(56,189,248,.10), transparent 60%), var(--bg); background-attachment:fixed; }
+header { display:flex; align-items:center; gap:14px; padding:20px 18px 0; flex-wrap:wrap; max-width:1180px; margin:0 auto; }
+.logo { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; flex:none; background:linear-gradient(135deg, var(--acc), var(--acc2)); box-shadow:0 6px 24px rgba(45,212,191,.25); }
+.logo svg { width:26px; height:26px; }
+h1 { margin:0; font-size:22px; font-weight:800; letter-spacing:.2px; } h1 span { background:linear-gradient(135deg, var(--acc), var(--acc2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
 .sub { color:var(--dim); font-size:13px; }
-nav { display:flex; gap:4px; margin-left:auto; flex-wrap:wrap; }
-nav button { background:none; border:1px solid transparent; color:var(--dim); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
-nav button.on { color:var(--txt); border-color:var(--line); background:var(--card); }
+nav { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; padding:5px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+nav button { background:none; border:0; color:var(--dim); padding:9px 16px; border-radius:10px; cursor:pointer; font:600 15px system-ui, sans-serif; transition:.2s; } nav button:hover { color:var(--txt); }
+nav button.on { color:var(--txt); background:rgba(255,255,255,.09); }
 main { max-width:1180px; margin:0 auto; padding:18px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); }
 section.tab { display:contents; } section.tab[hidden] { display:none; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; min-width:0; backdrop-filter:blur(8px); }
 .card h2 { margin:0 0 12px; font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .wide { grid-column:1 / -1; }
 .row { display:flex; align-items:center; gap:10px; margin:8px 0; flex-wrap:wrap; }
@@ -28,8 +32,8 @@ input[type=range] { flex:1; min-width:80px; accent-color:var(--acc); }
 .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; flex-wrap:wrap; }
 .seg button { background:none; border:none; color:var(--dim); padding:6px 11px; cursor:pointer; font:inherit; }
 .seg button.on { background:var(--acc); color:#04201c; font-weight:600; }
-.btn { background:#22303d; border:1px solid var(--line); color:var(--txt); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
-.btn:hover { border-color:var(--acc); } .btn.pri { background:var(--acc); color:#04201c; border-color:var(--acc); font-weight:600; }
+.btn { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--txt); padding:7px 13px; border-radius:10px; cursor:pointer; font:700 13px system-ui, sans-serif; transition:.2s; }
+.btn:hover { filter:brightness(1.2); } .btn.pri { background:linear-gradient(135deg, var(--acc), var(--acc2)); color:#06231f; border:0; }
 .btn[disabled] { opacity:.4; cursor:default; }
 .dot { width:9px; height:9px; border-radius:50%; background:#4b5563; display:inline-block; flex:none; }
 .dot.ok { background:#34d399; } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); } .dot.play { background:var(--acc); box-shadow:0 0 8px var(--acc); }
@@ -64,16 +68,172 @@ pre { background:#0b1015; padding:10px; border-radius:8px; max-height:260px; ove
 .err { color:var(--bad); } .muted { color:var(--dim); }
 .geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
 .geq input { writing-mode:vertical-lr; direction:rtl; height:120px; width:24px; min-width:0; flex:none; }
+/* ---------- Mixage : console, comme celle d'AudioPiTx (cartes déplaçables et repliables, boutons rotatifs, faders) */
+#tab-mix { grid-column:1 / -1; display:flex; flex-direction:column; gap:16px; } #tab-mix[hidden] { display:none; }
+#tab-mix > .card { position:relative; margin:0; padding:20px; border-radius:18px; }
+.chead { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+.chead h2 { margin:0; position:relative; font-size:13px; text-transform:uppercase; letter-spacing:1.2px; color:var(--dim); font-weight:600; }
+.chead h2 .zn { color:var(--z); }
+.tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.grip { position:absolute; left:-20px; top:50%; width:20px; height:40px; margin-top:-20px; padding:0; border:0; border-radius:8px; background:none;
+  display:grid; place-items:center; color:var(--faint); cursor:grab; touch-action:none; opacity:.55; transition:opacity .2s, color .2s; }
+.grip svg { width:8px; height:14px; }
+@media (hover:hover) { .grip { opacity:0; } #tab-mix > .card:hover .grip { opacity:.8; } }
+#tab-mix .grip:hover, #tab-mix .grip:focus-visible, #tab-mix.sorting .grip { opacity:1; color:var(--txt); }
+h2.ctog { cursor:pointer; user-select:none; -webkit-user-select:none; transition:color .2s; } h2.ctog:hover { color:var(--txt); }
+.cfold { display:inline-grid; place-items:center; width:16px; height:16px; margin:0 7px 0 -2px; padding:0; border:0; border-radius:5px; background:none; color:inherit; cursor:pointer; vertical-align:-3px; }
+.cfold svg { width:14px; height:14px; transition:transform .2s; } .folded .cfold svg { transform:rotate(-90deg); }
+#tab-mix > .card.folded > :not(.chead), #tab-mix.sorting > .card > :not(.chead) { display:none; }
+#tab-mix > .card.folded, #tab-mix.sorting > .card { padding-top:12px; padding-bottom:12px; }
+#tab-mix > .card.folded > .chead, #tab-mix.sorting > .card > .chead { margin:0; }
+#tab-mix.sorting { user-select:none; -webkit-user-select:none; }
+#tab-mix > .card.drag { z-index:5; background:#151c2b; border-color:color-mix(in srgb, var(--acc) 45%, var(--line)); box-shadow:0 18px 44px -14px rgba(0,0,0,.85); }
+#tab-mix > .card.drag .grip { color:var(--acc); }
+body.grabbing, body.grabbing * { cursor:grabbing !important; }
+#tab-mix > .card.zcard { border-top:3px solid var(--z); }
+.mixbar { display:flex; align-items:center; gap:10px 12px; flex-wrap:wrap; padding:10px 16px; border-radius:14px; background:var(--card); border:1px solid var(--line); }
+.mixbar > span { font-size:13px; text-transform:uppercase; letter-spacing:1.2px; color:var(--dim); font-weight:600; margin-right:4px; }
+.zchip { --z:var(--acc); display:inline-flex; align-items:center; gap:8px; padding:6px 13px; border-radius:999px; border:1px solid var(--line); background:var(--in);
+  color:var(--dim); font:600 13px system-ui, sans-serif; cursor:pointer; transition:.2s; }
+.zchip::before { content:""; width:8px; height:8px; border-radius:50%; background:#3a4252; transition:.2s; }
+.zchip small { font:500 11px var(--mono); color:var(--faint); }
+.zchip[aria-pressed=true] { color:var(--txt); border-color:color-mix(in srgb, var(--z) 60%, var(--line)); box-shadow:0 0 12px color-mix(in srgb, var(--z) 22%, transparent); }
+.zchip[aria-pressed=true]::before { background:var(--z); box-shadow:0 0 7px var(--z); }
+.zchip[aria-pressed=true] small { color:var(--dim); }
+.mixbar .btn { margin-left:auto; }
+/* interrupteurs, voyants, préréglages, kill */
+.sw { display:inline-flex; align-items:center; gap:10px; border:0; background:none; padding:0; cursor:pointer; font:600 14px system-ui, sans-serif; color:var(--txt); }
+.sw i { position:relative; width:46px; height:26px; border-radius:13px; background:var(--in); border:1px solid var(--line); transition:.2s; flex:none; }
+.sw i::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle at 50% 30%, #a3adbf, #4b5568); transition:.2s; }
+.sw[aria-checked=true] i { background:rgba(234,179,8,.22); border-color:var(--warn); }
+.sw[aria-checked=true] i::after { transform:translateX(20px); background:radial-gradient(circle at 50% 30%, #fff4c2, var(--warn)); box-shadow:0 0 9px var(--warn); }
+.sw.go[aria-checked=true] i { background:color-mix(in srgb, var(--z, var(--acc)) 22%, transparent); border-color:var(--z, var(--acc)); }
+.sw.go[aria-checked=true] i::after { background:radial-gradient(circle at 50% 30%, #fff, var(--z, var(--acc))); box-shadow:0 0 9px var(--z, var(--acc)); }
+.led { --c:var(--acc); display:inline-flex; align-items:center; gap:5px; flex:none; padding:4px 8px; border-radius:999px; border:1px solid var(--line); background:var(--in);
+  font:700 10px/1 system-ui, sans-serif; letter-spacing:.08em; color:var(--dim); cursor:pointer; transition:.2s; }
+.led::before { content:""; width:7px; height:7px; border-radius:50%; background:#3a4252; transition:.2s; }
+.led[aria-checked=true] { color:var(--txt); } .led[aria-checked=true]::before { background:var(--c); box-shadow:0 0 7px var(--c); }
+.led[aria-checked=false] { color:#fde047; border-color:rgba(234,179,8,.45); }
+.hpre { display:flex; align-items:center; padding:2px; gap:2px; border-radius:9px; background:var(--in); border:1px solid var(--line); }
+.hpre button { border:1px solid transparent; background:none; padding:5px 0; min-width:28px; border-radius:7px; cursor:pointer; color:var(--dim); font:700 12px var(--mono); }
+.hpre button:hover { color:var(--txt); background:rgba(255,255,255,.06); }
+.kill { width:100%; max-width:156px; padding:8px 0; border-radius:9px; border:1px solid rgba(239,68,68,.35); background:rgba(239,68,68,.06);
+  color:#fca5a5; font:800 11px/1 system-ui, sans-serif; letter-spacing:.22em; cursor:pointer; transition:.15s; text-transform:uppercase; }
+.kill:hover { background:rgba(239,68,68,.14); }
+.kill[aria-pressed=true] { background:var(--bad); color:#fff; border-color:var(--bad); box-shadow:0 0 16px rgba(239,68,68,.55); }
+.shape { display:flex; width:100%; max-width:156px; padding:2px; border-radius:9px; background:var(--in); border:1px solid var(--line); }
+.shape button, .shape span { flex:1; border:0; background:none; padding:5px 0; border-radius:7px; font:600 11px/1.2 system-ui, sans-serif; color:var(--dim); cursor:pointer; text-align:center; }
+.shape button[aria-pressed=true] { background:rgba(255,255,255,.1); color:var(--txt); } .shape span { color:var(--faint); cursor:default; }
+.byptag { display:none; margin-left:8px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; background:rgba(234,179,8,.15); color:#fde047; }
+.byp .byptag { display:inline-block; }
+/* boutons rotatifs */
+.kw { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
+.knob { position:relative; width:96px; height:96px; border-radius:50%; touch-action:none; cursor:ns-resize; outline:none; flex:none; }
+.knob.sm { width:56px; height:56px; }
+.knob svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.knob .trk { fill:none; stroke:rgba(0,0,0,.55); stroke-width:7; stroke-linecap:round; }
+.knob .val { fill:none; stroke:var(--c); stroke-width:4; stroke-linecap:round; filter:drop-shadow(0 0 3px var(--c)); }
+.knob.sm .trk { stroke-width:8; } .knob.sm .val { stroke-width:5; }
+.knob .tk { stroke:rgba(255,255,255,.2); stroke-width:1.6; stroke-linecap:round; } .knob .tk.z { stroke:rgba(255,255,255,.7); }
+.knob .cap { position:absolute; inset:17%; border-radius:50%;
+  background:radial-gradient(circle at 50% 28%, rgba(255,255,255,.2), transparent 60%), repeating-conic-gradient(#28344a 0 4deg, #141b28 4deg 8deg);
+  box-shadow:0 6px 14px rgba(0,0,0,.6), 0 0 0 3px #0b111d, 0 0 0 4px rgba(255,255,255,.09); }
+.knob .cap::after { content:""; position:absolute; inset:15%; border-radius:50%; background:radial-gradient(circle at 50% 25%, #3c475b, #141b28 72%); box-shadow:inset 0 1px 0 rgba(255,255,255,.13), 0 2px 5px rgba(0,0,0,.5); }
+.knob .cap i { position:absolute; left:50%; top:5%; width:3px; height:24%; margin-left:-1.5px; border-radius:2px; background:var(--c); box-shadow:0 0 6px var(--c); z-index:1; }
+.knob:focus-visible { box-shadow:0 0 0 2px var(--c); }
+.kval { font:500 15px/1 var(--mono); color:var(--c); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.kval em { font-style:normal; font-size:10px; color:var(--dim); margin-left:3px; }
+.kw.s .kval { font-size:12px; }
+.klab { font-size:11px; color:var(--dim); letter-spacing:.05em; }
+/* faders : fader de console (vertical, gradué en dB) et crossfader de DJ (horizontal) */
+.fw { display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; }
+.fd { position:relative; touch-action:none; outline:none; cursor:grab; flex:none; }
+.fd.v { width:58px; height:230px; } .fd.v.sm { width:40px; height:150px; }
+.fd.h { width:100%; height:50px; cursor:ew-resize; }
+.fd .ftrk { position:absolute; border-radius:4px; background:#05080f; box-shadow:inset 0 1px 3px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); }
+.fd.v .ftrk { left:50%; width:6px; margin-left:-3px; top:22px; bottom:22px; } .fd.v.sm .ftrk { top:16px; bottom:16px; }
+.fd.h .ftrk { top:50%; height:6px; margin-top:-3px; left:24px; right:24px; }
+.fd .ffill { position:absolute; border-radius:4px; background:var(--c); box-shadow:0 0 8px var(--c); opacity:.75; }
+.fd.v .ffill { left:0; right:0; bottom:0; } .fd.h .ffill { top:0; bottom:0; }
+.fd .fscale span { position:absolute; font:500 9px/1 var(--mono); color:var(--faint); white-space:nowrap; pointer-events:none; }
+.fd.v .fscale span { right:calc(50% + 12px); transform:translateY(50%); bottom:calc(var(--m) * (100% - 44px) + 22px); }
+.fd.v .fscale span::after { content:""; position:absolute; left:calc(100% + 3px); top:50%; width:6px; height:1px; background:rgba(255,255,255,.18); }
+.fd.v.sm .fscale span { bottom:calc(var(--m) * (100% - 32px) + 16px); }
+.fd.h .fscale span { top:2px; transform:translateX(-50%); left:calc(var(--m) * (100% - 48px) + 24px); }
+.fd .fcap { position:absolute; border-radius:6px; pointer-events:none;
+  background:linear-gradient(180deg, #4a5568 0%, #2a3342 18%, #1a212d 50%, #2a3342 82%, #404b5c 100%);
+  box-shadow:0 6px 12px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.22), 0 0 0 1px #070b15; }
+.fd .fcap::before { content:""; position:absolute; background:repeating-linear-gradient(180deg, rgba(255,255,255,.12) 0 1px, transparent 1px 4px); }
+.fd .fcap::after { content:""; position:absolute; background:var(--c); box-shadow:0 0 6px var(--c); border-radius:1px; }
+.fd.v .fcap { left:50%; width:38px; height:44px; margin-left:-19px; bottom:calc(var(--p) * (100% - 44px)); }
+.fd.v .fcap::before { left:5px; right:5px; top:6px; bottom:6px; } .fd.v .fcap::after { left:3px; right:3px; top:50%; height:2px; margin-top:-1px; }
+.fd.v.sm .fcap { width:28px; height:32px; margin-left:-14px; bottom:calc(var(--p) * (100% - 32px)); }
+.fd.h .fcap { top:50%; width:48px; height:38px; margin-top:-19px; left:calc(var(--p) * (100% - 48px));
+  background:linear-gradient(90deg, #4a5568 0%, #2a3342 18%, #1a212d 50%, #2a3342 82%, #404b5c 100%); }
+.fd.h .fcap::before { top:5px; bottom:5px; left:6px; right:6px; background:repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 1px, transparent 1px 4px); }
+.fd.h .fcap::after { top:3px; bottom:3px; left:50%; width:2px; margin-left:-1px; }
+.fd:focus-visible .fcap { box-shadow:0 0 0 2px var(--c), 0 6px 12px rgba(0,0,0,.65); }
+.fd.h .fmid { position:absolute; left:50%; top:8px; bottom:8px; width:1px; background:rgba(255,255,255,.25); }
+/* vumètres verticaux */
+.vus { display:flex; gap:4px; align-items:stretch; }
+.vu { position:relative; width:10px; height:230px; border-radius:3px; overflow:hidden; flex:none;
+  background:linear-gradient(0deg, #15803d 0%, #22c55e 45%, #84cc16 68%, #eab308 82%, #f97316 91%, #ef4444 97%); }
+.vu.sm { height:120px; }
+.vu::after { content:""; position:absolute; inset:0; z-index:3; background:repeating-linear-gradient(0deg, transparent 0 4px, rgba(7,11,21,.9) 4px 5px); }
+.vu .m { position:absolute; left:0; right:0; top:0; height:100%; background:#0c1220; transition:height .09s linear; }
+.vu .h { position:absolute; left:0; right:0; bottom:0; height:2px; background:#fff; box-shadow:0 0 5px #fff; z-index:2; opacity:0; }
+.vlab { display:flex; gap:4px; font:700 9px/1 var(--mono); color:var(--faint); } .vlab span { width:10px; text-align:center; }
+/* tranche d'une zone : platine A, platine B, crossfader ; à droite, le master */
+.mixer { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:14px; }
+.deck { --c:var(--z); display:flex; flex-direction:column; align-items:center; gap:12px; padding:14px 12px; border-radius:16px; min-width:0;
+  background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); transition:opacity .3s, filter .3s; }
+.deck.b { --c:#38bdf8; }
+.deck.off .dk { opacity:.35; filter:saturate(.2); pointer-events:none; }
+.deck h3, .pband h3, .master h3 { margin:0; width:100%; display:flex; align-items:center; gap:7px; font:700 11px/1 system-ui, sans-serif; letter-spacing:.07em; text-transform:uppercase; color:var(--c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.deck h3 b, .pband h3 b { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:5px; background:var(--c); color:#0a0f1c; font-size:10px; letter-spacing:0; flex:none; }
+.deck h3 small { margin-left:auto; font:500 11px var(--mono); letter-spacing:0; text-transform:none; color:var(--dim); overflow:hidden; text-overflow:ellipsis; }
+.deck select { width:100%; padding:9px 11px; border-radius:11px; border:1px solid var(--line); background:var(--in); color:var(--txt); font:600 14px system-ui, sans-serif; }
+.deck select:focus { border-color:var(--c); outline:none; box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); }
+.dk { display:flex; align-items:center; gap:18px; transition:opacity .3s, filter .3s; }
+.xfrow { grid-column:1 / 3; --c:#e2e8f0; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:12px; padding:6px 14px 10px;
+  border-radius:16px; background:linear-gradient(180deg, rgba(0,0,0,.18), rgba(255,255,255,.03)); border:1px solid var(--line); transition:opacity .3s; }
+.xfrow.off { opacity:.4; pointer-events:none; }
+.xfrow > b { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:6px; font:800 11px system-ui, sans-serif; color:#0a0f1c; }
+.xfrow .fw small { margin-top:-2px; }
+.master { --c:var(--z); grid-column:3; grid-row:1 / 3; display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 16px; border-radius:16px;
+  background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); }
+.master .mrow { display:flex; align-items:flex-start; gap:8px; }
+.master .kill { width:110px; }
+/* égaliseurs */
+.pbands { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; }
+.pband { --c:var(--acc); display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 8px 12px; border-radius:16px; min-width:0;
+  background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); transition:opacity .3s, filter .3s; }
+.pband .bhead { display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%; min-height:22px; }
+.pband .kn { display:flex; flex-direction:column; align-items:center; gap:10px; transition:opacity .3s, filter .3s; }
+.pband .sub-k { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; }
+.pband.off .kn { opacity:.35; filter:saturate(.2); }
+.pband.killed { border-top-color:var(--bad); box-shadow:inset 0 2px 18px -8px rgba(239,68,68,.6); } .pband.killed .kn { opacity:.55; }
+.pband.out { justify-content:center; }
+.byp .pband, .byp .gfd { opacity:.5; filter:saturate(.3); }
+.gbands { display:grid; grid-template-columns:repeat(10, minmax(0,1fr)); gap:8px; }
+.gfd { --c:var(--acc); padding:12px 2px 10px; border-radius:14px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px;
+  background:linear-gradient(180deg, color-mix(in srgb, var(--c) 7%, transparent), transparent 70%); border:1px solid color-mix(in srgb, var(--c) 22%, var(--line)); transition:opacity .3s, filter .3s; }
+.gfd h3 { margin:0; font:700 12px/1 var(--mono); color:var(--c); }
+.gfd .kval { font-size:12px; }
+@media (max-width:1000px) { .pbands { grid-template-columns:repeat(4, minmax(0,1fr)); } .pband.out { grid-column:1 / -1; } .gbands { grid-template-columns:repeat(5, minmax(0,1fr)); } }
+@media (max-width:760px) { .mixer { grid-template-columns:1fr 1fr; } .master { grid-column:1 / -1; grid-row:auto; flex-direction:row; justify-content:center; flex-wrap:wrap; }
+  .pbands { grid-template-columns:repeat(2, minmax(0,1fr)); } .knob { width:84px; height:84px; } .knob.sm { width:50px; height:50px; } .grip { left:-16px; width:16px; } }
 footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
 </style>
 </head>
 <body>
 <header>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#0a0f1c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 13 3-10 2 3h4"/></svg></div>
   <div><h1>AudioPi<span>Rx</span></h1><div class="sub" id="sub">récepteur audio · connexion…</div></div>
   <nav id="nav">
     <button data-tab="statut" class="on">Statut</button>
     <button data-tab="sortie">Sortie</button>
-    <button data-tab="eq" id="navEq" hidden>Égaliseurs</button>
+    <button data-tab="mix">Mixage</button>
     <button data-tab="plugins">Plugins</button>
   </nav>
 </header>
@@ -119,18 +279,30 @@ footer { text-align:center; color:var(--dim); font-size:12px; padding:20px; }
     </div>
   </section>
 
-  <!-- ======================================================== Égaliseurs -->
-  <section class="tab" id="tab-eq" hidden>
+  <!-- ======================================================== Mixage -->
+  <section class="tab" id="tab-mix" hidden>
+    <div class="mixbar" id="mixBar" role="group" aria-label="Zones affichées dans la console"><span>Zones affichées</span><span id="zSel" style="display:contents"></span>
+      <button class="btn" type="button" id="zAll" title="Afficher toutes les zones">Toutes</button></div>
+    <!-- une carte par zone, créée par le script, avant les égaliseurs -->
     <div class="card" id="peqCard" hidden>
-      <h2>Égaliseur paramétrique <span class="pill" id="peqSt"></span></h2>
-      <div id="peq"></div>
-      <div class="row"><label>Gain de sortie</label><input type="range" data-eq="gain" min="-24" max="12" step="0.5"><span class="val"></span></div>
-      <div class="row"><button class="btn" id="peqByp">Bypass</button></div>
+      <div class="chead"><h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="pill" id="peqSt"></span>
+          <div class="hpre" data-plug="peq" role="group" aria-label="Préréglages de l'égaliseur paramétrique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+          <button class="btn" type="button" id="peqFlat" title="Quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées)">Remise à zéro</button>
+          <button class="sw" type="button" role="switch" aria-checked="false" id="peqByp"><i></i>Bypass</button></div></div>
+      <div class="pbands" id="pbands"></div>
     </div>
     <div class="card" id="geqCard" hidden>
-      <h2>Égaliseur 10 bandes <span class="pill" id="geqSt"></span></h2>
-      <div class="geq" id="geq"></div>
-      <div class="row"><button class="btn" id="geqByp">Bypass</button><button class="btn" id="geqFlat">À plat</button></div>
+      <div class="chead"><h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="pill" id="geqSt"></span>
+          <div class="hpre" data-plug="eq10" role="group" aria-label="Préréglages de l'égaliseur 10 bandes" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button></div>
+          <button class="btn" type="button" id="geqFlat" title="Dix bandes à 0 dB">À plat</button>
+          <button class="sw" type="button" role="switch" aria-checked="false" id="geqByp"><i></i>Bypass</button></div></div>
+      <div class="gbands" id="gbands"></div>
+    </div>
+    <div class="card" id="mixHint">
+      <p class="hint" style="margin:0">Chaque zone joue sa source (platine A) et peut y mélanger une seconde source (platine B) : la musique de Music Assistant et les annonces d'un téléphone en Bluetooth, par exemple. Le crossfader passe de l'une à l'autre ; au milieu, les deux sont à plein niveau. Une source mélangée est réservée à sa zone. Boutons rotatifs et faders : glisser, molette, flèches du clavier ; double-clic pour revenir à la valeur par défaut. Les cartes se déplacent par leur poignée (à gauche du titre) et se replient d'un clic sur le titre ; leur ordre est retenu dans ce navigateur. Une zone sans mélange, à 0 dB et sans égaliseurs, garde un son identique au bit près.</p>
+      <p class="hint" id="eqNone" hidden>Aucun égaliseur : installez et activez le plugin « Égaliseur paramétrique » ou « Égaliseur 10 bandes » (onglet Plugins). Ses réglages s'appliquent aux zones dont l'interrupteur « Égaliseurs » est allumé.</p>
     </div>
   </section>
 
@@ -159,7 +331,7 @@ async function api(path, body) {
 let ST = null, DSP = null, EQV = null, SEL = 0;
 const NOUT = 8, NZ = 4, ZCOL = ["#2dd4bf", "#f472b6", "#fbbf24", "#a78bfa"];
 const OCOL = ["#fb923c", "#60a5fa", "#34d399", "#f472b6", "#facc15", "#a78bfa", "#f87171", "#22d3ee"];
-const SRC_LABEL = { vban: "VBAN", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", bluetooth: "Bluetooth" };
+const SRC_LABEL = { vban: "VBAN", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", sendspin: "Sendspin", bluetooth: "Bluetooth" };
 
 /* ---------- onglets */
 $$("#nav button").forEach(b => b.onclick = () => {
@@ -167,6 +339,7 @@ $$("#nav button").forEach(b => b.onclick = () => {
   $$("section.tab").forEach(s => s.hidden = s.id !== "tab-" + b.dataset.tab);
   if (b.dataset.tab === "plugins") loadPlugins();
   if (b.dataset.tab === "sortie") renderOut();
+  if (b.dataset.tab === "mix") { mixSig = ""; renderMix(); pollEq(); }
 });
 
 /* ---------- voies du matériel */
@@ -195,7 +368,7 @@ function renderStatus() {
   for (let z = 1; z <= d.zones; z++) {
     const zi = zs[z - 1] || {}, pref = d[`zone${z}_source`], vol = d[`zone${z}_volume_db`];
     h += `<div class="zone"><h3><i class="dot" style="background:${ZCOL[z - 1]}"></i>Zone ${z}
-        <span class="muted" style="font-weight:400">${zi.source ? "écoute " + (SRC_LABEL[zi.source] || zi.source) : "aucune source"}</span>
+        <span class="muted" style="font-weight:400">${zi.source || zi.mix ? "écoute " + [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") : "aucune source"}</span>
         ${zi.source && zi.latency_ms ? `<span class="pill" title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC">${nf(zi.latency_ms, 0)} ms</span>` : ""}</h3>
       <div class="row"><div class="seg">${srcs.map(p => `<button data-z="${z}" data-src="${p}" class="${pref === p ? "on" : ""}">${p === "auto" ? "Auto" : SRC_LABEL[p]}</button>`).join("")}</div></div>
       <div class="row"><label>Volume</label><input type="range" data-zvol="${z}" min="-80" max="0" step="0.5" value="${vol}"><span class="val">${vol <= -80 ? "coupé" : nf(vol) + " dB"}</span></div>
@@ -213,12 +386,18 @@ function renderStatus() {
     let st = !x.installed ? "non installée" : !x.enabled ? "arrêtée" : !run ? "service en panne" :
       r.state === "sound" ? (r.zone ? `joue · zone ${r.zone}` : "joue, aucune zone") : r.state === "open" ? "ouverte, silence" : r.state === "error" ? "format refusé" : "en attente";
     if (x.id === "vban" && s.vban && s.vban.sender && r.state && r.state !== "idle") st += ` · ${esc(s.vban.sender)} · ${esc(s.vban.format)}`;
+    if (x.id === "sendspin" && s.sendspin && x.enabled) st += s.sendspin.connected ? ` · ${esc(s.sendspin.server || "Music Assistant")}` : " · aucun serveur";
     if (r.direct) st += " · direct";
     if (r.state && r.state !== "idle" && r.reserve_ms) st += ` · réserve ${nf(r.reserve_ms, 0)} ms`;
     const dot = !x.enabled ? "" : !run ? "bad" : r.zone && r.state === "sound" ? "play" : r.state === "sound" ? "ok" : r.state === "error" ? "warn" : "";
     return `<div class="src"><i class="dot ${dot}"></i><span class="name">${x.label}</span><span class="st">${st}</span>
+      ${x.id === "sendspin" && s.sendspin && !s.sendspin.unpaired ? `<button class="btn" data-pair="${s.sendspin.pairing_window ? "cancel" : "pair"}" title="${s.sendspin.pairing_code ? "Code à saisir dans Music Assistant : " + esc(s.sendspin.pairing_code) : "Autoriser un serveur Music Assistant"}">${s.sendspin.pairing_code ? "Code " + esc(s.sendspin.pairing_code) : s.sendspin.pairing_window ? "Annuler" : "Appairer"}</button>` : ""}
       <button class="btn" data-sid="${x.id}" data-on="${x.enabled ? 0 : 1}" ${x.installed || x.enabled ? "" : "disabled"}>${x.enabled ? "Arrêter" : "Démarrer"}</button></div>`;
   }).join("");
+  $$("#srcList [data-pair]").forEach(b => b.onclick = async () => {
+    try { await api("/api/sendspin", { cmd: b.dataset.pair }); } catch (err) { alert(err.message); }
+    setTimeout(poll, 600);
+  });
   $$("#srcList [data-sid]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await api("/api/source", { id: b.dataset.sid, enabled: +b.dataset.on }); } catch (err) { alert(err.message); }
@@ -244,8 +423,8 @@ let sendT = null, pend = {};
 function setDsp(patch) {
   Object.assign(pend, patch); Object.assign(DSP, patch);
   clearTimeout(sendT);
-  sendT = setTimeout(async () => { const p = pend; pend = {}; try { DSP = await api("/api/dsp", p); } catch (e) { alert(e.message); } renderOut(); }, 80);
-  renderOut();
+  sendT = setTimeout(async () => { const p = pend; pend = {}; try { DSP = await api("/api/dsp", p); } catch (e) { alert(e.message); } renderOut(); renderMix(); }, 80);
+  renderOut(); renderMix();
 }
 
 /* ---------- modèles */
@@ -300,7 +479,7 @@ const bandTxt = o => o.src === "off" ? "—" : !o.hp && !o.lp ? "pleine bande" :
 function out(i) { const d = DSP, k = `out${i + 1}_`; return { zone: d[k + "zone"], src: d[k + "src"], hp: d[k + "hp"], lp: d[k + "lp"], gain: d[k + "gain_db"], delay: d[k + "delay_ms"], inv: d[k + "invert"], sub: d[k + "subsonic"], name: d[k + "name"] }; }
 function renderMatrix() {
   const d = DSP, n = nch(), nz = d.zones;
-  $("#nZones").innerHTML = Array.from({ length: Math.min(NZ, n) }, (_, i) => `<button data-v="${i + 1}" class="${nz === i + 1 ? "on" : ""}">${i + 1}</button>`).join("");
+  $("#nZones").innerHTML = Array.from({ length: NZ }, (_, i) => `<button data-v="${i + 1}" class="${nz === i + 1 ? "on" : ""}">${i + 1}</button>`).join("");
   $$("#nZones button").forEach(b => b.onclick = () => setDsp({ zones: +b.dataset.v, preset: "" }));
   $$("#slope button").forEach(b => { b.classList.toggle("on", b.dataset.v === d.xo_slope); b.onclick = () => setDsp({ xo_slope: b.dataset.v }); });
   let h = `<tr><th></th>${Array.from({ length: nz }, (_, z) => `<th colspan="3" class="zh" style="border-color:${ZCOL[z]}">Zone ${z + 1}<br><span class="muted">${esc(SRC_LABEL[(ST?.engine?.zones || [])[z]?.source] || "")}</span></th>`).join("")}<th></th><th></th><th></th></tr>
@@ -424,17 +603,420 @@ function draw() {
     curve("#e6edf3", f => db(ids.map(i => H(plans[i], f)).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0])), 1.5, [6, 5]);
   $("#legend").innerHTML = leg.join(" · ") + (Object.values(groups).some(v => v.length > 1) ? " · <b>pointillés</b> : somme des voies d'une même entrée (sans les retards)" : "");
 }
-function renderOut() { if (!DSP || !ST) return; renderPresets(); renderMatrix(); renderEditor(); draw(); }
+function renderOut() { if (!DSP || !ST || $("#tab-sortie").hidden) return; renderPresets(); renderMatrix(); renderEditor(); draw(); }
 
-/* ---------- égaliseurs (plugins Égaliseur paramétrique et 10 bandes) */
-const BANDS = [["Graves", 20, 2000, true], ["Bas-médium", 40, 8000, false], ["Haut-médium", 200, 16000, false], ["Aigus", 1000, 20000, true]];
+/* ---------- widgets de la console (repris d'AudioPiTx) : boutons rotatifs, faders, vumètres */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const A0 = -135, A1 = 135;
+const polar = (r, a) => { const t = (a - 90) * Math.PI / 180; return [50 + r * Math.cos(t), 50 + r * Math.sin(t)]; };
+function arc(r, a0, a1) {
+  if (a1 - a0 < 0.5) return "";
+  const [x0, y0] = polar(r, a0), [x1, y1] = polar(r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function ticks(zeroAt) {
+  let s = "";
+  for (let i = 0; i <= 10; i++) {
+    const a = A0 + i * 27, [x0, y0] = polar(47, a), [x1, y1] = polar(50, a);
+    s += `<line class="tk" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`;
+  }
+  if (zeroAt !== null) {
+    const [x0, y0] = polar(45, zeroAt), [x1, y1] = polar(51, zeroAt);
+    s += `<line class="tk z" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>`;
+  }
+  return s;
+}
+let dragging = false;                       // un réglage est tenu : l'état relu du Pi ne le remplace pas
+const fmtDb = v => [(v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1), "dB"];
+const fmtLvl = v => v <= -60 ? ["−∞", "dB"] : fmtDb(v);
+const fmtHz = v => v >= 1000 ? [(v / 1000).toLocaleString("fr-FR", { maximumFractionDigits: v >= 10000 ? 1 : 2 }), "kHz"] : [String(Math.round(v)), "Hz"];
+const snapHz = v => { const s = v < 100 ? 1 : v < 1000 ? 5 : v < 10000 ? 50 : 100; return Math.round(v / s) * s; };
+const snapQ = v => v < 1 ? Math.round(v * 100) / 100 : Math.round(v * 20) / 20;
+
+function Knob(host, o) {
+  let lg = Math.log(o.max / o.min);
+  const toP = v => o.log ? Math.log(v / o.min) / lg : (v - o.min) / (o.max - o.min);
+  const ang = v => A0 + toP(v) * (A1 - A0);
+  host.innerHTML = `<div class="kw${o.small ? " s" : ""}"><div class="knob${o.small ? " sm" : ""}" tabindex="0" role="slider" aria-label="${esc(o.aria || o.label)}"
+      aria-valuemin="${o.min}" aria-valuemax="${o.max}"><svg viewBox="0 0 100 100" aria-hidden="true">${ticks(o.bip ? ang(0) : null)}
+      <path class="trk" d="${arc(40, A0, A1)}"/><path class="val"/></svg><div class="cap"><i></i></div></div>
+    <div class="kval"><span></span><em></em></div><small class="klab">${esc(o.label)}</small></div>`;
+  const k = host.querySelector(".knob"), val = k.querySelector(".val"), cap = k.querySelector(".cap"), num = host.querySelector(".kval span"), unit = host.querySelector(".kval em");
+  const snap = v => clamp(o.log ? (o.snap ? o.snap(v) : v) : Math.round(v / o.step) * o.step, o.min, o.max);
+  const fromP = p => snap(o.log ? o.min * Math.exp(clamp(p, 0, 1) * lg) : o.min + clamp(p, 0, 1) * (o.max - o.min));
+  let v = o.def, drag = null;
+  function draw() {
+    const a = ang(v), z = o.bip ? ang(0) : A0;
+    val.setAttribute("d", arc(40, Math.min(z, a), Math.max(z, a)));
+    cap.style.transform = `rotate(${a}deg)`;
+    const [n, u] = o.fmt(v);
+    num.textContent = n; unit.textContent = u;
+    k.setAttribute("aria-valuenow", v); k.setAttribute("aria-valuetext", n + " " + u);
+  }
+  function user(nv) { nv = snap(nv); if (nv !== v) { v = nv; draw(); o.change(v); } }
+  k.addEventListener("pointerdown", e => { k.setPointerCapture(e.pointerId); drag = { y: e.clientY, p: toP(v) }; dragging = true; e.preventDefault(); k.focus(); });
+  k.addEventListener("pointermove", e => {
+    if (!drag || !k.hasPointerCapture(e.pointerId)) return;
+    user(fromP(drag.p + (drag.y - e.clientY) / (e.shiftKey ? 900 : 180)));
+  });
+  const end = () => { drag = null; dragging = false; };
+  k.addEventListener("pointerup", end);
+  k.addEventListener("pointercancel", end);
+  k.addEventListener("wheel", e => {
+    e.preventDefault();
+    const d = e.deltaY < 0 ? 1 : -1;
+    user(o.log ? fromP(toP(v) + d * (e.shiftKey ? .005 : .025)) : v + d * o.step * (e.shiftKey ? 1 : 2));
+  }, { passive: false });
+  k.addEventListener("keydown", e => {
+    if (e.key === "Home" || e.key === "End") { e.preventDefault(); user(e.key === "Home" ? o.min : o.max); return; }
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    user(o.log ? fromP(toP(v) + d * (e.shiftKey ? .005 : .02)) : v + d * o.step);
+  });
+  k.addEventListener("dblclick", () => user(o.def));
+  draw();
+  return {
+    set(nv) { nv = snap(nv); if (!drag && nv !== v) { v = nv; draw(); } },
+    range(a, b) { if (a === o.min && b === o.max) return; o.min = a; o.max = b; lg = Math.log(b / a); k.setAttribute("aria-valuemax", b); v = snap(v); draw(); },
+  };
+}
+
+/* Fader : vertical (console, loi en dB : o.taper [[valeur, position 0 à 1]…]) ou horizontal (o.h : crossfader) */
+function Fader(host, o) {
+  const T = o.taper || [[o.min, 0], [o.max, 1]];
+  const toP = v => { v = clamp(v, o.min, o.max); for (let i = 1; i < T.length; i++) if (v <= T[i][0]) { const [a, pa] = T[i - 1], [b, pb] = T[i]; return pa + (v - a) / (b - a) * (pb - pa); } return 1; };
+  const fromP = p => { p = clamp(p, 0, 1); for (let i = 1; i < T.length; i++) if (p <= T[i][1]) { const [a, pa] = T[i - 1], [b, pb] = T[i]; return a + (p - pa) / (pb - pa) * (b - a); } return o.max; };
+  const snap = v => clamp(Math.round(v / o.step) * o.step, o.min, o.max);
+  host.innerHTML = `<div class="fw"><div class="fd ${o.h ? "h" : "v"}${o.small ? " sm" : ""}" tabindex="0" role="slider" aria-label="${esc(o.aria || o.label)}"
+      aria-orientation="${o.h ? "horizontal" : "vertical"}" aria-valuemin="${o.min}" aria-valuemax="${o.max}">
+      <div class="fscale">${(o.marks || []).map(m => `<span style="--m:${toP(m).toFixed(4)}">${o.markFmt ? o.markFmt(m) : m}</span>`).join("")}</div>
+      <div class="ftrk"><i class="ffill"></i></div>${o.h ? '<i class="fmid"></i>' : ""}<div class="fcap"></div></div>
+    ${o.h ? "" : '<div class="kval"><span></span><em></em></div>'}${o.label ? `<small class="klab">${esc(o.label)}</small>` : ""}</div>`;
+  const f = host.querySelector(".fd"), fill = f.querySelector(".ffill"), num = host.querySelector(".kval span"), unit = host.querySelector(".kval em");
+  const capH = () => o.h ? 48 : o.small ? 32 : 44;
+  let v = o.def, drag = null;
+  function draw() {
+    const p = toP(v);
+    f.style.setProperty("--p", p.toFixed(4));
+    if (o.h) { const c = toP(o.fill0 ?? o.min); fill.style.left = Math.min(p, c) * 100 + "%"; fill.style.width = Math.abs(p - c) * 100 + "%"; }
+    else if (o.fill0 !== undefined) { const c = toP(o.fill0); fill.style.bottom = Math.min(p, c) * 100 + "%"; fill.style.height = Math.abs(p - c) * 100 + "%"; }
+    else fill.style.height = p * 100 + "%";
+    const [n, u] = o.fmt(v);
+    if (num) { num.textContent = n; unit.textContent = u; }
+    f.setAttribute("aria-valuenow", v); f.setAttribute("aria-valuetext", n + " " + u);
+  }
+  function user(nv) { nv = snap(nv); if (nv !== v) { v = nv; draw(); o.change(v); } }
+  const travel = () => { const r = f.getBoundingClientRect(); return (o.h ? r.width : r.height) - capH(); };
+  const posOf = e => {
+    const r = f.getBoundingClientRect(), c = capH();
+    return o.h ? (e.clientX - r.left - c / 2) / (r.width - c) : 1 - (e.clientY - r.top - c / 2) / (r.height - c);
+  };
+  f.addEventListener("pointerdown", e => {
+    f.setPointerCapture(e.pointerId); e.preventDefault(); f.focus(); dragging = true;
+    const p = posOf(e), cur = toP(v), half = capH() / 2 / travel();
+    drag = { off: Math.abs(p - cur) <= half ? p - cur : 0 };     // saisi par le capuchon : il ne saute pas
+    if (Math.abs(p - cur) > half) user(fromP(p));
+  });
+  f.addEventListener("pointermove", e => { if (drag && f.hasPointerCapture(e.pointerId)) user(fromP(posOf(e) - drag.off)); });
+  const end = () => { drag = null; dragging = false; };
+  f.addEventListener("pointerup", end);
+  f.addEventListener("pointercancel", end);
+  f.addEventListener("wheel", e => { e.preventDefault(); user(fromP(toP(v) + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? .005 : .02))); }, { passive: false });
+  f.addEventListener("keydown", e => {
+    if (e.key === "Home" || e.key === "End") { e.preventDefault(); user(e.key === "Home" ? o.min : o.max); return; }
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    user(fromP(toP(v) + d * (e.shiftKey ? .004 : .02)));
+  });
+  f.addEventListener("dblclick", () => user(o.def));
+  draw();
+  return { set(nv) { nv = snap(nv); if (!drag && nv !== v) { v = nv; draw(); } } };
+}
+/* vumètre vertical : crête (masque) et maintien de crête 1,5 s */
+function vuSet(el, db) {
+  const p = clamp((db + 60) / 60, 0, 1), now = performance.now(), h = el._h || (el._h = { p: 0, t: 0 });
+  el.firstElementChild.style.height = (1 - p) * 100 + "%";
+  if (p >= h.p || now - h.t > 1500) { h.p = p; h.t = now; }
+  const hd = el.lastElementChild;
+  hd.style.bottom = `calc(${(h.p * 100).toFixed(1)}% - 2px)`; hd.style.opacity = h.p > 0.02 ? 1 : 0;
+}
+const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? " sm" : ""}"><i class="m"></i><i class="h"></i></div>`).join("");
+
+/* ---------- Mixage : une carte par zone (platine A, platine B, crossfader, master), égaliseurs ;
+   cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
+const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
+const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard"];
+const MIX_ST = { order: [], folded: [], hidden: [] };         // hidden : zones masquées dans la console (1 à 4)
+try {
+  const j = JSON.parse(localStorage.getItem(MIX_KEY) || "{}");
+  for (const k of ["order", "folded"]) if (Array.isArray(j[k])) MIX_ST[k] = j[k].filter(id => MIX_IDS.includes(id));
+  if (Array.isArray(j.hidden)) MIX_ST.hidden = j.hidden.filter(z => z >= 1 && z <= NZ);
+} catch (_) {}
+const mixSave = () => { try { localStorage.setItem(MIX_KEY, JSON.stringify(MIX_ST)); } catch (_) {} };
+let MUTEV = {};
+try { MUTEV = JSON.parse(localStorage.getItem("audiopirx-sourdine") || "{}"); } catch (_) {}
+const GRIP = `<button class="grip" type="button" title="Glisser pour déplacer la carte" aria-label="Déplacer la carte (flèches haut et bas)"><svg viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">${[2, 7, 12].map(y => `<circle cx="2" cy="${y}" r="1.3"/><circle cx="6" cy="${y}" r="1.3"/>`).join("")}</svg></button>`;
+const FOLD = `<button class="cfold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
+function showFold(c, f) {
+  c.classList.toggle("folded", f);
+  const b = c.querySelector(".cfold");
+  b.setAttribute("aria-expanded", !f); b.setAttribute("aria-label", f ? "Déplier la carte" : "Réduire la carte");
+  c.querySelector("h2").title = f ? "Déplier" : "Réduire";
+}
+function cardDeco(c) {
+  const h = c.querySelector("h2");
+  if (h.querySelector(".grip")) return;
+  h.insertAdjacentHTML("afterbegin", GRIP + FOLD);
+  h.classList.add("ctog");
+  showFold(c, MIX_ST.folded.includes(c.id));
+}
+function mixFold(c, f) { showFold(c, f); MIX_ST.folded = MIX_ST.folded.filter(id => id !== c.id).concat(f ? [c.id] : []); mixSave(); }
+function mixOrder() {                     // cartes dans l'ordre retenu ; une carte absente du réglage : à sa place par défaut
+  const o = [...MIX_ST.order];
+  MIX_IDS.forEach((id, i) => {
+    if (o.includes(id)) return;
+    const prev = MIX_IDS.slice(0, i).reverse().find(p => o.includes(p));
+    o.splice(prev ? o.indexOf(prev) + 1 : 0, 0, id);
+  });
+  o.forEach(id => { const c = document.getElementById(id); if (c) MIXP.append(c); });
+  MIXP.prepend($("#mixBar"));
+  MIXP.append($("#mixHint"));
+}
+/* zones affichées : une pastille par zone ; masquer une zone ne change rien au son */
+function zoneShow() {
+  const nz = DSP ? DSP.zones : 0, zs = ST?.engine?.zones || [];
+  const h = Array.from({ length: nz }, (_, i) => {
+    const z = i + 1, zi = zs[i] || {}, on = !MIX_ST.hidden.includes(z);
+    const now = [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || "silence";
+    return `<button class="zchip" type="button" data-zs="${z}" aria-pressed="${on}" style="--z:${ZCOL[i]}" title="${on ? "Masquer" : "Afficher"} la zone ${z} dans la console">Zone ${z} <small>${esc(now)}</small></button>`;
+  }).join("");
+  if ($("#zSel").innerHTML !== h) $("#zSel").innerHTML = h;     // redessinées seulement si elles changent (clic gardé)
+  $("#zAll").hidden = !MIX_ST.hidden.some(z => z <= nz);
+  for (let z = 1; z <= NZ; z++) { const c = document.getElementById("mz" + z); if (c) c.hidden = MIX_ST.hidden.includes(z); }
+}
+MIXP.addEventListener("click", e => {
+  const b = e.target.closest("[data-zs]");
+  if (!b) return;
+  const z = +b.dataset.zs;
+  MIX_ST.hidden = MIX_ST.hidden.includes(z) ? MIX_ST.hidden.filter(x => x !== z) : MIX_ST.hidden.concat([z]);
+  mixSave(); zoneShow();
+});
+$("#zAll").onclick = () => { MIX_ST.hidden = []; mixSave(); zoneShow(); };
+const mixCards = () => [...MIXP.children].filter(c => MIX_IDS.includes(c.id) && c.offsetParent);
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+let cdrag = null;
+// Range les cartes V autour de la carte c, qui reste en place dans le document (sa poignée garde le pointeur)
+function mixPlace(c, V) {
+  const y0 = new Map(V.map(x => { x.getAnimations().forEach(a => a.finish()); return [x, x.offsetTop]; })), i = V.indexOf(c);
+  V.slice(0, i).forEach(x => c.before(x));
+  V.slice(i + 1).reverse().forEach(x => c.after(x));
+  MIX_ST.order = [...MIXP.children].map(x => x.id).filter(id => MIX_IDS.includes(id));
+  mixSave();
+  if (REDUCED.matches) return;
+  for (const x of V) {
+    const dy = y0.get(x) - x.offsetTop;
+    if (dy && !(cdrag && x === cdrag.c)) x.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+  }
+}
+// Glisser : passé 5 px, les cartes se réduisent à leur titre et la carte saisie suit le pointeur
+function dragTrack() {
+  const d = cdrag, c = d.c, base = c.getBoundingClientRect().top - d.tr - c.offsetTop;
+  const top = d.y - d.off - base, mid = top + c.offsetHeight / 2;
+  const V = mixCards(), others = V.filter(x => x !== c);
+  let k = others.findIndex(x => mid < x.offsetTop + x.offsetHeight / 2);
+  if (k < 0) k = others.length;
+  if (V.indexOf(c) !== k) { others.splice(k, 0, c); mixPlace(c, others); }
+  d.tr = top - c.offsetTop;
+  c.style.transform = `translateY(${d.tr}px)`;
+}
+function dragScroll() {
+  if (!cdrag || !cdrag.on) return;
+  const y = cdrag.y, v = y < 90 ? (y - 90) / 4 : y > innerHeight - 50 ? (y - innerHeight + 50) / 4 : 0;
+  if (v) { window.scrollBy(0, clamp(v, -20, 20)); dragTrack(); }
+  requestAnimationFrame(dragScroll);
+}
+MIXP.addEventListener("click", e => {
+  const h = e.target.closest("h2.ctog");
+  if (h && !e.target.closest(".grip")) mixFold(h.closest(".card"), !h.closest(".card").classList.contains("folded"));
+});
+MIXP.addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip");
+  if (!g || e.button) return;
+  e.preventDefault();
+  g.setPointerCapture(e.pointerId);
+  cdrag = { g, c: g.closest(".card"), y0: e.clientY, y: e.clientY, tr: 0, on: false };
+});
+MIXP.addEventListener("pointermove", e => {
+  const d = cdrag;
+  if (!d || !d.g.hasPointerCapture(e.pointerId)) return;
+  d.y = e.clientY;
+  if (!d.on) {
+    if (Math.abs(d.y - d.y0) < 5) return;
+    const gt = d.g.getBoundingClientRect().top;
+    d.on = true;
+    MIXP.classList.add("sorting"); d.c.classList.add("drag"); document.body.classList.add("grabbing");
+    window.scrollBy(0, d.g.getBoundingClientRect().top - gt);
+    d.off = d.y0 - gt + d.g.getBoundingClientRect().top - d.c.getBoundingClientRect().top;
+    requestAnimationFrame(dragScroll);
+  }
+  dragTrack();
+});
+function dragEnd() {
+  const d = cdrag;
+  cdrag = null;
+  if (!d || !d.on) return;
+  const gt = d.g.getBoundingClientRect().top;
+  d.c.style.transform = "";
+  MIXP.classList.remove("sorting"); d.c.classList.remove("drag"); document.body.classList.remove("grabbing");
+  window.scrollBy(0, d.g.getBoundingClientRect().top - gt);
+}
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) MIXP.addEventListener(ev, dragEnd);
+MIXP.addEventListener("keydown", e => {
+  const g = e.target.closest(".grip"), up = e.key === "ArrowUp";
+  if (!g || (!up && e.key !== "ArrowDown")) return;
+  e.preventDefault();
+  const c = g.closest(".card"), V = mixCards(), i = V.indexOf(c), j = i + (up ? -1 : 1);
+  if (j < 0 || j >= V.length) return;
+  V.splice(i, 1); V.splice(j, 0, c);
+  mixPlace(c, V);
+  c.scrollIntoView({ block: "nearest", behavior: REDUCED.matches ? "auto" : "smooth" });
+});
+
+/* tranches des zones */
+const VOL_TAPER = [[-80, 0], [-60, .07], [-40, .24], [-30, .37], [-20, .54], [-10, .76], [0, 1]];
+const lin = db => db <= -80 ? 0 : Math.pow(10, db / 20), dbOf = g => g <= 0.0001 ? -80 : Math.max(-80, 20 * Math.log10(g));
+function xfPos(a, b) { if (a >= 0 && b >= 0) return 50; return a < b ? 100 - lin(a) * 50 : lin(b) * 50; }
+function xfLevels(x) { return { a: dbOf(Math.min(1, (100 - x) / 50)), b: dbOf(Math.min(1, x / 50)) }; }
+const ZW = {};                           // widgets de chaque zone
+let mixSig = "";
+function zoneCard(z, ids) {
+  const k = `zone${z}_`, opt = (list, lab) => list.map(p => `<option value="${p}">${esc(lab(p))}</option>`).join("");
+  return `<div class="card zcard" id="mz${z}" style="--z:${ZCOL[z - 1]}">
+    <div class="chead"><h2><span class="zn">Zone ${z}</span></h2>
+      <div class="tools"><span class="pill" data-lat title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC"></span>
+        <button class="sw go" type="button" role="switch" aria-checked="false" data-eqz="${z}" title="Égaliseurs (plugins) dans cette zone"><i></i>Égaliseurs</button></div></div>
+    <div class="mixer">
+      <div class="deck a"><h3><b>A</b>Source<small data-now="a"></small></h3>
+        <select data-k="${k}source" aria-label="Source A de la zone ${z}">${opt(["auto", ...ids], p => p === "auto" ? "Auto : la dernière qui joue" : SRC_LABEL[p] || p)}</select>
+        <div class="dk"><div data-w="a"></div><div class="vus">${vuHtml(1, true)}</div></div></div>
+      <div class="deck b"><h3><b>B</b>Mélange<small data-now="b"></small></h3>
+        <select data-k="${k}mix_source" aria-label="Source mélangée B de la zone ${z}">${opt(["none", ...ids], p => p === "none" ? "Aucune source mélangée" : SRC_LABEL[p] || p)}</select>
+        <div class="dk"><div data-w="b"></div><div class="vus">${vuHtml(1, true)}</div></div></div>
+      <div class="xfrow"><b style="background:${ZCOL[z - 1]}">A</b><div data-w="xf"></div><b style="background:#38bdf8">B</b></div>
+      <div class="master"><h3>Master</h3>
+        <div class="mrow"><div data-w="vol"></div><div><div class="vus">${vuHtml(2)}</div><div class="vlab"><span>G</span><span>D</span></div></div></div>
+        <button class="kill" type="button" data-mute="${z}" aria-pressed="false" title="Coupe la zone ; un second appui remet le volume">Mute</button></div>
+    </div></div>`;
+}
+function buildMix() {
+  const d = DSP, ids = ST.sources.map(x => x.id);
+  for (let z = 1; z <= NZ; z++) { const c = document.getElementById("mz" + z); if (c) c.remove(); delete ZW[z]; }
+  $("#peqCard").insertAdjacentHTML("beforebegin", Array.from({ length: d.zones }, (_, i) => zoneCard(i + 1, ids)).join(""));
+  for (let z = 1; z <= d.zones; z++) {
+    const c = $("#mz" + z), k = `zone${z}_`, w = n => c.querySelector(`[data-w="${n}"]`);
+    ZW[z] = {
+      a: Knob(w("a"), { label: "Niveau A", min: -60, max: 0, step: .5, def: 0, fmt: fmtLvl, change: v => setDsp({ [k + "mix_a_db"]: v <= -60 ? -80 : v }) }),
+      b: Knob(w("b"), { label: "Niveau B", min: -60, max: 0, step: .5, def: 0, fmt: fmtLvl, change: v => setDsp({ [k + "mix_b_db"]: v <= -60 ? -80 : v }) }),
+      xf: Fader(w("xf"), { h: true, label: "Crossfader · au milieu, A et B à plein niveau", min: 0, max: 100, step: 1, def: 50, fill0: 50,
+        fmt: v => [String(Math.round(v)), "%"], change: x => { const L = xfLevels(x); setDsp({ [k + "mix_a_db"]: +L.a.toFixed(1), [k + "mix_b_db"]: +L.b.toFixed(1) }); } }),
+      vol: Fader(w("vol"), { label: "Volume", min: -80, max: 0, step: .5, def: 0, taper: VOL_TAPER, marks: [0, -10, -20, -30, -40, -60, -80],
+        markFmt: m => m <= -80 ? "∞" : m, fmt: v => v <= -80 ? ["−∞", "dB"] : fmtDb(v), change: v => setDsp({ [k + "volume_db"]: v }) }),
+    };
+    c.querySelectorAll("select[data-k]").forEach(el => { el.value = d[el.dataset.k]; el.onchange = () => setDsp({ [el.dataset.k]: el.value }); });
+    c.querySelector("[data-eqz]").onclick = () => setDsp({ [k + "eq"]: DSP[k + "eq"] ? 0 : 1 });
+    c.querySelector("[data-mute]").onclick = () => {
+      const v = DSP[k + "volume_db"];
+      if (v > -80) { MUTEV[z] = v; setDsp({ [k + "volume_db"]: -80 }); } else setDsp({ [k + "volume_db"]: MUTEV[z] ?? -20 });
+      try { localStorage.setItem("audiopirx-sourdine", JSON.stringify(MUTEV)); } catch (_) {}
+    };
+    cardDeco(c);
+  }
+  mixOrder();
+}
+function renderMix() {
+  if (!ST || !DSP || $("#tab-mix").hidden) return;
+  const d = DSP, ids = ST.sources.map(x => x.id), sig = JSON.stringify([d.zones, ids]);
+  if (sig !== mixSig && !dragging) { mixSig = sig; buildMix(); }
+  const zs = ST.engine?.zones || [];
+  for (let z = 1; z <= d.zones; z++) {
+    const c = $("#mz" + z), W = ZW[z], k = `zone${z}_`, zi = zs[z - 1] || {};
+    if (!c || !W) continue;
+    const hasB = d[k + "mix_source"] !== "none", vol = d[k + "volume_db"];
+    c.querySelectorAll("select[data-k]").forEach(el => { if (document.activeElement !== el) el.value = d[el.dataset.k]; });
+    W.a.set(Math.max(-60, d[k + "mix_a_db"])); W.b.set(Math.max(-60, d[k + "mix_b_db"]));
+    W.xf.set(xfPos(d[k + "mix_a_db"], d[k + "mix_b_db"])); W.vol.set(vol);
+    c.querySelector(".deck.b").classList.toggle("off", !hasB);
+    c.querySelector(".xfrow").classList.toggle("off", !hasB);
+    c.querySelector("[data-eqz]").setAttribute("aria-checked", !!d[k + "eq"]);
+    c.querySelector("[data-mute]").setAttribute("aria-pressed", vol <= -80);
+    const now = (id, want) => id ? SRC_LABEL[id] || id : want && want !== "auto" && want !== "none" ? "en attente" : "";
+    c.querySelector('[data-now="a"]').textContent = now(zi.source, d[k + "source"]) || "silence";
+    c.querySelector('[data-now="b"]').textContent = hasB ? now(zi.mix, d[k + "mix_source"]) : "";
+    const outs = Array.from({ length: nch() }, (_, i) => i).filter(i => d[`out${i + 1}_zone`] === z && d[`out${i + 1}_src`] !== "off").length;
+    const lat = c.querySelector("[data-lat]");
+    lat.textContent = !outs ? "aucune voie du DAC" : zi.source || zi.mix ? `${nf(zi.latency_ms || 0, 0)} ms · ${outs} voie${outs > 1 ? "s" : ""}` : `silence · ${outs} voie${outs > 1 ? "s" : ""}`;
+    lat.style.color = outs ? "" : "var(--warn)";
+    lat.title = outs ? "Retard ajouté par AudioPiRx (réserve de la source + tampon du DAC) et voies du DAC de la zone" : "Cette zone n'alimente aucune voie : la relier à une voie dans la matrice (onglet Sortie)";
+  }
+  zoneShow();
+  mixMeters();
+  if (EQV) renderEq();
+}
+let LV = null;
+function mixMeters() {
+  const e = LV || ST?.engine, zs = e?.zones || [], es = {};
+  (e?.sources || []).forEach(x => es[x.name] = x);
+  const pk = id => id && es[id] && es[id].state === "sound" && es[id].peak !== undefined ? es[id].peak : -120;
+  for (let z = 1; z <= (DSP?.zones || 0); z++) {
+    const c = $("#mz" + z), zi = zs[z - 1] || {};
+    if (!c) continue;
+    const v = c.querySelectorAll(".vu");
+    vuSet(v[0], pk(zi.source)); vuSet(v[1], pk(zi.mix));
+    vuSet(v[2], zi.in ? zi.in[0][0] : -120); vuSet(v[3], zi.in ? zi.in[1][0] : -120);
+  }
+}
+async function pollLevel() {              // vumètres de la console, 8 fois par seconde tant qu'elle est affichée
+  if ($("#tab-mix").hidden || document.hidden) return;
+  try { LV = await api("/api/level"); mixMeters(); } catch (_) { /* moteur arrêté */ }
+}
+
+/* ---------- égaliseurs (plugins Égaliseur paramétrique et 10 bandes), appliqués aux zones choisies */
+const PBANDS = [{ i: 1, name: "Graves", lo: 20, hi: 2000, side: true, color: "#fbbf24" }, { i: 2, name: "Bas-médium", lo: 40, hi: 8000, side: false, color: "#fb923c" },
+  { i: 3, name: "Haut-médium", lo: 200, hi: 16000, side: false, color: "#2dd4bf" }, { i: 4, name: "Aigus", lo: 1000, hi: 20000, side: true, color: "#38bdf8" }];
 const GEQF = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
-$("#peq").innerHTML = BANDS.map(([nm, lo, hi, sh], i) => `
-  <div class="row"><label>${nm}</label><input type="range" data-eq="b${i + 1}_gain" min="-12" max="12" step="0.5"><span class="val"></span></div>
-  <div class="row"><label class="muted">fréquence</label><input type="range" data-eq="b${i + 1}_freq" data-log="${lo},${hi}" min="0" max="1000"><span class="val"></span></div>
-  <div class="row"><label class="muted">largeur (Q)</label><input type="range" data-eq="b${i + 1}_q" min="0.3" max="${sh ? 2 : 5}" step="0.01"><span class="val"></span>
-  ${sh ? `<label><input type="checkbox" data-eqc="b${i + 1}_shelf"> plateau</label>` : ""}</div>`).join("");
-$("#geq").innerHTML = GEQF.map((f, i) => `<div><input type="range" data-eq="geq_${i + 1}" min="-12" max="12" step="0.5"><div class="val" style="text-align:center;min-width:0"></div><div>${f}</div></div>`).join("");
+const GCOL = ["#f87171", "#fb923c", "#fbbf24", "#a3e635", "#34d399", "#2dd4bf", "#22d3ee", "#38bdf8", "#818cf8", "#c084fc"];
+const KE = {};
+$("#pbands").innerHTML = PBANDS.map(b => `<div class="pband" id="pb${b.i}" style="--c:${b.color}">
+    <div class="bhead"><h3 title="${b.name}"><b>${b.i}</b>${b.name}</h3>
+      <button class="led" type="button" role="switch" data-byp="${b.i}" title="Bande en service (ON) ou hors service (BYP, réglages gardés)"></button></div>
+    ${b.side ? `<div class="shape" role="group" aria-label="Forme de la bande ${b.i}"><button type="button" data-shape="${b.i}" data-v="1">Plateau</button><button type="button" data-shape="${b.i}" data-v="0">Cloche</button></div>`
+             : `<div class="shape"><span>Cloche</span></div>`}
+    <div class="kn"><div data-ke="b${b.i}_gain"></div><div class="sub-k"><div data-ke="b${b.i}_freq"></div><div data-ke="b${b.i}_q"></div></div></div>
+    <button class="kill" type="button" data-kill="${b.i}" aria-pressed="false" title="Coupe la bande ; ses réglages sont gardés">Kill</button></div>`).join("")
+  + `<div class="pband out" style="--c:#e2e8f0"><div class="bhead"><h3 style="justify-content:center">Sortie</h3></div><div data-ke="gain"></div></div>`;
+$("#gbands").innerHTML = GEQF.map((f, i) => `<div class="gfd" style="--c:${GCOL[i]}"><h3>${f}</h3><div data-ke="geq_${i + 1}"></div></div>`).join("");
+const keHost = k => document.querySelector(`[data-ke="${k}"]`);
+for (const b of PBANDS) {
+  KE[`b${b.i}_gain`] = Knob(keHost(`b${b.i}_gain`), { label: "Gain", min: -12, max: 12, step: .5, def: 0, bip: true, fmt: fmtDb, change: v => setEq({ [`b${b.i}_gain`]: v }) });
+  KE[`b${b.i}_freq`] = Knob(keHost(`b${b.i}_freq`), { label: "Fréq.", small: true, log: true, min: b.lo, max: b.hi, def: [100, 400, 2500, 8000][b.i - 1], snap: snapHz, fmt: fmtHz, change: v => setEq({ [`b${b.i}_freq`]: v }) });
+  KE[`b${b.i}_q`] = Knob(keHost(`b${b.i}_q`), { label: "Q", small: true, log: true, min: .3, max: 5, def: b.side ? .71 : 1, snap: snapQ, fmt: v => [nf(v, 2), ""], change: v => setEq({ [`b${b.i}_q`]: v }) });
+}
+KE.gain = Knob(keHost("gain"), { label: "Gain de sortie", min: -24, max: 12, step: .5, def: 0, bip: true, fmt: fmtDb, change: v => setEq({ gain: v }) });
+for (let i = 1; i <= 10; i++)
+  KE[`geq_${i}`] = Fader(keHost(`geq_${i}`), { small: true, label: "", aria: `10 bandes : ${GEQF[i - 1]} Hz`, min: -12, max: 12, step: .5, def: 0, fill0: 0, fmt: fmtDb, change: v => setEq({ [`geq_${i}`]: v }) });
+$$("[data-byp]").forEach(b => b.onclick = () => setEq({ [`b${b.dataset.byp}_byp`]: EQV[`b${b.dataset.byp}_byp`] ? 0 : 1 }));
+$$("[data-kill]").forEach(b => b.onclick = () => setEq({ [`b${b.dataset.kill}_kill`]: EQV[`b${b.dataset.kill}_kill`] ? 0 : 1 }));
+$$("[data-shape]").forEach(b => b.onclick = () => setEq({ [`b${b.dataset.shape}_shelf`]: +b.dataset.v }));
+$("#peqByp").onclick = () => setEq({ bypass: EQV.bypass ? 0 : 1 });
+$("#geqByp").onclick = () => setEq({ geq_bypass: EQV.geq_bypass ? 0 : 1 });
+$("#peqFlat").onclick = () => { const p = { gain: 0 }; for (let i = 1; i <= 4; i++) Object.assign(p, { [`b${i}_gain`]: 0, [`b${i}_kill`]: 0, [`b${i}_byp`]: 0 }); setEq(p); };
+$("#geqFlat").onclick = () => { const p = {}; for (let i = 1; i <= 10; i++) p["geq_" + i] = 0; setEq(p); };
+$$(".hpre[data-plug] button").forEach(b => b.onclick = async () => {
+  try { await api("/api/plugins", { action: "command", id: b.parentElement.dataset.plug, command: "preset" + b.dataset.n }); } catch (e) { alert(e.message); }
+  setTimeout(pollEq, 400);
+});
 let eqT = null, eqPend = {};
 function setEq(p) {
   Object.assign(eqPend, p); Object.assign(EQV, p);
@@ -444,24 +1026,22 @@ function setEq(p) {
 }
 function renderEq() {
   if (!EQV) return;
-  $$("[data-eq]").forEach(el => {
-    const k = el.dataset.eq, v = EQV[k], lg = el.dataset.log;
-    if (document.activeElement !== el) el.value = lg ? (() => { const [lo, hi] = lg.split(",").map(Number); return unlogF(v, lo, hi); })() : v;
-    const o = el.parentElement.querySelector(".val");
-    if (o) o.textContent = k.endsWith("_freq") ? hz(v) : k.endsWith("_q") ? nf(v, 2) : nf(v) + " dB";
-  });
-  $$("[data-eqc]").forEach(el => el.checked = !!EQV[el.dataset.eqc]);
-  $("#peqSt").textContent = EQV.bypass ? "bypass" : "en service"; $("#geqSt").textContent = EQV.geq_bypass ? "bypass" : "en service";
+  for (const k in KE) if (EQV[k] !== undefined) KE[k].set(EQV[k]);
+  for (const b of PBANDS) {
+    const byp = !!EQV[`b${b.i}_byp`], kill = !!EQV[`b${b.i}_kill`], sh = !!EQV[`b${b.i}_shelf`], c = $("#pb" + b.i), led = c.querySelector(".led");
+    led.setAttribute("aria-checked", !byp); led.textContent = byp ? "BYP" : "ON";
+    c.classList.toggle("off", byp); c.classList.toggle("killed", kill);
+    c.querySelector(".kill").setAttribute("aria-pressed", kill);
+    c.querySelectorAll("[data-shape]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.v === +sh));
+    if (b.side) KE[`b${b.i}_q`].range(.3, sh ? 2 : 5);
+  }
+  $("#peqCard").classList.toggle("byp", !!EQV.bypass); $("#geqCard").classList.toggle("byp", !!EQV.geq_bypass);
+  $("#peqByp").setAttribute("aria-checked", !!EQV.bypass); $("#geqByp").setAttribute("aria-checked", !!EQV.geq_bypass);
+  const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
+  const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
+  for (const id of ["#peqSt", "#geqSt"]) { $(id).textContent = where; $(id).className = "pill" + (zl.length ? " ok" : ""); }
 }
-$$("[data-eq]").forEach(el => el.oninput = () => {
-  const lg = el.dataset.log; let v = +el.value;
-  if (lg) { const [lo, hi] = lg.split(",").map(Number); v = logF(v, lo, hi); }
-  setEq({ [el.dataset.eq]: v });
-});
-$$("[data-eqc]").forEach(el => el.onchange = () => setEq({ [el.dataset.eqc]: el.checked ? 1 : 0 }));
-$("#peqByp").onclick = () => setEq({ bypass: EQV.bypass ? 0 : 1 });
-$("#geqByp").onclick = () => setEq({ geq_bypass: EQV.geq_bypass ? 0 : 1 });
-$("#geqFlat").onclick = () => { const p = {}; for (let i = 1; i <= 10; i++) p["geq_" + i] = 0; setEq(p); };
+cardDeco($("#peqCard")); cardDeco($("#geqCard"));
 
 /* ---------- plugins (même API qu'AudioPiTx) */
 async function plugCmd(body) { try { await api("/api/plugins", body); } catch (e) { alert(e.message); } setTimeout(loadPlugins, 400); }
@@ -520,6 +1100,7 @@ async function poll() {
     ST = await api("/api/status");
     if (!DSP || !Object.keys(pend).length) DSP = ST.dsp;
     renderStatus();
+    renderMix();
     if (!$("#tab-sortie").hidden) {
       const sig = JSON.stringify(DSP) + JSON.stringify((ST.engine?.zones || []).map(z => z.source));
       if (sig !== lastOut) { lastOut = sig; renderOut(); }
@@ -530,12 +1111,12 @@ async function poll() {
 async function pollEq() {
   try {
     const C = await api("/api/console"), any = C.peq || C.eq10;
-    $("#navEq").hidden = !any; $("#peqCard").hidden = !C.peq; $("#geqCard").hidden = !C.eq10;
+    $("#eqNone").hidden = any; $("#peqCard").hidden = !C.peq; $("#geqCard").hidden = !C.eq10;
     if (any && !Object.keys(eqPend).length) { EQV = await api("/api/eq"); renderEq(); }
   } catch (e) { /* page web en cours de redémarrage */ }
 }
 poll(); pollEq();
-setInterval(poll, 500); setInterval(pollEq, 3000);
+setInterval(poll, 500); setInterval(pollEq, 3000); setInterval(pollLevel, 125);
 </script>
 </body>
 </html>

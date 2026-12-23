@@ -1,0 +1,1693 @@
+"""Surface de contrôle MIDI : un contrôleur USB (Akai MPK mini, APC mini, Launch Control XL, nanoKONTROL2,
+X-Touch Mini, surfaces Mackie Control…) règle les zones (volume, sourdine, source A, source mélangée B et son niveau,
+crossfader, égaliseurs en service) et les égaliseurs (paramétrique 4 bandes, 10 bandes), et rappelle leurs
+préréglages.
+
+Le MIDI est lu directement sur le périphérique ALSA brut (/dev/snd/midiC*D*, groupe audio), sans bibliothèque.
+Chaque commande du contrôleur (CC d'un bouton rotatif absolu ou relatif, CC 14 bits, note d'un pad, pitch bend,
+changement de programme) est associée à une fonction. Un profil par contrôleur connu (profiles.py) donne sa
+disposition d'usine et ses associations par défaut ; l'apprentissage depuis la page (port 8942) les change, et le
+tout est gardé dans STATE_DIR, un jeu d'associations par profil. Le retour vers le contrôleur (voyants, anneaux,
+curseurs motorisés, écran Mackie) montre l'état des réglages, même changés ailleurs (page web, appli).
+Pour un Akai MPK mini mk2, la page lit ses 4 programmes et peut écrire un préréglage « AudioPiRx » (SysEx).
+
+Réglages des zones : droit « zones » de l'API de la page web (/api/zones) ; ils sont lus dans le relevé du moteur.
+"""
+import errno, glob, json, math, os, re, select, threading, time, unicodedata
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import audiopirx_plugin as ap
+import profiles as PR
+
+DEVICE = (ap.setting("DEVICE", "auto") or "auto").strip()
+PICKUP = ap.setting("KNOB_MODE", "direct") == "pickup"
+WEB_PORT = ap.setting("WEB_PORT", 8942, int)
+MAP_FILE = os.path.join(ap.STATE_DIR, "mapping.json")
+BACKUP_FILE = os.path.join(ap.STATE_DIR, "mpk-sauvegarde.json")
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page.html")
+
+# ------------------------------------------------------------------ fonctions pilotables
+BANDS = ("Graves", "Bas-médium", "Haut-médium", "Aigus")
+BAND_F = ((20, 2000), (40, 8000), (200, 16000), (1000, 20000))      # bornes de fréquence de l'émetteur
+FUNCS = {}          # id -> label, groupe, type (knob : valeur continue ; toggle / button : déclenché par un appui)
+
+
+def _f(fid, group, label, kind, **kw):
+    FUNCS[fid] = dict(id=fid, group=group, label=label, kind=kind, **kw)
+
+
+# Préréglages gardés par un plugin de traitement (actions presetN / saveN) : un pad par numéro et un « Rec » par plugin.
+# Préfixe des identifiants -> (plugin, nom pour les messages, nombre de préréglages)
+PRESETS = {"peq": ("peq", "Égaliseur paramétrique", 3), "geq": ("eq10", "Égaliseur 10 bandes", 3)}
+
+
+def _presets(pfx, group, what=""):
+    for n in range(1, PRESETS[pfx][2] + 1):
+        _f(f"{pfx}_preset{n}", group, f"{what}Préréglage {n} (après « Rec » : y enregistrer le réglage en cours)",
+           "button", fxp=n, pre=pfx)
+    _f(f"{pfx}_rec", group, f"{what}Rec : le prochain préréglage appuyé enregistre le réglage en cours (8 s pour choisir)",
+       "button", arm=pfx)
+
+
+NZONES = 4
+SRC_ORDER = ("snapcast", "sendspin", "airplay", "dlna", "bluetooth", "vban")
+SRC_NAME = {"vban": "VBAN", "snapcast": "Snapcast", "airplay": "AirPlay", "dlna": "DLNA", "sendspin": "Sendspin",
+            "bluetooth": "Bluetooth", "spotify": "Spotify", "auto": "auto", "none": "aucune"}
+MUTE_DB = -80.0
+for _z in range(1, NZONES + 1):
+    _g = f"Zone {_z}"
+    _f(f"z{_z}_vol", _g, "Volume", "knob", key=f"zone{_z}_volume_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
+    _f(f"z{_z}_mute", _g, "Sourdine (marche / arrêt ; le volume revient ensuite)", "toggle", key=f"zone{_z}_mute")
+    _f(f"z{_z}_src", _g, "Source A suivante (parmi celles qui jouent)", "button", zsrc=_z)
+    _f(f"z{_z}_auto", _g, "Source A en automatique (la dernière qui se met à jouer)", "button", zauto=_z)
+    _f(f"z{_z}_mix", _g, "Source mélangée B suivante (aucune, puis celles qui jouent)", "button", zmix=_z)
+    _f(f"z{_z}_mixa", _g, "Niveau de la source A", "knob", key=f"zone{_z}_mix_a_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
+    _f(f"z{_z}_mixb", _g, "Niveau de la source mélangée B", "knob", key=f"zone{_z}_mix_b_db", lo=-60.0, hi=0.0, step=0.5, unit="dB")
+    _f(f"z{_z}_xf", _g, "Crossfader A / B (au milieu : les deux à plein niveau)", "knob", xf=_z)
+    _f(f"z{_z}_eq", _g, "Égaliseurs dans cette zone (marche / arrêt)", "toggle", key=f"zone{_z}_eq")
+_f("mute_all", "Zones", "Tout couper / tout remettre", "button")
+_f("gain", "Niveaux", "Gain général (sortie de l'égaliseur)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
+_f("bypass", "Niveaux", "Égaliseur en bypass (marche / arrêt)", "toggle", key="bypass")
+_f("flat", "Niveaux", "Égaliseur à plat : 4 bandes à 0 dB, sans kill ni bande hors service", "button")
+_presets("peq", "Niveaux", "Égaliseur paramétrique : ")
+for _n, _b in enumerate(BANDS, 1):
+    _g = f"Bande {_n} · {_b}"
+    _f(f"b{_n}_gain", _g, "Gain", "knob", key=f"b{_n}_gain", lo=-12.0, hi=12.0, step=0.5, unit="dB")
+    _f(f"b{_n}_freq", _g, "Fréquence", "knob", key=f"b{_n}_freq", lo=float(BAND_F[_n - 1][0]), hi=float(BAND_F[_n - 1][1]),
+       log=True, unit="Hz")
+    _f(f"b{_n}_q", _g, "Largeur (Q)", "knob", key=f"b{_n}_q", lo=0.3, hi=5.0, log=True, unit="")
+    _f(f"b{_n}_kill", _g, "Kill (marche / arrêt)", "toggle", key=f"b{_n}_kill")
+    _f(f"b{_n}_byp", _g, "Hors service (marche / arrêt)", "toggle", key=f"b{_n}_byp")
+for _n, _b in enumerate(BANDS, 1):
+    _f(f"sel_b{_n}", "Bande choisie", f"Choisir la bande {_n} ({_b})", "button", sel=_n)
+_f("sel_gain", "Bande choisie", "Gain de la bande choisie", "knob", part="gain", lo=-12.0, hi=12.0, step=0.5, unit="dB")
+_f("sel_freq", "Bande choisie", "Fréquence de la bande choisie", "knob", part="freq", lo=20.0, hi=20000.0, log=True, unit="Hz")
+_f("sel_q", "Bande choisie", "Largeur (Q) de la bande choisie", "knob", part="q", lo=0.3, hi=5.0, log=True, unit="")
+_f("sel_kill", "Bande choisie", "Kill de la bande choisie", "toggle", part="kill")
+GEQ = (31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+GEQ_NAMES = [f"{round(f)} Hz" if f < 1000 else f"{f // 1000:g} kHz" for f in GEQ]
+for _n, _name in enumerate(GEQ_NAMES, 1):
+    _f(f"geq_{_n}", "Égaliseur 10 bandes (plugin)", f"Bande {_name}", "knob", key=f"geq_{_n}", lo=-12.0, hi=12.0, step=0.5, unit="dB")
+_f("geq_bypass", "Égaliseur 10 bandes (plugin)", "Bypass du 10 bandes (marche / arrêt)", "toggle", key="geq_bypass")
+_f("geq_flat", "Égaliseur 10 bandes (plugin)", "10 bandes à plat (toutes à 0 dB)", "button")
+_presets("geq", "Égaliseur 10 bandes (plugin)")
+# Étiquettes courtes pour le dessin du contrôleur
+SHORT = {"gain": "Gain général", "bypass": "Bypass égaliseur", "flat": "Égaliseur à plat",
+         "sel_gain": "Gain (bande choisie)", "sel_freq": "Fréquence (bande choisie)", "sel_q": "Q (bande choisie)",
+         "sel_kill": "Kill (bande choisie)", "geq_bypass": "Bypass 10 bandes", "geq_flat": "10 bandes à plat",
+         "mute_all": "Tout couper"}
+SHORT.update({f"geq_{_n}": f"10 bandes : {_name}" for _n, _name in enumerate(GEQ_NAMES, 1)})
+for _p, _s in (("peq", "Égaliseur"), ("geq", "10 bandes")):
+    SHORT.update({f"{_p}_preset{_n}": f"{_s} : préréglage {_n}" for _n in range(1, 4)})
+    SHORT[f"{_p}_rec"] = f"{_s} : Rec préréglage"
+for _z in range(1, NZONES + 1):
+    SHORT.update({f"z{_z}_vol": f"Zone {_z} : volume", f"z{_z}_mute": f"Zone {_z} : sourdine",
+                  f"z{_z}_src": f"Zone {_z} : source A", f"z{_z}_auto": f"Zone {_z} : auto",
+                  f"z{_z}_mix": f"Zone {_z} : source B", f"z{_z}_mixa": f"Zone {_z} : niveau A",
+                  f"z{_z}_mixb": f"Zone {_z} : niveau B", f"z{_z}_xf": f"Zone {_z} : crossfader",
+                  f"z{_z}_eq": f"Zone {_z} : égaliseurs"})
+for _n, _b in enumerate(BANDS, 1):
+    SHORT.update({f"b{_n}_gain": f"{_b} : gain", f"b{_n}_freq": f"{_b} : fréquence", f"b{_n}_q": f"{_b} : Q",
+                  f"b{_n}_kill": f"{_b} : kill", f"b{_n}_byp": f"{_b} : hors service", f"sel_b{_n}": f"Bande {_n} ({_b})"})
+
+# Noms de 6 caractères pour l'écran des surfaces Mackie Control (ASCII)
+ABBR = {"gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "Sel Hz", "sel_q": "Sel Q"}
+ABBR.update({f"z{_z}_{_k}": f"Z{_z} {_u}" for _z in range(1, NZONES + 1)
+             for _k, _u in (("vol", "Vol"), ("mixa", "A"), ("mixb", "B"), ("xf", "XF"))})
+ABBR.update({f"b{_n}_{_k}": f"B{_n} {_u}" for _n in range(1, 5) for _k, _u in (("gain", "dB"), ("freq", "Hz"), ("q", "Q"))})
+ABBR.update({f"geq_{_n}": "G" + _name.replace(" Hz", "").replace(" kHz", "k").replace(",", ".")
+             for _n, _name in enumerate(GEQ_NAMES, 1)})
+
+# Lecture d'un CC rotatif : absolu (0 à 127) ou relatif (encodeur sans fin : chaque message dit de combien tourner)
+MODES = {"auto": "Auto (relatif reconnu seul)", "abs": "Absolu", "rel": "Relatif (codage reconnu seul)",
+         "rel2c": "Relatif 1 / 127", "rel64": "Relatif 65 / 63", "relsm": "Relatif 1 / 65 (Mackie)"}
+BTN_MODES = {"toggle": "Appui : bascule", "follow": "Suit la commande (maintien)"}
+REL_TRIG = {1, 2, 3, 61, 62, 63, 65, 66, 67, 125, 126}   # valeurs répétées par un encodeur relatif, jamais par un absolu
+
+# Disposition d'un MPK mini mk2 avec le préréglage AudioPiRx : 8 boutons (CC 70 à 77) sur le canal du clavier,
+# 16 pads (notes 36 à 51, banque A puis B) sur le canal 10. Rangée du haut K1-K4, du bas K5-K8 ; pads 1-4 en bas.
+PRESET_KNOB_CC = list(range(70, 78))
+PRESET_PAD_NOTES = list(range(36, 52))
+PRESET_PAD_CH = 9                      # canal 10
+
+
+def default_layout(key_ch=0):
+    return {"knobs": [[key_ch, c] for c in PRESET_KNOB_CC], "pads": [[PRESET_PAD_CH, n] for n in PRESET_PAD_NOTES],
+            "source": "préréglage AudioPiRx"}
+
+
+# ------------------------------------------------------------------ Akai MPK mini mk2 (SysEx)
+MPK_HEAD = [0x47, 0x7F, 0x7C]           # Akai, tous appareils, MPK mini mk2
+MPK_LEN = 0x66                           # 102 octets : programme, canaux, arpégiateur, 16 pads, 8 boutons
+
+
+def mpk_decode(d):
+    """Programme du MPK mini mk2 (102 octets) -> dictionnaire lisible."""
+    pads = [{"note": d[14 + 4 * i], "cc": d[15 + 4 * i], "pc": d[16 + 4 * i], "toggle": d[17 + 4 * i]} for i in range(16)]
+    knobs = [{"cc": d[78 + 3 * i], "min": d[79 + 3 * i], "max": d[80 + 3 * i]} for i in range(8)]
+    return {"prog": d[0], "pad_ch": d[1], "key_ch": d[2], "octave": d[3] - 4, "tempo": d[11] * 128 + d[12],
+            "pads": pads, "knobs": knobs}
+
+
+def mpk_layout(d):
+    p = mpk_decode(d)
+    return {"knobs": [[p["key_ch"], k["cc"]] for k in p["knobs"]],
+            "pads": [[p["pad_ch"], x["note"]] for x in p["pads"]], "source": f"programme {p['prog']} du MPK mini"}
+
+
+def mpk_preset(base):
+    """Préréglage AudioPiRx tiré d'un programme existant : pads sur le canal 10 (notes 36 à 51, sans maintien),
+    boutons CC 70 à 77 sur toute leur course ; le reste (canal et octave du clavier, arpégiateur) est gardé."""
+    d = list(base)
+    d[1] = PRESET_PAD_CH
+    if d[2] == PRESET_PAD_CH:
+        d[2] = 0
+    for i, n in enumerate(PRESET_PAD_NOTES):
+        d[14 + 4 * i] = n
+        d[17 + 4 * i] = 0
+    for i, c in enumerate(PRESET_KNOB_CC):
+        d[78 + 3 * i: 81 + 3 * i] = [c, 0, 127]
+    return d
+
+
+# ------------------------------------------------------------------ état partagé
+LOCK = threading.RLock()
+S = {
+    "device": None, "devices": [], "error": "", "model": "", "learn": None, "sel": 1,
+    "monitor": deque(maxlen=40), "last": None, "flash": {}, "programs": {}, "busy": "",
+    "active": "mpk2", "detected": None, "tpl": None, "sections": [],
+}
+# Associations, un jeu par profil : {"profile": "auto" ou identifiant, "last": dernier profil actif,
+# "entries": {profil: {"mapping": [...], "feedback": None/bool, "seen": [...], "layout" (mpk2)}}}
+MAP = {"profile": "auto", "last": "mpk2", "entries": {}, "legacy": False}
+CTL = {}                                  # (type, canal, numéro) -> commande du profil actif
+MIDX = {}                                 # (type, canal, numéro) -> association du profil actif
+SEEN = {}                                 # commandes reçues : (type, canal, numéro) -> {"mid": valeur entre 1 et 126 vue}
+EQC = {"eq": {}, "t": 0.0}               # derniers réglages connus de l'égaliseur
+ZC = {"z": {}, "t": 0.0, "live": []}     # derniers réglages connus des zones (clés zoneN_…) ; sources qui jouent
+PLUG = {"t": 0.0}                         # état publié par les autres plugins (préréglage en cours…)
+MUTED = {}                                # zone coupée -> volume à remettre
+
+
+def parse_key(s):
+    mt = re.match(r"^(cc|note|pb|pc):(-1|\d{1,2}):(\d{1,3})$", str(s or ""))
+    if not mt or int(mt.group(2)) > 15 or int(mt.group(3)) > 127:
+        return None
+    return mt.group(1), int(mt.group(2)), int(mt.group(3))
+
+
+def kstr(k):
+    return f"{k[0]}:{k[1]}:{k[2]}"
+
+
+def mkey(m):
+    return m["type"], m["ch"], m["num"]
+
+
+def find(key, idx):
+    """Association ou commande d'une clé reçue ; le canal -1 veut dire « tous les canaux »."""
+    return idx.get(key) or idx.get((key[0], -1, key[2]))
+
+
+def profile():
+    return PR.PROFILES[S["active"]]
+
+
+def sections(pid, e):
+    return PR.mpk2_sections(e["layout"]) if pid == "mpk2" else PR.PROFILES[pid]["sections"]()
+
+
+def default_mapping(pid, e):
+    out = []
+    for s in sections(pid, e):
+        for c in s["controls"]:
+            if c.get("fn") in FUNCS:
+                m = {"fn": c["fn"], "type": c["type"], "ch": c["ch"], "num": c["num"]}
+                if c.get("mode"):
+                    m["mode"] = c["mode"]
+                out.append(m)
+    return out
+
+
+def valid_map(m):
+    return isinstance(m, dict) and m.get("fn") in FUNCS and parse_key(f"{m.get('type')}:{m.get('ch')}:{m.get('num')}") \
+        and (m.get("mode") in (None, *MODES)) and (m.get("btn") in (None, *BTN_MODES))
+
+
+def entry(pid=None):
+    pid = pid or S["active"]
+    e = MAP["entries"].get(pid)
+    if e is None:
+        e = {"mapping": [], "feedback": None, "seen": []}
+        if pid == "mpk2":
+            e["layout"] = default_layout()
+        e["mapping"] = default_mapping(pid, e)
+        MAP["entries"][pid] = e
+    return e
+
+
+def rebuild():
+    """Index du profil actif, après un changement de profil ou d'associations."""
+    global CTL, MIDX
+    e = entry()
+    S["sections"] = sections(S["active"], e)
+    CTL = {(c["type"], c["ch"], c["num"]): c for s in S["sections"] for c in s["controls"]}
+    MIDX = {mkey(m): m for m in e["mapping"]}
+    FB_SENT.clear()
+
+
+def load_map():
+    try:
+        with open(MAP_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d.get("entries"), dict):
+            MAP["profile"] = d.get("profile") if d.get("profile") in (*PR.PROFILES, "auto") else "auto"
+            MAP["last"] = d.get("last") if d.get("last") in PR.PROFILES else "mpk2"
+            MAP["legacy"] = bool(d.get("legacy"))
+            for pid, e in d["entries"].items():
+                if pid in PR.PROFILES and isinstance(e, dict):
+                    ne = {"mapping": [m for m in e.get("mapping") or [] if valid_map(m)],
+                          "feedback": e.get("feedback") if e.get("feedback") in (None, True, False) else None,
+                          "seen": [x for x in e.get("seen") or [] if isinstance(x, list) and len(x) == 4]}
+                    if pid == "mpk2":
+                        ne["layout"] = e.get("layout") or default_layout()
+                    MAP["entries"][pid] = ne
+        elif isinstance(d.get("mapping"), list):            # fichier de la version 1.4 : un seul jeu (MPK mini)
+            MAP["entries"]["mpk2"] = {"mapping": [m for m in d["mapping"] if valid_map(m)], "feedback": None,
+                                      "seen": [], "layout": d.get("layout") or default_layout()}
+            MAP["legacy"] = True
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    S["active"] = MAP["profile"] if MAP["profile"] != "auto" else MAP["last"]
+    load_seen()
+    rebuild()
+
+
+def save_map():
+    """Enregistre les associations (appelé sous LOCK) et remet à jour les index."""
+    rebuild()
+    entry()["seen"] = [[k[0], k[1], k[2], int(v["mid"])] for k, v in list(SEEN.items())[-64:]]
+    tmp = MAP_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(MAP, f, ensure_ascii=False)
+    os.replace(tmp, MAP_FILE)
+
+
+def load_seen():
+    SEEN.clear()
+    for t, ch, num, mid in entry().get("seen") or []:
+        if parse_key(f"{t}:{ch}:{num}"):
+            SEEN[(t, ch, num)] = {"mid": bool(mid)}
+
+
+def choose_profile():
+    if MAP["profile"] != "auto":
+        return MAP["profile"]
+    return S["detected"] or MAP["last"]
+
+
+def activate(pid, from_device=False):
+    """Rend un profil actif (contrôleur branché, ou choix dans la page)."""
+    with LOCK:
+        if from_device and MAP.get("legacy"):
+            # première connexion après la version 1.4 : les associations apprises suivent le contrôleur branché
+            MAP["legacy"] = False
+            old = MAP["entries"].get("mpk2")
+            if pid != "mpk2" and old and pid not in MAP["entries"]:
+                learned = {(m["fn"], *mkey(m)) for m in old["mapping"]}
+                if learned != {(m["fn"], *mkey(m)) for m in default_mapping("mpk2", old)}:
+                    MAP["entries"][pid] = {"mapping": [dict(m) for m in old["mapping"]], "feedback": None, "seen": []}
+        changed = pid != S["active"]
+        S["active"] = pid
+        MAP["last"] = pid
+        entry(pid)
+        if changed:
+            load_seen()
+            S["learn"] = None
+        for d in (CTLST, VPOS, CAUGHT, LASTX, CC_STATE):
+            d.clear()
+        try:
+            save_map()
+        except OSError as e:
+            ap.log("Associations non enregistrées :", e)
+    if changed:
+        ap.log(f"Profil : {PR.PROFILES[pid]['name']}")
+
+
+def fr(x, n=1):
+    s = f"{x:.{n}f}".replace(".", ",").replace("-", "−")
+    return s
+
+
+def fmt_value(fn, v):
+    f = FUNCS[fn]
+    if v is None:
+        return "—"
+    if f["kind"] != "knob":
+        return "oui" if v else "non"
+    if f.get("unit") == "dB":
+        return ("+" if v > 0 else "") + fr(v) + " dB"
+    if f.get("unit") == "Hz":
+        return fr(v / 1000, 2 if v < 10000 else 1) + " kHz" if v >= 1000 else f"{round(v)} Hz"
+    if f.get("unit") == "%":
+        return f"{round(v)} %"
+    if f.get("unit") == "ms":
+        return fr(v / 1000, 2) + " s" if v >= 1000 else f"{round(v)} ms"
+    if f.get("unit") == "s":
+        return fr(v, 2) + " s"
+    return fr(v, 2)
+
+
+def ctl_text(m):
+    chs = "tous canaux" if m["ch"] < 0 else f"canal {m['ch'] + 1}"
+    if m["type"] == "cc":
+        return f"CC {m['num']} · {chs}"
+    if m["type"] == "note":
+        return f"note {m['num']} · {chs}"
+    if m["type"] == "pc":
+        return f"programme {m['num'] + 1} · {chs}"
+    return f"pitch bend · {chs}"
+
+
+def ascii6(s, n=6):
+    s = unicodedata.normalize("NFKD", str(s).replace("−", "-"))
+    return "".join(c for c in s if 32 <= ord(c) < 127)[:n]
+
+
+def short_value(fn, e):
+    """Valeur en 6 caractères pour l'écran Mackie."""
+    f = FUNCS[fn]
+    if f.get("xf"):
+        x = xf_pos(f["xf"], e)
+        return "A+B" if abs(x - 0.5) < 0.01 else f"{round(100 * x)}%"
+    key, f = target(fn, e)
+    v = e.get(key)
+    if v is None:
+        return ""
+    if f["kind"] != "knob":
+        return "on" if v else "off"
+    u = f.get("unit")
+    if u == "dB":
+        return f"{v:+.1f}"
+    if u == "Hz":
+        return f"{v / 1000:.1f}k" if v >= 1000 else f"{v:.0f}"
+    if u == "%":
+        return f"{v:.0f}%"
+    if u == "ms":
+        return f"{v / 1000:.2f}s" if v >= 1000 else f"{v:.0f}ms"
+    if u == "s":
+        return f"{v:.1f}s"
+    return f"{v:.2f}"
+
+
+# ------------------------------------------------------------------ égaliseur
+PENDING = {}
+SENT = {}                                 # clé -> valeur envoyée, pour le rattrapage
+CAUGHT = {}                               # commande -> bouton « accroché » à la valeur actuelle (rattrapage)
+LASTX = {}
+
+
+def is_zone(k):
+    return k.startswith("zone") and k[4:5].isdigit()
+
+
+def zones_now():
+    """Réglages des zones (clés zoneN_source, zoneN_volume_db, zoneN_mix_source, zoneN_mix_a_db, zoneN_mix_b_db,
+    zoneN_eq, et zoneN_mute calculée) : relevé du moteur, sinon la page web."""
+    if time.monotonic() - ZC["t"] < 0.15:
+        return ZC["z"]
+    z, live = {}, []
+    lv = ap.level()
+    if lv and isinstance(lv.get("zones"), list):
+        for zi in lv["zones"]:
+            n = zi.get("zone")
+            if not isinstance(n, int) or not 1 <= n <= NZONES:
+                continue
+            z.update({f"zone{n}_source": zi.get("pref") or "auto", f"zone{n}_volume_db": zi.get("volume_db", 0.0),
+                      f"zone{n}_mix_source": zi.get("mix_pref") or "none", f"zone{n}_mix_a_db": zi.get("mix_a_db", 0.0),
+                      f"zone{n}_mix_b_db": zi.get("mix_b_db", 0.0), f"zone{n}_eq": int(zi.get("eq", 1)),
+                      f"zone{n}_on": int(zi.get("on", 0)), f"zone{n}_now": zi.get("source") or "",
+                      f"zone{n}_mixnow": zi.get("mix") or ""})
+        live = [x.get("name") for x in lv.get("sources") or [] if x.get("state") == "sound"]
+    else:
+        try:
+            r = ap.zones()
+            z = {k: v for k, v in r.items() if is_zone(k)}
+            for n in range(1, NZONES + 1):
+                z[f"zone{n}_on"] = int(n <= int(r.get("zones", 1)))
+        except ap.ApiError as ex:
+            S["error"] = S["error"] or f"zones illisibles : {ex}"
+    for n in range(1, NZONES + 1):
+        if f"zone{n}_volume_db" in z:
+            z[f"zone{n}_mute"] = int(z[f"zone{n}_volume_db"] <= MUTE_DB)
+    ZC.update(z=z, t=time.monotonic(), live=live)
+    return z
+
+
+def eq_now():
+    """Réglages de l'égaliseur et des zones : relevé du moteur, sauf juste après un envoi (relevé pas encore à
+    jour)."""
+    with LOCK:
+        fresh = time.monotonic() - EQC["t"] < 0.6 or PENDING
+        if fresh and EQC["eq"]:
+            return dict(EQC["eq"], **PENDING)
+    try:
+        e = dict(ap.eq())
+        e.update(zones_now())
+        if S["error"].startswith(("égaliseur illisible", "zones illisibles")):   # page web redémarrée : erreur passée
+            S["error"] = ""
+    except ap.ApiError as ex:
+        S["error"] = f"égaliseur illisible : {ex}"
+        e = {}
+    with LOCK:
+        if e and not (time.monotonic() - EQC["t"] < 0.6):
+            EQC["eq"] = e
+        return dict(EQC["eq"] or e, **PENDING)
+
+
+def eq_set(patch):
+    """Change des réglages ; zoneN_mute (sourdine) devient un volume : -80 dB, puis le volume d'avant."""
+    with LOCK:
+        cur = None
+        for k in [k for k in patch if k.endswith("_mute") and is_zone(k)]:
+            n, on = int(k[4]), patch.pop(k)
+            cur = cur or eq_now()
+            vk = f"zone{n}_volume_db"
+            if on:
+                if cur.get(vk, 0.0) > MUTE_DB:
+                    MUTED[n] = cur.get(vk, 0.0)
+                patch[vk] = MUTE_DB
+            else:
+                patch[vk] = MUTED.pop(n, -20.0)               # volume d'avant (inconnu : -20 dB, prudent)
+            EQC["eq"][k] = int(bool(on))
+        PENDING.update(patch)
+        EQC["t"] = time.monotonic()
+
+
+def eq_flusher():
+    """Au plus 20 envois par seconde : un bouton tourné vite envoie la dernière valeur."""
+    while not ap.stopping.wait(0.05):
+        with LOCK:
+            patch = dict(PENDING)
+        if not patch:
+            continue
+        zp = {k: v for k, v in patch.items() if is_zone(k)}
+        ep = {k: v for k, v in patch.items() if not is_zone(k)}
+        try:
+            res = ap.set_eq(**ep) if ep else None
+            zres = ap.set_zones(**zp) if zp else None
+            with LOCK:
+                for k, v in patch.items():
+                    if PENDING.get(k) == v:
+                        del PENDING[k]
+                if isinstance(res, dict):
+                    EQC["eq"].update(res)
+                if isinstance(zres, dict):
+                    EQC["eq"].update({k: v for k, v in zres.items() if is_zone(k)})
+                    ZC["t"] = 0.0
+                if res is not None or zres is not None:
+                    EQC["t"] = time.monotonic()
+                if S["error"].startswith(("égaliseur", "zones")):
+                    S["error"] = ""
+        except ap.ApiError as e:
+            with LOCK:
+                PENDING.clear()
+                S["error"] = f"{'zones' if zp else 'égaliseur'} : {e}"
+            ap.log("Réglage refusé :", e)
+
+
+def to_value(f, x):
+    lo, hi = f["lo"], f["hi"]
+    if f.get("log"):
+        v = lo * (hi / lo) ** x
+        if f.get("unit") != "Hz":
+            return round(v, 2)
+        return round(v) if v < 1000 else round(v / 10) * 10
+    v = lo + x * (hi - lo)
+    return round(v / f["step"]) * f["step"]
+
+
+def to_pos(f, v):
+    lo, hi = f["lo"], f["hi"]
+    v = min(max(v, lo), hi)
+    return math.log(v / lo) / math.log(hi / lo) if f.get("log") else (v - lo) / (hi - lo)
+
+
+def lin(db):
+    return 0.0 if db <= MUTE_DB else 10 ** (db / 20)
+
+
+def dbv(g):
+    return MUTE_DB if g <= 1e-4 else max(MUTE_DB, round(20 * math.log10(g) * 2) / 2)
+
+
+def xf_patch(z, x):
+    """Position du crossfader (0 : A seule, 0,5 : les deux à plein niveau, 1 : B seule) -> niveaux A et B."""
+    return {f"zone{z}_mix_a_db": dbv(min(1.0, 2 * (1 - x))), f"zone{z}_mix_b_db": dbv(min(1.0, 2 * x))}
+
+
+def xf_pos(z, e):
+    """Niveaux A et B -> position du crossfader, l'inverse de xf_patch."""
+    a, b = e.get(f"zone{z}_mix_a_db", 0.0), e.get(f"zone{z}_mix_b_db", 0.0)
+    if a >= 0 and b >= 0:
+        return 0.5
+    return 1 - lin(a) / 2 if a < b else lin(b) / 2
+
+
+def xf_state(z, e):
+    return e.get(f"zone{z}_mix_a_db"), e.get(f"zone{z}_mix_b_db")
+
+
+def apply_xf(fn, z, patch):
+    cur = eq_now()
+    if all(cur.get(k) == v for k, v in patch.items()):
+        return
+    eq_set(patch)
+    a, b = patch[f"zone{z}_mix_a_db"], patch[f"zone{z}_mix_b_db"]
+    note(fn, f"A {fmt_db(a)} · B {fmt_db(b)}" + ("" if cur.get(f"zone{z}_mix_source", "none") != "none"
+                                                  else " (aucune source B choisie)"))
+
+
+def fmt_db(v):
+    return "coupé" if v <= MUTE_DB else ("+" if v > 0 else "") + fr(v) + " dB"
+
+
+def src_cycle(cur, with_none):
+    """Source suivante : parmi celles qui jouent (les autres en dernier recours), puis auto ou aucune."""
+    zones_now()
+    live = [x for x in SRC_ORDER if x in ZC["live"]] or list(SRC_ORDER)
+    ring = (["none"] if with_none else ["auto"]) + live
+    return ring[(ring.index(cur) + 1) % len(ring)] if cur in ring else ring[1 if len(ring) > 1 else 0]
+
+
+def target(fn, e=None):
+    """Clé de l'égaliseur réglée par une fonction, et ses bornes (bande choisie, plateau)."""
+    f = FUNCS[fn]
+    key = f"b{S['sel']}_{f['part']}" if "part" in f else f.get("key")
+    if f.get("part") == "freq":
+        f = dict(f, lo=float(BAND_F[S["sel"] - 1][0]), hi=float(BAND_F[S["sel"] - 1][1]))
+    if key and key.endswith("_q") and (eq_now() if e is None else e).get(key[:3] + "shelf"):   # plateau : Q limité à 2
+        f = dict(f, hi=2.0)
+    return key, f
+
+
+VPOS = {}                                 # encodeur relatif : clé -> (position 0 à 1, valeur produite)
+
+
+def knob_rel(fn, d):
+    """Encodeur relatif : d crans (signé ; plus de crans quand il tourne vite)."""
+    f = FUNCS[fn]
+    if f.get("xf"):
+        z, cur = f["xf"], eq_now()
+        vp = VPOS.get(fn)
+        pos = vp[0] if vp and vp[1] == xf_state(z, cur) else xf_pos(z, cur)
+        pos = min(1.0, max(0.0, pos + d / 100))
+        patch = xf_patch(z, pos)
+        VPOS[fn] = (pos, xf_state(z, dict(cur, **patch)))
+        apply_xf(fn, z, patch)
+        return
+    key, f = target(fn)
+    cur = eq_now().get(key)
+    if cur is None:
+        return
+    vp = VPOS.get(key)
+    pos = vp[0] if vp and abs(vp[1] - cur) <= 1e-3 * max(1.0, abs(cur)) else to_pos(f, cur)
+    tick = f["step"] / (f["hi"] - f["lo"]) if f.get("step") and not f.get("log") else 1 / 120
+    pos = min(1.0, max(0.0, pos + d * tick))
+    v = to_value(f, pos)
+    VPOS[key] = (pos, v)
+    if abs(v - cur) < 1e-9:
+        return
+    SENT[key] = v
+    eq_set({key: v})
+    note(fn, fmt_value(fn, v), key=key)
+
+
+def knob(fn, key_id, x):
+    f = FUNCS[fn]
+    if f.get("xf"):                                   # crossfader : toujours direct (pas de rattrapage)
+        apply_xf(fn, f["xf"], xf_patch(f["xf"], x))
+        return
+    key, f = target(fn)
+    cur = eq_now().get(key)
+    if PICKUP and cur is not None and not synced(key_id):
+        y = to_pos(f, cur)
+        moved = key in SENT and abs(SENT[key] - cur) > 1e-6       # changé ailleurs (page, appli)
+        if moved or not CAUGHT.get(key_id):
+            last = LASTX.get(key_id)
+            crossed = last is not None and (last - y) * (x - y) <= 0
+            CAUGHT[key_id] = abs(x - y) < 0.03 or crossed
+        LASTX[key_id] = x
+        if not CAUGHT[key_id]:
+            note(fn, f"{fmt_value(fn, cur)} : tourner jusqu'à la valeur actuelle", key=key)
+            return
+    v = to_value(f, x)
+    if cur is not None and abs(v - cur) < 1e-9:
+        return
+    SENT[key] = v
+    eq_set({key: v})
+    note(fn, fmt_value(fn, v), key=key)
+
+
+def synced(key_id):
+    """Commande remise à la valeur actuelle par le retour (curseur motorisé, bouton à anneau) : pas de rattrapage."""
+    c = find(key_id, CTL)
+    return fb_on() and bool((c and c.get("motor")) or (key_id[0] == "cc" and profile().get("echo")))
+
+
+def press(fn):
+    f = FUNCS[fn]
+    if "zsrc" in f or "zmix" in f or "zauto" in f:
+        z = f.get("zsrc") or f.get("zmix") or f.get("zauto")
+        k = f"zone{z}_mix_source" if "zmix" in f else f"zone{z}_source"
+        v = "auto" if "zauto" in f else src_cycle(eq_now().get(k, "none" if "zmix" in f else "auto"), "zmix" in f)
+        eq_set({k: v})
+        note(fn, SRC_NAME.get(v, v))
+        return
+    if fn == "mute_all":
+        cur = eq_now()
+        on = [n for n in range(1, NZONES + 1) if cur.get(f"zone{n}_on") and not cur.get(f"zone{n}_mute")]
+        if on:
+            eq_set({f"zone{n}_mute": 1 for n in on})
+            note(fn, "zones " + ", ".join(map(str, on)) + " coupées")
+        else:
+            back = [n for n in range(1, NZONES + 1) if cur.get(f"zone{n}_on") and cur.get(f"zone{n}_mute")]
+            eq_set({f"zone{n}_mute": 0 for n in back})
+            note(fn, "son remis" if back else "rien à couper")
+        return
+    if "arm" in f:                                       # Rec : un seul plugin armé à la fois
+        on = not ARM.get(f["arm"])
+        ARM.clear()
+        if on:
+            ARM[f["arm"]] = time.monotonic() + 8.0
+        S["last"] = (time.time(), f"{PRESETS[f['arm']][1]} : Rec, " + ("choisir le préréglage où enregistrer (8 s)" if on else "annulé"))
+        return
+    if "fxp" in f:
+        save = time.monotonic() < ARM.get(f["pre"], 0)
+        ARM.clear()
+        threading.Thread(target=fx_preset, args=(fn, f["pre"], f["fxp"], save), daemon=True).start()
+        return
+    if "sel" in f:
+        S["sel"] = f["sel"]
+        note(fn, f"bande {f['sel']} ({BANDS[f['sel'] - 1]}) sur les boutons « bande choisie »")
+        return
+    if fn == "geq_flat":
+        eq_set({f"geq_{n}": 0 for n in range(1, len(GEQ) + 1)})
+        note(fn, "10 bandes à 0 dB")
+        return
+    if fn == "flat":
+        eq_set({f"b{n}_{k}": 0 for n in range(1, 5) for k in ("gain", "kill", "byp")})
+        note(fn, "bandes à 0 dB")
+        return
+    key = f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"
+    v = 0 if eq_now().get(key) else 1
+    eq_set({key: v})
+    note(fn, "oui" if v else "non", key=key)
+
+
+def button(m, fn, pressed):
+    """Pad ou bouton : appui (pressed True) ou relâchement. En mode « suit la commande », une fonction marche / arrêt
+    est en marche tant que la commande est enfoncée (ou que l'interrupteur du contrôleur est sur marche)."""
+    f = FUNCS[fn]
+    if f["kind"] == "toggle" and m.get("btn") == "follow":
+        key = f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"
+        v = 1 if pressed else 0
+        if bool(eq_now().get(key)) != bool(v):
+            eq_set({key: v})
+            note(fn, "oui" if v else "non", key=key)
+        return
+    if pressed:
+        press(fn)
+
+
+def note(fn, text, key=None):
+    lab = FUNCS[fn]["label"]
+    if key and key[:1] == "b" and key[1:2].isdigit() and FUNCS[fn]["group"] == "Bande choisie":
+        lab = f"Bande {key[1]} · {BANDS[int(key[1]) - 1]} : {lab.split(' de la bande')[0].lower()}"
+    elif FUNCS[fn]["group"].startswith("Bande "):
+        lab = f"{FUNCS[fn]['group']} : {lab.lower()}"
+    S["last"] = (time.time(), f"{lab} : {text}")
+
+
+# ------------------------------------------------------------------ préréglages (égaliseurs)
+ARM = {}                                                 # préfixe armé par « Rec » -> fin du délai de choix
+
+
+def fx_preset(fn, pfx, n, save):
+    pid, name = PRESETS[pfx][:2]
+    try:
+        ap.plugin_command(pid, f"save{n}" if save else f"preset{n}")
+        PLUG.setdefault(pid, {})["preset"] = n           # voyant du pad allumé sans attendre le relevé suivant
+        S["last"] = (time.time(), f"{name} : préréglage {n} " + ("enregistré" if save else "rappelé"))
+        ap.log(f"{name} : préréglage {n} {'enregistré' if save else 'rappelé'}")
+    except ap.ApiError as e:
+        S["last"] = (time.time(), f"{name} : préréglage {n} refusé : {e} (plugin installé, en marche ?)")
+
+
+# ------------------------------------------------------------------ état des autres plugins (préréglage en cours)
+def plug_refresh(force=False):
+    if not force and time.monotonic() - PLUG["t"] < 2:
+        return
+    PLUG["t"] = time.monotonic()
+    try:
+        for p in ap.plugins():
+            PLUG[p["id"]] = (((p.get("status") or {}).get("data") or {}) if p.get("active") else {})
+    except ap.ApiError:
+        pass
+
+
+# ------------------------------------------------------------------ MIDI
+def list_devices():
+    """Périphériques MIDI bruts : [(chemin, numéro de carte, nom)]."""
+    names = {}
+    try:
+        with open("/proc/asound/cards", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                mt = re.match(r"\s*(\d+)\s+\[[^\]]*\]:\s*(.*)$", line)
+                if mt:
+                    names[int(mt.group(1))] = mt.group(2).split(" - ", 1)[-1].strip()
+    except OSError:
+        pass
+    out = []
+    for p in sorted(glob.glob("/dev/snd/midiC*D*")):
+        mt = re.search(r"midiC(\d+)D(\d+)$", p)
+        if mt:
+            c = int(mt.group(1))
+            out.append((p, c, names.get(c, f"carte {c}") + (f" (port {mt.group(2)})" if mt.group(2) != "0" else "")))
+    return out
+
+
+def pick(devs):
+    if not devs:
+        return None
+    if DEVICE.lower() != "auto":
+        return next((d for d in devs if DEVICE.lower() in d[2].lower()), None)
+    return next((d for d in devs if PR.known(d[2])), devs[0])      # un contrôleur connu en priorité
+
+
+class Parser:
+    """Flux MIDI -> messages (statut courant, SysEx, messages temps réel intercalés)."""
+    LEN = {0x80: 2, 0x90: 2, 0xA0: 2, 0xB0: 2, 0xC0: 1, 0xD0: 1, 0xE0: 2}
+
+    def __init__(self):
+        self.status, self.data, self.sysex = None, [], None
+
+    def feed(self, buf):
+        out = []
+        for b in buf:
+            if b >= 0xF8:
+                continue
+            if self.sysex is not None:
+                if b == 0xF7:
+                    out.append(("sysex", self.sysex))
+                    self.sysex = None
+                    continue
+                if b < 0x80:
+                    self.sysex.append(b)
+                    continue
+                self.sysex = None
+            if b == 0xF0:
+                self.sysex, self.status = [], None
+                continue
+            if b >= 0x80:
+                self.status, self.data = (b if b < 0xF0 else None), []
+                continue
+            if self.status is None:
+                continue
+            self.data.append(b)
+            if len(self.data) == self.LEN[self.status & 0xF0]:
+                out.append((self.status & 0xF0, self.status & 0x0F, *self.data))
+                self.data = []
+        return out
+
+
+HI14 = set()                              # (canal, CC 0-31) vus avec leur octet de poids faible (CC + 32)
+MSB14 = {}
+
+
+def pair14(evs):
+    """CC 14 bits : un CC 0-31 suivi aussitôt (même lecture) du CC + 32 sur le même canal -> ("cc14", canal, CC,
+    valeur 0-16383). Ensuite, un octet de poids faible seul garde le dernier octet de poids fort."""
+    out, i = [], 0
+    while i < len(evs):
+        e = evs[i]
+        if e[0] == 0xB0:
+            ch, cc, v = e[1], e[2], e[3]
+            nx = evs[i + 1] if i + 1 < len(evs) else None
+            if cc < 32 and nx and nx[0] == 0xB0 and nx[1] == ch and nx[2] == cc + 32:
+                HI14.add((ch, cc))
+                MSB14[(ch, cc)] = v
+                out.append(("cc14", ch, cc, v << 7 | nx[3]))
+                i += 2
+                continue
+            if 32 <= cc < 64 and (ch, cc - 32) in HI14:
+                out.append(("cc14", ch, cc - 32, MSB14.get((ch, cc - 32), 0) << 7 | v))
+                i += 1
+                continue
+            if cc < 32 and (ch, cc) in HI14:
+                MSB14[(ch, cc)] = v
+        out.append(e)
+        i += 1
+    return out
+
+
+class Midi:
+    def __init__(self):
+        self.fd, self.dev, self.wlock, self.sysq = None, None, threading.Lock(), deque(maxlen=8)
+        self.sysev = threading.Event()
+
+    def send(self, data):
+        with self.wlock:
+            if self.fd is None:
+                raise OSError("contrôleur non branché")
+            data, t0 = bytes(data), time.monotonic()
+            while data:
+                try:
+                    data = data[os.write(self.fd, data):]
+                except BlockingIOError:
+                    if time.monotonic() - t0 > 2:
+                        raise OSError("envoi MIDI bloqué")
+                    time.sleep(0.005)
+
+    def sysex(self, msg, match, timeout=1.5):
+        """Envoie un SysEx et attend la réponse qui commence par `match` (liste d'octets après F0)."""
+        self.sysq.clear()
+        self.sysev.clear()
+        self.send([0xF0, *msg, 0xF7])
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.sysev.wait(0.1)
+            self.sysev.clear()
+            for s in list(self.sysq):
+                if s[:len(match)] == match:
+                    return s
+        return None
+
+    def run(self):
+        last_scan = 0.0
+        while not ap.stopping.is_set():
+            if self.fd is None:
+                if time.monotonic() - last_scan < 2:
+                    time.sleep(0.2)
+                    continue
+                last_scan = time.monotonic()
+                devs = list_devices()
+                S["devices"] = [d[2] for d in devs]
+                d = pick(devs)
+                if not d:
+                    S["device"], S["model"] = None, ""
+                    continue
+                try:
+                    fd = os.open(d[0], os.O_RDWR | os.O_NONBLOCK)
+                except OSError as e:
+                    S["error"] = f"{d[2]} : " + ("utilisé par un autre programme" if e.errno == errno.EBUSY else e.strerror)
+                    continue
+                with self.wlock:
+                    self.fd = fd
+                self.dev, S["device"], S["error"], S["tpl"] = d, d[2], "", None
+                S["detected"] = PR.detect(d[2])
+                ap.log(f"Contrôleur MIDI : {d[2]} ({d[0]}), profil d'après son nom : {PR.PROFILES[S['detected']]['name']}")
+                parser = Parser()                         # profil choisi après l'identification (identify)
+                threading.Thread(target=self.identify, daemon=True).start()
+            try:
+                r, _, _ = select.select([self.fd], [], [], 1.0)
+                if not r:
+                    continue
+                buf = os.read(self.fd, 512)
+                if not buf:
+                    raise OSError(errno.ENODEV, "débranché")
+            except OSError as e:
+                if e.errno in (errno.EAGAIN, errno.EINTR):
+                    continue
+                ap.log(f"Contrôleur MIDI perdu ({self.dev[2]} : {e.strerror or e})")
+                with self.wlock:
+                    try:
+                        os.close(self.fd)
+                    except OSError:
+                        pass
+                    self.fd = None
+                S["device"], S["model"], S["programs"] = None, "", {}
+                continue
+            for ev in pair14(parser.feed(buf)):
+                if ev[0] == "sysex":
+                    if ev[1][:6] == [0x00, 0x20, 0x29, 0x02, 0x11, 0x77] and len(ev[1]) > 6:   # template du Launch Control XL
+                        S["tpl"] = ev[1][6]
+                        FB_SENT.clear()
+                    self.sysq.append(ev[1])
+                    self.sysev.set()
+                else:
+                    try:
+                        handle(ev)
+                    except Exception as e:            # un message mal venu ne doit pas arrêter la lecture
+                        ap.log("Message MIDI non traité :", ev, e)
+
+    def identify(self):
+        """Demande d'identité (SysEx universel), puis choix du profil : le nom ALSA ne suffit pas toujours (un MPK
+        mini mk2 s'appelle « MPK mini »). Sans réponse au bout de 1,5 s, le profil d'après le nom est gardé."""
+        time.sleep(0.3)
+        try:
+            r = self.sysex([0x7E, 0x7F, 0x06, 0x01], [0x7E])
+        except OSError:
+            r = None
+        if r and len(r) >= 8 and r[2:4] == [0x06, 0x02]:
+            maker, fam = r[4], r[5:7]
+            S["model"] = "Akai MPK mini mk2" if maker == 0x47 and fam == [0x7C, 0x00] else \
+                "Akai " + " ".join(f"{b:02X}" for b in fam) if maker == 0x47 else ""
+            if S["model"]:
+                ap.log(f"Modèle reconnu : {S['model']}")
+            if S["model"] == "Akai MPK mini mk2":
+                S["detected"] = "mpk2"
+        if self.fd is not None:
+            activate(choose_profile(), from_device=True)
+
+    # -------- programmes du MPK mini mk2
+    def read_prog(self, p):
+        r = self.sysex([*MPK_HEAD, 0x63, 0x00, 0x01, p], [*MPK_HEAD, 0x63, 0x00, MPK_LEN, p])
+        if not r or len(r) != 6 + MPK_LEN:
+            raise OSError(f"programme {p} : pas de réponse du MPK mini")
+        d = r[6:]
+        S["programs"][p] = mpk_decode(d)
+        return d
+
+    def write_prog(self, p, d):
+        d = list(d)
+        d[0] = p
+        self.send([0xF0, *MPK_HEAD, 0x61, 0x00, MPK_LEN, *d, 0xF7])
+        time.sleep(0.3)
+        back = self.read_prog(p)
+        if back != d:
+            raise OSError(f"programme {p} : relu différent de ce qui a été écrit")
+        return back
+
+
+MIDI = Midi()
+CC_STATE = {}
+CTLST = {}                                # état d'une commande : dernière valeur, répétitions, codage relatif vu
+LEARNW = {}                               # commande apprise -> fin de la fenêtre où ses messages servent à la reconnaître
+USER_T = {}                               # commande -> dernier instant où la main l'a bougée
+
+
+def auto_mode(m, key, val):
+    """Mode « auto » : absolu, sauf si la commande répète une valeur typique d'un encodeur relatif (1, 127…), ce qu'un
+    bouton absolu ne fait jamais. Renvoie le mode à appliquer, ou None : message retenu le temps de décider."""
+    st = CTLST.setdefault(key, {"last": None, "rep": 0})
+    learning = LEARNW.get(key, 0) > time.monotonic()
+    if val in REL_TRIG and (st["last"] is None or st["last"] == val):
+        st["rep"] = st["rep"] + 1 if st["last"] == val else 0
+        st["last"] = val
+        if st["rep"] >= 2:
+            m["mode"] = "rel"
+            S["monitor"].appendleft((time.time(), f"{ctl_text(m)} : encodeur relatif reconnu", FUNCS[m["fn"]]["label"]))
+            ap.log(f"Encodeur relatif reconnu : {ctl_text(m)}")
+            with LOCK:
+                save_map()
+            return "rel"
+        return None
+    st["last"], st["rep"] = val, 0
+    return None if learning else "abs"
+
+
+def rel_delta(mode, v, key):
+    if mode == "rel2c":
+        return v if v < 64 else v - 128
+    if mode == "rel64":
+        return v - 64
+    if mode == "relsm":
+        return -(v & 0x3F) if v & 0x40 else v & 0x3F
+    st = CTLST.setdefault(key, {"last": None, "rep": 0})     # « rel » : codage deviné d'après les valeurs vues
+    if 1 <= v <= 15:
+        st["small"] = True
+        return v
+    if v >= 113:
+        return v - 128
+    if 49 <= v <= 63:
+        st["low"] = True
+        return v - 64
+    if 65 <= v <= 79:
+        return 64 - v if st.get("small") and not st.get("low") else v - 64
+    return 0
+
+
+def seen_add(key, val):
+    s = SEEN.get(key)
+    mid = 0 < val < 127 and key[0] == "cc"
+    if s is None:
+        SEEN[key] = {"mid": mid}
+        if len(SEEN) > 64:
+            SEEN.pop(next(iter(SEEN)))
+        with LOCK:
+            try:
+                save_map()
+            except OSError:
+                pass
+    elif mid and not s["mid"]:
+        s["mid"] = True
+
+
+def handle(ev):
+    typ, ch = ev[0], ev[1]
+    v14 = None
+    if typ == "cc14":
+        key, v14 = ("cc", ch, ev[2]), ev[3]
+        val, desc = v14 >> 7, f"CC {ev[2]} = {v14} (14 bits)"
+    elif typ == 0xB0:
+        key, val, desc = ("cc", ch, ev[2]), ev[3], f"CC {ev[2]} = {ev[3]}"
+    elif typ == 0x90 and ev[3] > 0:
+        key, val, desc = ("note", ch, ev[2]), 127, f"note {ev[2]} appuyée (vélocité {ev[3]})"
+    elif typ in (0x80, 0x90):
+        key, val, desc = ("note", ch, ev[2]), 0, f"note {ev[2]} relâchée"
+    elif typ == 0xE0:
+        key, v14 = ("pb", ch, 0), ev[2] | ev[3] << 7
+        val, desc = v14 >> 7, f"pitch bend = {v14 - 8192}"
+    elif typ == 0xC0:
+        key, val, desc = ("pc", ch, ev[2]), 127, f"changement de programme {ev[2] + 1}"
+    else:
+        return
+    pid = S["active"]
+    if key in PR.IGNORED.get(pid, ()):
+        return
+    if pid == "lcxl" and S["tpl"] != ch and key[0] != "pc":        # template en cours = canal de ses messages
+        S["tpl"] = ch
+        FB_SENT.clear()
+    release = key[0] == "note" and val == 0
+    if not release:
+        seen_add(key, val)
+    with LOCK:
+        learn = S["learn"]
+        if learn and not release:
+            knobf = FUNCS[learn]["kind"] == "knob"
+            if (key[0] in ("cc", "pb")) if knobf else (key[0] in ("note", "pc", "cc")):
+                if not knobf and key[0] == "cc" and val < 64:      # relâchement d'un bouton en CC
+                    return
+                ctl = find(key, CTL)
+                m = {"fn": learn, "type": key[0], "ch": ctl["ch"] if ctl else ch, "num": key[2]}
+                if knobf and key[0] == "cc":
+                    m["mode"] = (ctl or {}).get("mode") or "auto"
+                    if m["mode"] == "auto":
+                        LEARNW[key] = time.monotonic() + 1.0          # le temps de reconnaître un encodeur relatif
+                        CTLST.pop(key, None)
+                e = entry()
+                e["mapping"] = [x for x in e["mapping"] if x["fn"] != learn and mkey(x) != mkey(m)]
+                e["mapping"].append(m)
+                S["learn"] = None
+                save_map()
+                S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", f"associé : {FUNCS[learn]['label']}"))
+                g = FUNCS[learn]["group"]
+                S["last"] = (time.time(), (f"{g} · " if g.startswith("Bande") else "") +
+                             f"{FUNCS[learn]['label']} : associé à {ctl_text(m)}")
+                CC_STATE[key] = val
+                if knobf and key[0] == "cc":
+                    auto_mode(m, key, val)
+                return
+            S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}",
+                                     "ignoré : " + ("un bouton rotatif ou un curseur est attendu" if knobf
+                                                    else "un pad ou un bouton est attendu")))
+            return
+        m = find(key, MIDX)
+    fn = m["fn"] if m else None
+    extra = "" if fn else ("envoyé par les pads (mode PROG CHANGE) : ne change pas le programme du MPK"
+                           if key[0] == "pc" and pid == "mpk2" else "")
+    S["monitor"].appendleft((time.time(), f"canal {ch + 1} · {desc}", FUNCS[fn]["label"] if fn else extra))
+    t = time.time()
+    S["flash"][kstr(key)] = t
+    S["flash"][kstr((key[0], -1, key[2]))] = t
+    if not fn:
+        return
+    f = FUNCS[fn]
+    USER_T[key] = time.monotonic()
+    if f["kind"] == "knob":
+        if key[0] in ("note", "pc"):
+            return
+        if key[0] == "pb":
+            c = find(key, CTL)
+            if c and c.get("motor") and fb_on():               # le moteur garde le curseur où la main le laisse
+                msg = [0xE0 | ch, v14 & 0x7F, v14 >> 7]
+                try:
+                    MIDI.send(msg)
+                    FB_SENT[("pb", ch)] = tuple(msg)
+                except OSError:
+                    pass
+            knob(fn, key, v14 / 16383)
+            return
+        mode = m.get("mode") or "abs"
+        if mode == "auto":
+            mode = auto_mode(m, key, val)
+            if mode is None:
+                return
+        if mode.startswith("rel"):
+            d = rel_delta(mode, val, key)
+            if d:
+                knob_rel(fn, d)
+        else:
+            knob(fn, key, v14 / 16383 if v14 is not None else val / 127)
+        return
+    if key[0] == "pb":
+        return
+    prev = CC_STATE.get(key, 0)
+    CC_STATE[key] = val
+    if key[0] == "cc":
+        if val >= 64 > prev:
+            pressed = True
+        elif val < 64 <= prev:
+            pressed = False
+        else:
+            return
+    else:
+        pressed = key[0] == "pc" or val > 0
+    if pressed:
+        FLASH_FN[fn] = time.monotonic() + 0.25
+    fid = FB_KEY.get(key) or FB_KEY.get((key[0], -1, key[2]))
+    if fid:
+        FB_SENT.pop(fid, None)            # le contrôleur a peut-être changé son voyant lui-même : le renvoyer
+    button(m, fn, pressed)
+
+
+# ------------------------------------------------------------------ retour vers le contrôleur
+FB_SENT = {}                              # voyant, anneau, moteur ou ligne d'écran -> dernier message envoyé
+FB_KEY = {}                               # commande -> identifiant de son voyant
+FLASH_FN = {}                             # fonction sans état -> allumée jusqu'à (appui visible)
+APC_COLORS = {"red": 72, "green": 87, "blue": 41, "yellow": 74, "cyan": 78, "orange": 61, "purple": 67,
+              "white": 3, "pink": 95, "amber": 96}
+
+
+def fb_on():
+    e = entry()
+    return bool(profile().get("feedback", False) if e.get("feedback") is None else e["feedback"])
+
+
+def fb_able(pid=None):
+    p = PR.PROFILES[pid or S["active"]]
+    return bool(p.get("echo") or p.get("lcd") or any(c.get("led") or c.get("ring") or c.get("motor")
+                                                     for s in S["sections"] for c in s["controls"]))
+
+
+def fn_pos(fn, e):
+    if FUNCS[fn].get("xf"):
+        return xf_pos(FUNCS[fn]["xf"], e)
+    key, f = target(fn, e)
+    v = e.get(key)
+    return None if v is None else to_pos(f, v)
+
+
+def fn_state(fn, e):
+    """Fonction à appui -> allumée (True), éteinte (False), ou None si elle n'a pas d'état."""
+    f = FUNCS[fn]
+    if f["kind"] == "toggle":
+        return bool(e.get(f["key"] if "key" in f else f"b{S['sel']}_{f['part']}"))
+    if "sel" in f:
+        return S["sel"] == f["sel"]
+    if "zauto" in f:
+        return e.get(f"zone{f['zauto']}_source") == "auto"
+    if "zsrc" in f:
+        return e.get(f"zone{f['zsrc']}_source", "auto") != "auto"
+    if "zmix" in f:
+        return e.get(f"zone{f['zmix']}_mix_source", "none") != "none"
+    if fn == "mute_all":
+        return any(e.get(f"zone{n}_mute") and e.get(f"zone{n}_on") for n in range(1, NZONES + 1))
+    if "arm" in f:
+        return time.monotonic() < ARM.get(f["arm"], 0)
+    if "fxp" in f:
+        return (PLUG.get(PRESETS[f["pre"]][0]) or {}).get("preset") == f["fxp"]
+    return None
+
+
+def fn_color(fn):
+    """Couleur d'un pad de l'APC mini mk2 selon la famille de la fonction."""
+    if fn.endswith(("_kill", "_mute")) or fn == "mute_all":
+        return APC_COLORS["red"]
+    if fn.endswith("bypass") or fn.endswith("_byp"):
+        return APC_COLORS["amber"]
+    if fn.startswith("sel_"):
+        return APC_COLORS["cyan"]
+    if "_preset" in fn:
+        return APC_COLORS["blue"]
+    if fn.endswith("_rec"):
+        return APC_COLORS["pink"]
+    if fn.endswith(("_src", "_mix", "_auto")):
+        return APC_COLORS["yellow"]
+    if fn in ("flat", "geq_flat"):
+        return APC_COLORS["white"]
+    return APC_COLORS["purple"] if fn.endswith("_eq") else APC_COLORS["green"]
+
+
+def centred(fn):
+    f = FUNCS[fn]
+    return bool(f.get("xf") or (f.get("lo", 0) < 0 < f.get("hi", 0)))
+
+
+def fb_messages(e):
+    """[(identifiant, message)] : ce que le contrôleur doit montrer, d'après les réglages en cours."""
+    p = profile()
+    now = time.monotonic()
+    ctls = [c for s in S["sections"] for c in s["controls"]]
+    ctls += [{"type": m["type"], "ch": m["ch"], "num": m["num"], "kind": "fader" if m["type"] == "pb" else "knob"}
+             for m in entry()["mapping"] if find(mkey(m), CTL) is None]          # commandes apprises hors dessin
+    out, done = [], set()
+    for c in ctls:
+        key = (c["type"], c["ch"], c["num"])
+        if key in done:
+            continue
+        done.add(key)
+        ch = c["ch"] if c["ch"] >= 0 else (S["tpl"] if S["tpl"] is not None else 8)
+        real = (c["type"], ch, c["num"])
+        m = find(real, MIDX) if c["ch"] >= 0 else MIDX.get(key) or MIDX.get(real)
+        fn = m["fn"] if m else None
+        led = c.get("led")
+        if fn and FUNCS[fn]["kind"] == "knob":
+            x = fn_pos(fn, e)
+            if x is None:
+                continue
+            if c["type"] == "pb":
+                if USER_T.get(real, 0) > now - 0.4:
+                    continue
+                v = round(x * 16383)
+                out.append((("pb", ch), [0xE0 | ch, v & 0x7F, v >> 7]))
+            elif c.get("ring") is not None:
+                v = (1 if centred(fn) else 2) << 4 | (1 + round(x * 10))
+                out.append((("ring", c["ring"]), [0xB0, c["ring"], v]))
+            elif led and led["t"] == "lcxl":
+                out.append(lcxl_led(led["i"], 29))
+            elif p.get("echo") and c["type"] == "cc" and not (m.get("mode") or "").startswith("rel"):
+                if USER_T.get(real, 0) > now - 0.4:
+                    continue
+                out.append((("echo", c["type"], ch, c["num"]), [0xB0 | ch, c["num"], round(x * 127)]))
+            continue
+        st = None
+        if fn:
+            st = fn_state(fn, e)
+            if st is None:
+                st = FLASH_FN.get(fn, 0) > now
+        if led:
+            msg = led_msg(led, c, ch, fn, st)
+        elif fn and p.get("echo") and c["type"] in ("note", "cc"):
+            msg = (("echo", c["type"], ch, c["num"]), [(0x90 if c["type"] == "note" else 0xB0) | ch, c["num"], 127 if st else 0])
+        else:
+            continue
+        FB_KEY[key] = msg[0]
+        out.append(msg)
+    return out
+
+
+def lcxl_led(i, val):
+    tpl = S["tpl"] if S["tpl"] is not None else 8
+    return ("lcxl", tpl, i), [0xF0, 0x00, 0x20, 0x29, 0x02, 0x11, 0x78, tpl, i, val, 0xF7]
+
+
+def led_msg(led, c, ch, fn, st):
+    t = led["t"]
+    if t == "lcxl":
+        return lcxl_led(led["i"], (62 if led["i"] >= 40 else 60) if st else 29 if fn else 12)
+    if t == "apc2":                       # canal 7 : pleine luminosité ; canal 1 : 10 % (veilleuse)
+        vel = fn_color(fn) if fn else 0
+        return ("led", c["num"]), [0x90 | (6 if st else 0), c["num"], vel]
+    vel = led["on"] if st else (led["off"] if fn else led.get("free", led["off"]))
+    chn = led.get("onch" if st else "offch", led.get("ch", ch))
+    return ("led", t, c["num"]), [(0x90 if t == "note" else 0xB0) | chn, c["num"], vel]
+
+
+def lcd_messages(e):
+    """Écran des surfaces Mackie Control : nom et valeur de la fonction de chaque voie (curseur, ou V-Pot tourné)."""
+    if not profile().get("lcd"):
+        return []
+    dev = 0x15 if "ext" in PR.norm(S["device"] or "") else 0x14
+    now = time.monotonic()
+    top = bot = ""
+    for i in range(8):
+        fk, vk = ("pb", i, 0), ("cc", 0, 16 + i)
+        fm, vm = MIDX.get(fk), MIDX.get(vk)
+        recent = USER_T.get(vk, 0) > now - 2.5 and USER_T.get(vk, 0) >= USER_T.get(fk, 0)
+        m = vm if vm and (recent or not fm) else fm
+        name = ascii6(ABBR.get(m["fn"]) or SHORT[m["fn"]]) if m else ""
+        val = ascii6(short_value(m["fn"], e)) if m else ""
+        top += name.ljust(6) + " "
+        bot += val.ljust(6) + " "
+    return [(("lcd", off), [0xF0, 0x00, 0x00, 0x66, dev, 0x12, off, *line.encode("ascii"), 0xF7])
+            for off, line in ((0, top), (56, bot))]
+
+
+def feedback_loop():
+    """10 fois par seconde : envoie au contrôleur ce qui a changé (voyants, anneaux, moteurs, écran)."""
+    last_err = 0.0
+    while not ap.stopping.wait(0.1):
+        if MIDI.fd is None or not fb_on():
+            continue
+        try:
+            e = eq_now()
+            if not e:
+                continue
+            with LOCK:
+                msgs = fb_messages(e) + lcd_messages(e)
+            for ident, msg in msgs:
+                if FB_SENT.get(ident) != tuple(msg):
+                    MIDI.send(msg)
+                    FB_SENT[ident] = tuple(msg)
+        except OSError:
+            pass
+        except Exception as ex:                       # un défaut du retour ne doit pas arrêter le plugin
+            if time.monotonic() - last_err > 60:
+                last_err = time.monotonic()
+                ap.log("Retour vers le contrôleur :", repr(ex))
+
+
+# ------------------------------------------------------------------ page de configuration
+def accept(t):
+    return "knob" if t == "pb" else "button" if t in ("note", "pc") else "both"
+
+
+def fn_text(fn, e):
+    """Valeur d'une fonction pour la page (texte vide si elle n'en a pas)."""
+    f = FUNCS[fn]
+    if f.get("xf"):
+        z = f["xf"]
+        return f"A {fmt_db(e.get(f'zone{z}_mix_a_db', 0.0))} · B {fmt_db(e.get(f'zone{z}_mix_b_db', 0.0))}"
+    if "zsrc" in f or "zauto" in f:
+        v = e.get(f"zone{f.get('zsrc') or f.get('zauto')}_source")
+        return SRC_NAME.get(v, v or "")
+    if "zmix" in f:
+        v = e.get(f"zone{f['zmix']}_mix_source")
+        return SRC_NAME.get(v, v or "")
+    k, _ = target(fn, e)
+    v = e.get(k) if k else None
+    return fmt_value(fn, v) if v is not None else ""
+
+
+def surface(e, now):
+    """Dessin du contrôleur : sections du profil, puis les commandes reçues ou apprises qu'il ne connaît pas."""
+    flash = {k: now - t for k, t in S["flash"].items() if now - t < 1.5}
+
+    def item(key, label, kind):
+        m = find(key, MIDX) if key[1] >= 0 else MIDX.get(key)
+        fn = m["fn"] if m else None
+        return {"key": kstr(key), "label": label, "kind": kind, "accept": accept(key[0]), "fn": fn,
+                "short": SHORT[fn] if fn else "", "value": fn_text(fn, e) if fn else "",
+                "mode": (m.get("mode") if m.get("mode") not in (None, "abs", "auto") else "") if m else "",
+                "hot": kstr(key) in flash}
+
+    out = [{"title": s["title"], "cols": s["cols"],
+            "items": [item((c["type"], c["ch"], c["num"]), c["label"], c["kind"]) for c in s["controls"]]}
+           for s in S["sections"]]
+    other = []
+    keys = list(SEEN) + [mkey(m) for m in entry()["mapping"]]
+    done = set()
+    for k in keys:
+        if k in done or find(k, CTL) is not None or (k[1] >= 0 and (k[0], -1, k[2]) in MIDX):
+            continue
+        done.add(k)
+        sk = SEEN.get(k, {"mid": True})
+        kind = "fader" if k[0] == "pb" else "pad" if k[0] in ("note", "pc") else "knob" if sk["mid"] else "button"
+        lab = {"cc": f"CC {k[2]}", "note": f"Note {k[2]}", "pb": "Pitch bend", "pc": f"Prog. {k[2] + 1}"}[k[0]]
+        other.append(item(k, f"{lab} · c.{k[1] + 1}" if k[1] >= 0 else lab, kind))
+    if other:
+        other.sort(key=lambda x: (x["accept"] == "button", x["key"]))
+        out.append({"title": "Autres commandes reçues" if S["sections"] else "Commandes reçues", "cols": 8, "items": other})
+    return out
+
+
+def zones_json(e):
+    return [{"n": n, "source": SRC_NAME.get(e.get(f"zone{n}_now"), e.get(f"zone{n}_now") or ""),
+             "mix": SRC_NAME.get(e.get(f"zone{n}_mixnow"), e.get(f"zone{n}_mixnow") or ""),
+             "muted": bool(e.get(f"zone{n}_mute")), "volume": fmt_db(e.get(f"zone{n}_volume_db", 0.0))}
+            for n in range(1, NZONES + 1) if e.get(f"zone{n}_on")]
+
+
+def state_json():
+    plug_refresh()
+    e = eq_now()
+    with LOCK:
+        mp = {m["fn"]: m for m in entry()["mapping"]}
+        rows = []
+        for fid, f in FUNCS.items():
+            m = mp.get(fid)
+            mk = None
+            if m and f["kind"] == "knob" and m["type"] == "cc":
+                mk = "knob"
+            elif m and f["kind"] == "toggle" and m["type"] in ("cc", "note"):
+                mk = "button"
+            rows.append({"id": fid, "group": f["group"], "label": f["label"], "short": SHORT[fid], "kind": f["kind"],
+                         "ctl": ctl_text(m) if m else None, "key": kstr(mkey(m)) if m else None,
+                         "value": fn_text(fid, e),
+                         "modekind": mk, "mode": (m.get("mode") or "abs") if mk == "knob" else (m.get("btn") or "toggle") if mk else None})
+        now = time.time()
+        recent = [x for x in S["monitor"] if now - x[0] < 60 and "relâchée" not in x[1]]
+        hint = ""
+        pid, p = S["active"], profile()
+        if len(recent) >= 3 and not any(x[2] for x in recent) and pid != "generic":
+            chans = sorted({x[1].split(" · ")[0] for x in recent})
+            hint = f"Le contrôleur envoie sur le {', '.join(chans)}, mais rien n'y est associé"
+            if pid == "mpk2" and S["model"].startswith("Akai MPK mini mk2"):
+                hint += (" : il est sans doute sur un autre programme que la disposition retenue. Choisir « Utiliser ce "
+                         "programme » ou « Écrire le préréglage AudioPiRx » ci-dessous, ou associer les commandes une à une.")
+            else:
+                hint += (f" : est-il dans sa configuration d'usine (profil {p['name']}) ? Sinon, choisir le profil "
+                         "« Autre contrôleur (générique) », ou associer les commandes une à une (« Apprendre »).")
+        return {
+            "hint": hint,
+            "device": S["device"], "devices": S["devices"], "model": S["model"], "error": S["error"],
+            "setting": DEVICE, "pickup": PICKUP, "learn": S["learn"], "sel": S["sel"], "bands": BANDS,
+            "last": [round(now - S["last"][0]), S["last"][1]] if S["last"] else None,
+            "monitor": [[round(now - t, 1), a, b] for t, a, b in list(S["monitor"])[:25]],
+            "surface": surface(e, now),
+            "profile": MAP["profile"], "active": pid, "detected": S["detected"],
+            "profiles": [[k, v["name"], bool(v.get("checked"))] for k, v in PR.PROFILES.items()],
+            "pname": p["name"], "pnote": p.get("note", ""), "checked": bool(p.get("checked")),
+            "feedback": fb_on(), "fbable": fb_able(), "modes": MODES, "btnmodes": BTN_MODES,
+            "rows": rows, "layout": entry("mpk2")["layout"] if pid == "mpk2" else None,
+            "funcs": {k: v["label"] for k, v in FUNCS.items()},
+            "programs": S["programs"], "busy": S["busy"],
+            "backup": sorted(int(k) for k in read_backup()),
+            "zones": zones_json(e),
+            "eq_bypass": bool(e.get("bypass")),
+        }
+
+
+def read_backup():
+    try:
+        with open(BACKUP_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def mpk_follow(layout):
+    """Disposition du MPK mini mk2 changée : associations par défaut sur cette disposition."""
+    e = entry("mpk2")
+    e["layout"] = layout
+    e["mapping"] = default_mapping("mpk2", e)
+    save_map()
+
+
+def do_action(body):
+    act = body.get("action")
+    p = body.get("prog")
+    if act in ("read", "adapt", "write", "restore"):
+        if not isinstance(p, int) or not 1 <= p <= 4:
+            raise ValueError("programme 1 à 4")
+        if not S["model"].startswith("Akai MPK mini mk2"):
+            raise ValueError("fonction réservée à l'Akai MPK mini mk2 (pas reconnu)")
+        if S["active"] != "mpk2":
+            raise ValueError("choisir d'abord le profil Akai MPK mini mk2")
+    if act == "profile":
+        pid = body.get("id")
+        if pid not in (*PR.PROFILES, "auto"):
+            raise ValueError("profil inconnu")
+        with LOCK:
+            MAP["profile"] = pid
+        activate(choose_profile())
+        S["last"] = (time.time(), f"Profil : {profile()['name']}" + (" (reconnu seul)" if pid == "auto" else ""))
+        return {"ok": True}
+    with LOCK:
+        if act == "learn":
+            fn = body.get("fn")
+            S["learn"] = fn if fn in FUNCS else None
+            return {"ok": True}
+        if act == "assign":                                     # depuis le dessin du contrôleur
+            key = parse_key(body.get("key"))
+            fn = body.get("fn") or None
+            if not key or (fn and fn not in FUNCS):
+                raise ValueError("commande ou fonction inconnue")
+            if fn and (FUNCS[fn]["kind"] == "knob") != (key[0] in ("cc", "pb")) and key[0] != "cc":
+                raise ValueError("cette commande ne peut pas régler cette fonction")
+            e = entry()
+            e["mapping"] = [m for m in e["mapping"] if mkey(m) != key and m["fn"] != fn]
+            if fn:
+                m = {"fn": fn, "type": key[0], "ch": key[1], "num": key[2]}
+                c = find(key, CTL)
+                if FUNCS[fn]["kind"] == "knob" and key[0] == "cc":
+                    m["mode"] = (c or {}).get("mode") or ("abs" if c else "auto")
+                e["mapping"].append(m)
+            CTLST.pop(key, None)
+            save_map()
+            return {"ok": True}
+        if act == "mode":
+            m = next((m for m in entry()["mapping"] if m["fn"] == body.get("fn")), None)
+            mode = body.get("mode")
+            if not m:
+                raise ValueError("fonction non associée")
+            if mode in MODES and FUNCS[m["fn"]]["kind"] == "knob" and m["type"] == "cc":
+                m["mode"] = mode
+            elif mode in BTN_MODES and FUNCS[m["fn"]]["kind"] == "toggle":
+                m["btn"] = mode
+            else:
+                raise ValueError("mode inconnu")
+            CTLST.pop(mkey(m), None)
+            save_map()
+            return {"ok": True}
+        if act == "feedback":
+            entry()["feedback"] = bool(body.get("on"))
+            save_map()
+            return {"ok": True}
+        if act == "clear":
+            e = entry()
+            e["mapping"] = [m for m in e["mapping"] if m["fn"] != body.get("fn")]
+            save_map()
+            return {"ok": True}
+        if act == "forget":                                     # oublier les commandes reçues
+            SEEN.clear()
+            save_map()
+            return {"ok": True}
+        if act == "default":
+            e = entry()
+            if S["active"] == "mpk2":
+                e["layout"] = default_layout()
+            e["mapping"] = default_mapping(S["active"], e)
+            e["feedback"] = None
+            save_map()
+            return {"ok": True}
+    if act == "read":
+        return {"ok": True, "program": mpk_decode(MIDI.read_prog(p))}
+    if act == "adapt":
+        d = MIDI.read_prog(p)
+        with LOCK:
+            mpk_follow(mpk_layout(d))
+        S["last"] = (time.time(), f"Correspondances adaptées au programme {p} du MPK mini")
+        return {"ok": True}
+    if act == "write":
+        d = MIDI.read_prog(p)
+        bk = read_backup()
+        if str(p) not in bk:                                     # l'original, une seule fois
+            bk[str(p)] = d
+            tmp = BACKUP_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(bk, f)
+            os.replace(tmp, BACKUP_FILE)
+        new = MIDI.write_prog(p, mpk_preset(d))
+        with LOCK:
+            lay = mpk_layout(new)
+            lay["source"] = f"préréglage AudioPiRx (programme {p} du MPK mini)"
+            mpk_follow(lay)
+        S["last"] = (time.time(), f"Préréglage AudioPiRx écrit dans le programme {p} du MPK mini")
+        ap.log(f"Préréglage AudioPiRx écrit dans le programme {p} (original sauvegardé)")
+        return {"ok": True}
+    if act == "restore":
+        bk = read_backup()
+        if str(p) not in bk:
+            raise ValueError(f"pas de sauvegarde du programme {p}")
+        back = MIDI.write_prog(p, bk[str(p)])
+        with LOCK:
+            if entry("mpk2")["layout"].get("source", "").endswith(f"(programme {p} du MPK mini)"):   # suivait le préréglage
+                mpk_follow(mpk_layout(back))
+        S["last"] = (time.time(), f"Programme {p} du MPK mini remis comme avant")
+        ap.log(f"Programme {p} du MPK mini restauré")
+        return {"ok": True}
+    raise ValueError("action inconnue")
+
+
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in ap.SEC_HEADERS:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if not ap.web_guard(self):          # même mot de passe et mêmes noms d'hôte que la page web
+            return
+        path = self.path.split("?", 1)[0]
+        if path == "/":
+            try:
+                with open(PAGE, "rb") as f:
+                    return self.send(200, f.read(), "text/html")
+            except OSError:
+                return self.send(500, b"page absente", "text/plain")
+        if path == "/api/state":
+            return self.send(200, state_json())
+        self.send(404, {"error": "introuvable"})
+
+    def do_POST(self):
+        if not ap.web_guard(self):
+            return
+        if self.path.split("?", 1)[0] != "/api/cmd":
+            return self.send(404, {"error": "introuvable"})
+        if self.headers.get("X-Midi") != "1":                 # requêtes venues d'un autre site
+            return self.send(403, {"error": "en-tête X-Midi manquant"})
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            body = json.loads(self.rfile.read(min(max(n, 0), 4096)) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("JSON invalide")
+            if body.get("action") in ("read", "adapt", "write", "restore"):
+                if S["busy"]:
+                    return self.send(409, {"error": "une opération sur le MPK mini est en cours"})
+                S["busy"] = body["action"]
+                try:
+                    return self.send(200, do_action(body))
+                finally:
+                    S["busy"] = ""
+            return self.send(200, do_action(body))
+        except (ValueError, OSError) as e:
+            return self.send(400, {"error": str(e)})
+
+
+def serve():
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", WEB_PORT), Page)
+    except OSError as e:
+        ap.log(f"Page de configuration impossible sur le port {WEB_PORT} : {e}")
+        return
+    srv.daemon_threads = True
+    srv.serve_forever()
+
+
+def main():
+    load_map()
+    ap.log(f"Contrôleur : {DEVICE}, boutons rotatifs en mode {'rattrapage' if PICKUP else 'direct'}, profil "
+           f"{profile()['name']} ({len(entry()['mapping'])} commandes associées), page sur le port {WEB_PORT}")
+    threading.Thread(target=MIDI.run, daemon=True).start()
+    threading.Thread(target=eq_flusher, daemon=True).start()
+    threading.Thread(target=feedback_loop, daemon=True).start()
+    threading.Thread(target=serve, daemon=True).start()
+    while not ap.stopping.wait(2):
+        plug_refresh()
+        if S["error"].startswith(("égaliseur illisible", "zones illisibles")):          # réessaie : l'erreur s'efface d'elle-même
+            eq_now()
+        with LOCK:
+            n = len(entry()["mapping"])
+        items = {"Contrôleur": S["device"] or "aucun", "Profil": profile()["name"],
+                 "Commandes associées": n}
+        if S["model"]:
+            items["Modèle"] = S["model"]
+        if S["last"]:
+            items["Dernière commande"] = f"{S['last'][1]} (il y a {round(time.time() - S['last'][0])} s)"
+        for z in zones_json(eq_now()):
+            items[f"Zone {z['n']}"] = (z["source"] or "silence") + (f" + {z['mix']}" if z["mix"] else "") + \
+                " · " + ("coupée" if z["muted"] else z["volume"])
+        if S["error"]:
+            text, ok = S["error"], False
+        elif S["device"]:
+            text, ok = f"{S['model'] or S['device']} prêt" + (" : apprentissage en cours" if S["learn"] else ""), True
+        else:
+            text, ok = "Aucun contrôleur MIDI : brancher un contrôleur USB (MPK mini, APC mini, nanoKONTROL2…)", None
+        ap.status(text, ok, data={"connected": bool(S["device"])}, **items)
+
+
+if __name__ == "__main__":
+    main()

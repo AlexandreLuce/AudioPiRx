@@ -11,10 +11,13 @@
  * - latence (reserve.h) : VBAN direct simulé (paquets de 256 trames, gigue, horloges à ±300 ppm) : réserve tenue à
  *   10 ms sans manque ; à-coups du réseau : la réserve grandit, puis redescend au minimum.
  */
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "dsp.h"
 #include "eq.h"
+#include "mix.h"
 #include "reserve.h"
 
 #define FS 48000.0
@@ -439,6 +442,63 @@ static void test_latency(void)
     check(o.res_end == (long)(0.010 * FS), "  puis, sans à-coup, redescendue au minimum (ms)", o.res_end * 1000.0 / FS);
 }
 
+/* Mélange de deux sources (page Mixage) : intact au bit près sans B, somme exacte, arrondi doux au-delà de -1 dBFS,
+ * glissement des gains sans saut. */
+static void test_mix(void)
+{
+    enum { MN = 128 };
+    int32_t a[2 * MN], b[2 * MN], ref[2 * MN];
+    mixg_t g;
+    double k = mix_coef(MN, 48000), prev, maxjump = 0.0;
+    long i, p;
+    int same, inside = 1, mono = 1;
+    printf("\nMélange de deux sources\n");
+    for (i = 0; i < 2 * MN; i++)
+        a[i] = ref[i] = (int32_t)((i * 7919L) % 200001L - 100000L) * 1000;
+    mix_init(&g);
+    same = mix_zone(a, NULL, MN, &g, 1.0, 0.0, k);
+    check(same && !memcmp(a, ref, sizeof a), "sans source B, A à 0 dB : période intacte au bit près", same);
+    for (i = 0; i < 2 * MN; i++)
+        b[i] = 1000;
+    g.a = 1.0; g.b = 1.0;
+    mix_zone(a, b, MN, &g, 1.0, 1.0, k);
+    for (i = 0, same = 1; i < 2 * MN; i++)
+        same &= a[i] == ref[i] + 1000;
+    check(same, "A et B à 0 dB : somme exacte, échantillon par échantillon", same);
+    check(mix_sat(1.5e9) == 1500000000 && mix_sat(-1.5e9) == -1500000000, "sous -1 dBFS : arrondi doux sans effet", 0);
+    for (i = 0; i < 2000; i++) {
+        double v = 1.9e9 + i * 2.0e6;                 /* de -1 dBFS à près de 3 fois la pleine échelle */
+        int32_t y = mix_sat(v), y2 = mix_sat(v + 2.0e6);
+        inside &= y <= INT32_MAX && y >= 1900000000;
+        mono &= y2 >= y;
+        if (mix_sat(-v) != -y)
+            mono = 0;
+    }
+    check(inside && mono, "au-delà de -1 dBFS : courbe douce, croissante, symétrique, sans dépasser la pleine échelle", 0);
+    check(mix_sat(4.0e9) > 2140000000, "3,4 fois la pleine échelle : près de la pleine échelle", mix_sat(4.0e9) / 2147483648.0);
+    /* rampe : de 0 dB à -20 dB sur A, avec un signal constant ; aucun saut d'une trame à la suivante */
+    mix_init(&g);
+    prev = 1.0e8;
+    for (p = 0; p < 60; p++) {
+        for (i = 0; i < 2 * MN; i++)
+            a[i] = 100000000;
+        mix_zone(a, NULL, MN, &g, 0.1, 0.0, k);
+        for (i = 0; i < MN; i++) {
+            double d = fabs(a[2 * i] - prev);
+            if (d > maxjump)
+                maxjump = d;
+            prev = a[2 * i];
+        }
+    }
+    check(maxjump < 1.0e8 * 0.9 * k / MN * 1.01 + 2, "gain qui glisse : pas plus d'un pas de rampe entre deux trames", maxjump);
+    check(fabs(g.a - 0.1) < 1e-12, "gain arrivé exactement à la valeur visée", g.a);
+    /* B retirée : son gain retombe à 0 */
+    g.b = 0.5;
+    for (p = 0; p < 60; p++)
+        mix_zone(a, b, MN, &g, 1.0, 0.0, k);
+    check(g.b == 0.0, "fondu de sortie de B : gain exactement nul", g.b);
+}
+
 int main(void)
 {
     static const double e1[1] = { 120.0 }, e2[2] = { 300.0, 3000.0 }, e3[3] = { 100.0, 800.0, 5000.0 };
@@ -456,6 +516,7 @@ int main(void)
     test_clip_and_fade();
     test_eq();
     test_latency();
+    test_mix();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);
     return failures ? 1 : 0;
 }
