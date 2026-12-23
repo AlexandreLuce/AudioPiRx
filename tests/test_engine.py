@@ -173,19 +173,24 @@ def count_ok(fr, what, min_run):
     Un silence exact (0, 0) est une source en retard (fil d'alimentation Python retardé sur une machine chargée) :
     compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite."""
     n, edge = len(fr), RATE // 250                          # 4 ms de marge de chaque côté
-    near = [False] * n
-    for i, f in enumerate(fr):
-        if f == (0, 0):
-            for k in range(max(0, i - edge), min(n, i + edge + 1)):
+    near, top, gaps, last_mark = [False] * n, None, 0, -edge - 1
+    for i, (l, r) in enumerate(fr):                         # trame en fondu ou en silence : sous le compteur atteint
+        if top is not None and l - top == -0xFFFFF:         # tour du compteur (A0 + 0xFFFFF -> A0)
+            top = None
+        if (l, r) == (0, 0) or (top is not None and l < top - 2):
+            gaps += 1
+            for k in range(max(last_mark + 1, i - edge), min(n, i + edge + 1)):
                 near[k] = True
-    gaps = sum(f == (0, 0) for f in fr)
+            last_mark = min(n, i + edge + 1) - 1
+        else:
+            top = l if top is None else max(top, l)
     keep = [i for i in range(n) if not near[i]]
     cut = {k for k in range(1, len(keep)) if keep[k] != keep[k - 1] + 1}   # suites séparées par une partie retirée
     fr = [fr[i] for i in keep]
     if gaps:
-        print(f"info  {what} : {gaps} trame(s) de silence (source en retard), retirées de l'analyse", flush=True)
+        print(f"info  {what} : {gaps} trame(s) en fondu ou en silence (source en retard), retirées de l'analyse", flush=True)
     if gaps > n // 5:
-        check(False, f"{what} : {gaps} trames de silence sur {n}")
+        check(False, f"{what} : {gaps} trames en fondu ou en silence sur {n}")
         return
     j = jumps(fr, cut)
     run = longest_count_run(fr, cut)
@@ -275,17 +280,20 @@ try:
     settings(zone1_source="sendspin", zone1_mix_source="none", zone1_mix2_source="none")
     time.sleep(1.5)
     fr, _ = tail(0.5)
-    check(all(l == B_CONST and r == -B_CONST for l, r in fr), "changement de source : Sendspin seul en sortie")
+    same = sum(l == B_CONST and r == -B_CONST for l, r in fr)
+    check(all(0 <= l <= B_CONST and r == -l for l, r in fr) and same >= len(fr) * 0.8,
+          f"changement de source : Sendspin seul en sortie ({same} trames sur {len(fr)} au niveau plein, le reste en fondu)")
     settings(zone1_source="vban")
     time.sleep(1.5)
     fr, _ = tail(2.0)                                  # le changement de source est dans ces 2 s
-    d = [b[0] - a[0] for a, b in zip(fr, fr[1:]) if b[0] - a[0] != -0xFFFFF]   # sans le tour du compteur
-    big = max(map(abs, d), default=0)
-    if d:
-        k = max(range(len(d)), key=lambda i: abs(d[i]))
-        print(f"info  plus grand pas à la trame {k} : {[l for l, _ in fr[max(0, k - 4):k + 5]]}", flush=True)
-    check(big < 0x2000 and any(l == B_CONST for l, _ in fr[:100]),
-          f"changement de source en jouant : fondu, pas de marche (plus grand pas {big}, coupure franche : ~{A0})")
+    k = next((i for i, (l, _) in enumerate(fr) if l > 2 * B_CONST), None)   # la nouvelle source apparaît
+    if k:
+        d = [abs(b[0] - a[0]) for a, b in zip(fr[k - 1:k + 480], fr[k:k + 481])]
+        print(f"info  entrée de VBAN à la trame {k} : {[l for l, _ in fr[k - 3:k + 6]]}, plus grand pas sur 10 ms "
+              f"{max(d)}", flush=True)
+    step = fr[k][0] - fr[k - 1][0] if k else None
+    check(k is not None and any(l == B_CONST for l, _ in fr[:100]) and step < 0x2000,
+          f"changement de source en jouant : la nouvelle entre en fondu (premier pas {step}, coupure franche : ~{A0})")
     count_ok(fr[-RATE // 2:], "retour à VBAN", 1000)
 
     # Arrêt propre

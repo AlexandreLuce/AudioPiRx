@@ -127,6 +127,7 @@ typedef struct {
     skew_t     sk;
     long       fin;               /* trames du fondu d'entrée déjà jouées (reprise après un manque) */
     int32_t    last[2];           /* dernière trame jouée : point de départ du fondu de sortie si le son manque */
+    long       dk;                /* trames du fondu de sortie déjà jouées (il continue d'une période à l'autre) */
 } src_t;
 
 /* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
@@ -572,17 +573,21 @@ out:
     if (got > 0) {
         s->last[0] = buf[2 * got - 2];
         s->last[1] = buf[2 * got - 1];
+        s->dk = 0;
     }
-    if (got < period) {                                     /* le son manque : il descend en 2 ms, sans marche */
+    if (got < period) {             /* le son manque : il descend en 2 ms depuis la dernière trame, même à cheval sur
+                                       deux périodes, sans marche */
         long k = 0, n = period - got;
-        if (s->last[0] || s->last[1])
-            for (; k < n && k < S->edge; k++) {
-                double g = 1.0 - (double)(k + 1) / (double)(S->edge + 1);
+        if (s->last[0] || s->last[1]) {
+            for (; k < n && s->dk < S->edge; k++, s->dk++) {
+                double g = 1.0 - (double)(s->dk + 1) / (double)(S->edge + 1);
                 buf[2 * (got + k)] = (int32_t)lrint(s->last[0] * g);
                 buf[2 * (got + k) + 1] = (int32_t)lrint(s->last[1] * g);
             }
+            if (s->dk >= S->edge)
+                s->last[0] = s->last[1] = 0;
+        }
         memset(buf + (got + k) * 2, 0, (size_t)(n - k) * 2 * sizeof(int32_t));
-        s->last[0] = s->last[1] = 0;
     }
 }
 
@@ -902,6 +907,7 @@ int main(int argc, char **argv)
     eq_t eq_cur;
     mixz_t mg[NZ];
     int afade[NZ] = { 0 };       /* source A qui part : fondue avant que la nouvelle entre */
+    int ain[NZ] = { 0 };         /* source A qui vient d'arriver : gain à 0 tant que sa réserve n'est pas prête */
     double mixk;
     dsp_cfg_t c0;
     eq_t e0;
@@ -1139,6 +1145,9 @@ int main(int argc, char **argv)
                 }
                 s->zone = nzn;
             }
+            for (z = 0; z < NZ; z++)
+                if (next[z] != S.active[z] && next[z] >= 0)
+                    ain[z] = 1;
             memcpy(S.active, next, sizeof S.active);
             memcpy(S.mixact, mnext, sizeof S.mixact);
         }
@@ -1167,8 +1176,11 @@ int main(int argc, char **argv)
                 src_take(&S, S.active[z], zbuf[z], scratch, t);
             else
                 memset(zbuf[z], 0, period * 2 * sizeof(int32_t));
-            /* source A qui part, ou pas encore prête (réserve en cours) : gain à 0, elle entrera en fondu (10 ms) */
-            tg[0] = afade[z] || (S.active[z] >= 0 && !S.s[S.active[z]].primed) ? 0.0 : mix_lin(oc.lvl[z][0]);
+            /* source A qui part, ou qui arrive sans réserve prête : gain à 0, elle entrera en fondu (10 ms). Un simple
+               manque de son en jouant garde le gain (fondus de 2 ms de src_take, au bit près en dehors) */
+            if (ain[z] && (S.active[z] < 0 || S.s[S.active[z]].primed))
+                ain[z] = 0;
+            tg[0] = afade[z] || ain[z] ? 0.0 : mix_lin(oc.lvl[z][0]);
             for (j = 0; j < NMX; j++) {                          /* page Mixage : sources B et C */
                 mx[j] = NULL;
                 if (S.mixact[z][j] >= 0) {
