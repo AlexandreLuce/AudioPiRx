@@ -1,4 +1,7 @@
-# Analyse du Python par ruff (CI) : erreurs et noms inutilisés, règles par défaut
+# Analyse du Python par ruff (CI) : erreurs réelles seulement (syntaxe, noms indéfinis ou inutilisés, comparaisons
+# douteuses, pièges classiques de bugbear), quelles que soient les règles par défaut de la version de ruff.
 target-version = "py311"
 line-length = 120
-extend-exclude = ["sendspin/vendor"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B"]

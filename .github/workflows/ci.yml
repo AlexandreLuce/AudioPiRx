@@ -58,7 +58,7 @@ jobs:
           cppcheck -q --error-exitcode=1 --enable=warning,portability --inline-suppr --std=c11
           engine/audiopirx_engine.c engine/test_dsp.c vban/audiopirx_vban.c
       - name: ruff (Python)
-        run: pipx run ruff check .
+        run: pipx run ruff check --output-format concise .
       - name: Compilation avec AddressSanitizer et UBSan
         run: |
           S="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined"
