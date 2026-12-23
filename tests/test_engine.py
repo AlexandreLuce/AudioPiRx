@@ -161,6 +161,23 @@ def longest_count_run(fr):
     return best
 
 
+def jumps(fr):
+    """Ruptures du compteur : [(indice, saut)] ; saut 2 = trame retirée, 0 = trame doublée (rattrapage d'horloge)."""
+    return [(i, fr[i][0] - fr[i - 1][0]) for i in range(1, len(fr))
+            if fr[i][0] != fr[i - 1][0] + 1 or fr[i][1] != -fr[i][0]]
+
+
+def count_ok(fr, what, min_run):
+    """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h)."""
+    j = jumps(fr)
+    run = longest_count_run(fr)
+    print(f"info  {what} : {len(j)} rupture(s) sur {len(fr)} trames, sauts {sorted({d for _, d in j})}, "
+          f"écarts {[b[0] - a[0] for a, b in zip(j, j[1:])][:8]}", flush=True)
+    clock = all(d in (0, 2) for _, d in j) and all(b[0] - a[0] >= RATE // 100 for a, b in zip(j, j[1:]))
+    check(run >= min_run and clock, f"{what} : compteur intact sur {run} trames d'affilée, "
+          f"{len(j)} rattrapage(s) d'horloge d'une trame")
+
+
 def level():
     try:
         return json.load(open("/dev/shm/audiopirx-level"))
@@ -197,8 +214,7 @@ try:
 
     # Au bit près : le compteur de la source A ressort tel quel
     fr, raw = tail(1.5)
-    run = longest_count_run(fr)
-    check(run >= RATE, f"sortie au bit près : compteur intact sur {run} trames d'affilée")
+    count_ok(fr, "sortie au bit près", RATE // 10)
     check(all(r[0] & 0xFF == 0 for r in raw[:1000]), "24 bits utiles, octet bas nul")
     lv = level()
     check(lv.get("bitperfect") == 1, f"relevé du moteur : bitperfect={lv.get('bitperfect')}")
@@ -221,8 +237,7 @@ try:
     fr, _ = tail(1.0)
     add = B_CONST + (C_CONST if aplay else 0)
     shifted = [(l - add, r + add) for l, r in fr]
-    run = longest_count_run(shifted)
-    check(run >= RATE // 2, f"mixage A+B{'+C' if aplay else ''} : somme exacte sur {run} trames d'affilée")
+    count_ok(shifted, f"mixage A+B{'+C' if aplay else ''} (somme exacte)", RATE // 10)
     if not aplay:
         print("info  source C (Loopback) non vérifiée : module snd-aloop absent", flush=True)
     else:
@@ -236,7 +251,7 @@ try:
     settings(zone1_source="vban")
     time.sleep(1.5)
     fr, _ = tail(0.5)
-    check(longest_count_run(fr) >= RATE // 4, "retour à VBAN : compteur de nouveau en sortie")
+    count_ok(fr, "retour à VBAN", RATE // 10)
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)
