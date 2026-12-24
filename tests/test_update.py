@@ -85,8 +85,18 @@ with open(os.environ["AUDIOPIRX_UPDATE_CONF"], "w") as f:
 sys.path.insert(0, os.path.join(ROOT, "web"))
 import audiopirx_update as u  # noqa: E402
 
-RAN = []
-u._run_install = lambda jb, root: RAN.append(open(os.path.join(root, "install.sh")).read()) or 0
+RAN, RC, HEALTH = [], {}, []                           # install.sh lancés ; code rendu par version ; santé vue
+
+
+def fake_install(jb, root):
+    txt = open(os.path.join(root, "install.sh")).read()
+    RAN.append(txt)
+    return next((c for k, c in RC.items() if k in txt), 0)
+
+
+u._run_install = fake_install
+HEALTHY = u.healthy                                     # la vraie, essayée à la fin
+u.healthy = lambda say=print, limit=None: HEALTH.pop(0) if HEALTH else True
 
 
 def publish(archive, sums=None, sig=None, assets=True):
@@ -202,6 +212,49 @@ else:
     with open(u.SIGNERS, "w", encoding="utf-8") as f:
         f.write("# aucune clé\n\n")
     check(u.signers() == "", "fichier des signataires sans clé (commentaires seuls) : aucune signature exigée")
+
+# 6. Retour automatique à la version d'avant
+with open(u.SIGNERS, "w", encoding="utf-8") as f:
+    f.write("")
+for d, word in (("current", "version-installee"), ("previous", "version-precedente")):
+    os.makedirs(os.path.join(u.SRC, d), exist_ok=True)
+    with open(os.path.join(u.SRC, d, "install.sh"), "w") as f:
+        f.write(f"#!/bin/bash\necho {word}\n")
+publish(good)
+RC.clear()
+RC["archive-jointe"] = 1                               # install.sh de la nouvelle version s'arrête en route
+j = install()
+check(j.get("state") == "error" and j.get("rolled_back") and "version d'avant réinstallée" in (j.get("error") or "")
+      and [r.split()[-1] for r in RAN] == ["archive-jointe", "version-installee"],
+      f"install.sh arrêté en route : version d'avant (current) réinstallée ({j.get('error')})")
+RC.clear()
+HEALTH[:] = [False, True]                              # nouvelle version installée, mais le moteur ne tient pas
+j = install()
+check(j.get("state") == "error" and j.get("rolled_back") and "ne démarre pas" in (j.get("error") or "")
+      and [r.split()[-1] for r in RAN] == ["archive-jointe", "version-precedente"],
+      f"nouvelle version qui ne démarre pas : version précédente réinstallée ({j.get('error')})")
+HEALTH[:] = [True]
+j = install()
+check(j.get("state") == "ok" and not j.get("rolled_back") and len(RAN) == 1, "nouvelle version qui démarre : gardée")
+
+# Santé : moteur relancé en boucle, page qui ne répond pas
+real = (u._active, u._restarts, u._page_answers)
+cnt = [0]
+
+
+def restarts(unit):
+    cnt[0] += 1
+    return str(cnt[0])
+
+
+u._active, u._page_answers, u._restarts, u.HEALTH_STABLE_S = (lambda unit: "active"), (lambda: True), restarts, 1
+msgs = []
+check(not HEALTHY(msgs.append, 3) and "relancé" in msgs[-1], f"santé : moteur relancé en boucle vu ({msgs[-1]})")
+u._restarts = lambda unit: "0"
+check(HEALTHY(msgs.append, 5), "santé : page et moteur stables pendant le temps voulu")
+u._page_answers = lambda: False
+check(not HEALTHY(msgs.append, 3) and "ne répond pas" in msgs[-1], "santé : page qui ne répond pas vue")
+u._active, u._restarts, u._page_answers = real
 
 srv.shutdown()
 shutil.rmtree(TMP, ignore_errors=True)

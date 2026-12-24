@@ -262,8 +262,9 @@ Onglet **Système**, section « Mises à jour » (comme AudioPiTx) : une fois pa
 à GitHub la dernière version publiée et compare ses composants (page web, moteur, VBAN, Sendspin, SDK, plugins
 fournis, d'après `release.json`) à ceux installés. **Installer la mise à jour** télécharge la version et lance
 `install.sh` dans un service à part (`audiopirx-update`) : réglages gardés, son coupé une à deux minutes (Pi 3 :
-≈ 110 s). La version d'avant reste sur le Pi (`/var/lib/audiopirx/src/previous`) : **Réinstaller la version
-précédente** y revient.
+≈ 110 s). Ensuite, la page doit répondre et le moteur tourner sans être relancé 15 s d'affilée ; sinon (ou si
+`install.sh` s'arrête en route), la version d'avant est **réinstallée d'elle-même** et la page le signale. La version
+d'avant reste sur le Pi (`/var/lib/audiopirx/src/previous`) : **Réinstaller la version précédente** y revient.
 
 Tant que le dépôt est privé, GitHub demande un jeton : créez un jeton « fine-grained » limité à ce dépôt, droit
 *Contents* en lecture seule, puis sur le Pi :

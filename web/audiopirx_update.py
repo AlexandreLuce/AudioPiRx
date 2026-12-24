@@ -45,6 +45,9 @@ MAX_TAR = 200 << 20
 SIGNERS = os.environ.get("AUDIOPIRX_UPDATE_SIGNERS", "/etc/audiopirx/release-signers")   # clés publiques (ssh)
 SIG_NS, SIG_ID = "audiopirx-release", "audiopirx"      # espace de noms et nom du signataire (ssh-keygen -Y)
 SUMS = "SHA256SUMS"
+WEB_PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
+HEALTH_S = 90                                          # après install.sh : la page et le moteur doivent tenir
+HEALTH_STABLE_S = 15                                   #   tant de secondes d'affilée, avant HEALTH_S
 
 LABELS = {"page": "page web", "engine": "moteur audio", "vban": "source VBAN", "sendspin": "lecteur Sendspin",
           "sdk": "SDK des plugins"}
@@ -472,14 +475,76 @@ def do_install():
         got = manifest(root)
         jb.say("version reçue : " + ", ".join(f"{k} {v}" for k, v in got["components"].items()
                                               if not k.startswith("plugin:")))
+        cur = os.path.join(SRC, "current")
+        before = manifest(cur) if os.path.isfile(os.path.join(cur, "install.sh")) else None
         rc = _run_install(jb, root)
         shutil.rmtree(new, ignore_errors=True)          # install.sh en a gardé une copie (src/current)
-        if rc:
+        if rc:                                          # arrêt en cours de route : la version d'avant est encore
+            if before and manifest(cur) == before:      # dans current, réinstallée telle quelle
+                jb.step("install.sh a échoué : réinstallation de la version d'avant")
+                rc2 = _run_install(jb, cur)
+                why = "" if rc2 == 0 and healthy(jb.say) else " (son retour a échoué aussi : voir le journal)"
+                return jb.end(f"install.sh a échoué (code {rc}) : version d'avant réinstallée{why}", rolled_back=True)
             return jb.end(f"install.sh a échoué (code {rc}) : voir le journal ; « Réinstaller la version "
                           f"précédente » revient à la version d'avant")
+        jb.step("vérification : la page et le moteur démarrent")
+        if not healthy(jb.say):
+            prev = os.path.join(SRC, "previous")
+            if not (before and os.path.isfile(os.path.join(prev, "install.sh"))):
+                return jb.end("la nouvelle version ne démarre pas (voir le journal) ; pas de version d'avant gardée")
+            jb.step("la nouvelle version ne démarre pas : réinstallation de la version d'avant")
+            rc2 = _run_install(jb, prev)
+            why = "" if rc2 == 0 and healthy(jb.say) else " (son retour a échoué aussi : voir le journal)"
+            return jb.end(f"la nouvelle version ne démarre pas : version d'avant réinstallée{why}", rolled_back=True)
         jb.end(None, installed=got)
     except Exception as e:                              # tout est rapporté à la page
         jb.end(_err(e))
+
+
+def _active(unit):
+    try:
+        return subprocess.run(["systemctl", "is-active", unit], capture_output=True, text=True,
+                              timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _restarts(unit):
+    try:
+        return subprocess.run(["systemctl", "show", "-p", "NRestarts", "--value", unit], capture_output=True,
+                              text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _page_answers():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{WEB_PORT}/api/session", timeout=5) as r:
+            return r.status == 200
+    except (OSError, ValueError):
+        return False
+
+
+def healthy(say=print, limit=None):
+    """La page répond et le moteur tourne sans être relancé, HEALTH_STABLE_S d'affilée, avant HEALTH_S secondes. Un moteur sans
+    DAC est en marche (il attend la carte) : seul un moteur qui s'arrête ou se relance en boucle compte."""
+    end, ok_since, n0 = time.monotonic() + (limit or HEALTH_S), None, _restarts("audiopirx-engine.service")
+    why = "page et moteur pas encore prêts"
+    while time.monotonic() < end:
+        eng, web = _active("audiopirx-engine"), _active("audiopirx-web")
+        n = _restarts("audiopirx-engine.service")
+        if eng == "active" and web == "active" and n == n0 and _page_answers():
+            ok_since = ok_since or time.monotonic()
+            if time.monotonic() - ok_since >= HEALTH_STABLE_S:
+                say("page et moteur en marche")
+                return True
+        else:
+            why = (f"moteur : {eng or '?'}" + (f", relancé (NRestarts {n})" if n != n0 else "")
+                   + f" ; page : {web or '?'}" + ("" if web != "active" or _page_answers() else ", ne répond pas"))
+            ok_since, n0 = None, n
+        time.sleep(1)
+    say("ÉCHEC du démarrage : " + why)
+    return False
 
 
 def fetch_verified(latest, path, say=print):

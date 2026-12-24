@@ -13,6 +13,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Mises à jour vérifiées** : chaque version publie son archive et son empreinte SHA-256, vérifiées par le Pi avant
   l'installation ; signature exigée dès qu'une clé est installée (`conf/release-signers`). L'onglet Système indique
   la vérification prévue.
+- **Retour automatique** à la version d'avant si la page ou le moteur ne démarrent pas après une mise à jour, ou si
+  `install.sh` s'arrête en route.
 - **Carte son** : un modèle I2S qui ne correspond pas aux puces lues sur le bus I2C est refusé (son overlay ne
   trouverait pas sa puce) et grisé dans la liste, avec le bon modèle proposé.
 

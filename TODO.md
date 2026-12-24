@@ -90,8 +90,9 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   n'est écrite dans les fichiers de réglages : la 0.2.1 a renommé des commandes MIDI (crossfader → niveau B) à la
   main. À faire : numéro de format dans chaque fichier, migrations testées d'une version à la suivante, et test
   « installer 0.2.0 puis mettre à jour ».
-- **P2 — Retour en arrière automatique** si le moteur ou la page ne démarrent pas après une mise à jour (aujourd'hui
-  le bouton « version précédente » demande que la page réponde).
+- ~~**P2 — Retour en arrière automatique**~~ Fait : après `install.sh`, la page doit répondre et le moteur tourner
+  sans être relancé 15 s d'affilée (90 s au plus) ; sinon la version précédente est réinstallée, et un `install.sh`
+  arrêté en route réinstalle la version d'avant (`tests/test_update.py`).
 - **P2 — Écoute longue** : 7 jours sans arrêt, mémoire de la page et des lecteurs stable, aucun craquement
   (compteur `xrun`), température ; changement de source toutes les minutes pendant 24 h (script d'essai).
 - **P3 — Retour aux réglages d'usine** depuis la page (en gardant le Wi-Fi), et désinstallation (`uninstall.sh`).
