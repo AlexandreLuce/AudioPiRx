@@ -136,6 +136,8 @@ def unix_req(method, path, headers=None, body=None):
 
 def front_checks():
     """Frontal : seul chemin vers la page ; en-têtes de confiance du réseau retirés ; socket fermé aux autres."""
+    stop()
+    start()                                 # essais limités plus haut : adresse débloquée (gardée en mémoire)
     code, _, r = req("POST", "/api/password", {"action": "set", "password": "frontal-mdp1"})
     ck = cookie_of(r)[0]
     check(code == 200, "frontal : mot de passe choisi")
@@ -151,10 +153,10 @@ def front_checks():
     check(code == 401, "en-tête X-AudioPiRx-Front venu du réseau : sans effet, session toujours exigée")
     code, _, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "faux-mdp"},
                      cookie=ck, headers={"X-AudioPiRx-Password": "ok"})
-    check(code == 403, "installation hors catalogue : X-AudioPiRx-Password venu du réseau ignoré, mot de passe faux")
+    check(code == 403, f"installation hors catalogue : X-AudioPiRx-Password venu du réseau ignoré ({code})")
     code, b, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "frontal-mdp1"},
                      cookie=ck)
-    check(code == 200 and b.get("url_install") is True, "installation hors catalogue : bon mot de passe, permise")
+    check(code == 200 and b.get("url_install") is True, f"installation hors catalogue : bon mot de passe ({code})")
     req("POST", "/api/plugins", {"action": "url_policy", "allow": False}, cookie=ck)
     code, _, _ = req("GET", "/api/status", headers={"X-AudioPiRx-Token": "faux-jeton"})
     check(code == 403, "jeton de plugin faux : passé par le frontal, refusé par la page")
