@@ -173,7 +173,8 @@ uc = {"DAC_DEVICE": "hw:CARD=DAC,DEV=0", "DAC_PROFILE": "usb", "RX_CHANNELS": "2
 k = w.dac.plan_extras(uc, [{"card": "sndrpihifiberry", "channels": 2}])
 check(k["DAC_EXTRA_PROFILE"] == "hifiberry-digi" and k["DAC_EXTRA_OVERLAY"] == "hifiberry-digi" and k["DAC_PCM512X"] == "",
       "carte I2S en carte supplémentaire : son overlay gardé (modèle simple sans puce I2C repérée)")
-w.dac._I2C.update(chips=[{"addr": 0x4c, "chip": "pcm512x", "bound": False}, {"addr": 0x3b, "chip": "wm8804", "bound": True}])
+w.dac._I2C.update(chips=[{"addr": 0x4c, "chip": "pcm512x", "bound": False}, {"addr": 0x3b, "chip": "wm8804", "bound": True}],
+                  full=True)
 k = w.dac.plan_extras(uc, [{"card": "sndrpihifiberry", "channels": 2}])
 check(k["DAC_EXTRA_PROFILE"] == "pcm5122-wm8804" and k["DAC_PCM512X"] == "0x4c",
       "carte PCM5122 + WM8804 repérée sur le bus I2C : PCM5122 réveillé aussi en carte supplémentaire")
@@ -188,7 +189,10 @@ check(w.dac.i2c_mismatch("pcm5122-wm8804", w.dac.scan_i2c()) is None
       and w.dac.i2c_mismatch("dacplus", None) is None and w.dac.i2c_mismatch("dacplus", []) is None
       and w.dac.i2c_mismatch("pcm5102", w.dac.scan_i2c()) is None,
       "modèles qui conviennent acceptés ; rien refusé sans puce repérée (bus éteint, carte sans I2C)")
-w.dac._I2C.update(chips=None)
+w.dac._I2C.update(chips=[{"addr": 0x3b, "chip": "wm8804", "bound": True}], full=False)
+check(w.dac.i2c_mismatch("pcm5122-wm8804", w.dac.scan_i2c()) is None,
+      "bus I2C pas lu en entier (seules les puces tenues par un pilote vues) : rien refusé")
+w.dac._I2C.update(chips=None, full=False)
 keys, _ = w.dac.plan({**mc, "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2 hw:CARD=Headphones,DEV=0:2"}, "usb", "DAC")
 check(keys["DAC_EXTRA"] == "hw:CARD=Headphones,DEV=0:2" and keys["DAC_JACK"] == "1",
       "carte supplémentaire devenue le DAC : retirée des cartes supplémentaires, les autres gardées")

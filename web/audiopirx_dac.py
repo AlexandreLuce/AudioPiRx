@@ -108,7 +108,7 @@ def _usb_streams(n):
 
 _IEC = {}                                        # (index, id, nom long) -> commandes IEC958 présentes
 _DET = {"key": None, "cards": None}
-_I2C = {"chips": None, "done": False}
+_I2C = {"chips": None, "done": False, "full": False}   # full : bus lu en entier (pas seulement les puces tenues)
 
 
 def _has_iec958(n, key=None):
@@ -178,9 +178,10 @@ def _detect(txt, conf):
 
 def i2c_mismatch(profile, chips):
     """Pourquoi ce modèle ne convient pas aux puces repérées sur le bus I2C (texte), ou None s'il convient ou qu'on ne
-    peut pas le savoir (bus éteint, aucune puce audio vue : carte sans I2C comme un PCM5102A)."""
+    peut pas le savoir : bus éteint ou pas lu en entier (sans /dev/i2c-1, seules les puces tenues par un pilote sont
+    vues), aucune puce audio vue (carte sans I2C comme un PCM5102A)."""
     req = (BY_ID.get(profile) or {}).get("i2c")
-    if not req or not chips:
+    if not req or not chips or not _I2C.get("full"):
         return None
     seen = {c["addr"] for c in chips}
     missing = [r for r in req if not seen & set(r)]
@@ -217,6 +218,7 @@ def scan_i2c(force=False):
     """Puces repérées, gardées en mémoire (une carte I2S ne se branche pas à chaud) ; force : bus relu."""
     if force or not _I2C["done"]:
         _I2C["chips"], _I2C["done"] = _scan_i2c(), True
+        _I2C["full"] = os.path.exists(I2C_DEV) and _I2C["chips"] is not None
     return None if _I2C["chips"] is None else [dict(c) for c in _I2C["chips"]]
 
 
@@ -410,6 +412,12 @@ def plan(conf, profile, card=None, channels=None):
     if not p:
         raise ValueError("carte inconnue")
     if p["kind"] in ("i2s", "spdif"):
+        if not _I2C.get("full") and os.path.exists(f"{I2C_SYS}/i2c-1") and not os.path.exists(I2C_DEV):
+            try:                                          # bus déjà allumé (overlay) : son accès, pour lire les puces
+                subprocess.run(["modprobe", "i2c-dev"], capture_output=True, timeout=20)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            scan_i2c(force=True)
         why = i2c_mismatch(profile, scan_i2c())
         if why:
             raise ValueError(why)
