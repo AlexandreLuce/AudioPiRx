@@ -1,16 +1,19 @@
 [Unit]
 Description=AudioPiRx : page web (sources, sortie, filtre 2 voies, égaliseurs, plugins)
 After=network-online.target
+# Le réseau (port 80, mot de passe, sessions) est tenu par le frontal sans droits ; cette page root n'écoute que son
+# socket local, ouvert au frontal seul
+Wants=audiopirx-front.service
 
 [Service]
-# Port de la page web. Le mot de passe se choisit dans la page (première ouverture, puis onglet Système) ; seule son
-# empreinte est gardée, dans /etc/audiopirx/web-auth.json (root seul)
+# Port, noms acceptés, mot de passe : voir audiopirx-front.service
 Environment=AUDIOPIRX_WEB_PORT=80
-# Noms acceptés en plus de l'adresse IP et du nom du Pi (nom, nom.local…), séparés par des virgules : un autre nom
-# est refusé (protection contre le « DNS rebinding » d'un site extérieur)
-Environment=AUDIOPIRX_WEB_HOSTS=
+Environment=AUDIOPIRX_WEB_SOCKET=/run/audiopirx-web/api.sock
+Environment=AUDIOPIRX_FRONT_GROUP=audiopirx-page
+Environment=AUDIOPIRX_AUTH=/var/lib/audiopirx-page/web-auth.json
 ExecStart=/usr/bin/python3 /opt/audiopirx-web/audiopirx_web.py
-# Chien de garde : la page s'interroge elle-même et le signale à systemd ; plus de réponse pendant 60 s -> relancée
+# Chien de garde : la page s'interroge elle-même (socket local) et le signale à systemd ; plus de réponse pendant
+# 60 s -> relancée
 Type=notify
 NotifyAccess=main
 WatchdogSec=60
@@ -21,7 +24,7 @@ RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 Restart=always
 RestartSec=3
-# Protections qui ne gênent aucune de ses actions (root reste nécessaire : voir TODO, « Page et moteur en root ») :
+# Protections qui ne gênent aucune de ses actions (root reste nécessaire : services, carte son, plugins…) :
 # /tmp à lui, /home invisible, ni temps réel ni changement de « personnalité » du noyau
 PrivateTmp=yes
 ProtectHome=yes

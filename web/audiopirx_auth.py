@@ -2,7 +2,8 @@
 
 - Trois états : « unset » (premier démarrage : la page demande de choisir un mot de passe, ou de la laisser ouverte),
   « open » (page ouverte à tout le réseau local, choix fait explicitement) et « password ».
-- Mot de passe jamais gardé en clair : haché par scrypt (sel tiré au hasard) dans AUTH_FILE, lisible par root seul.
+- Mot de passe jamais gardé en clair : haché par scrypt (sel tiré au hasard) dans AUTH_FILE
+  (/var/lib/audiopirx-page/web-auth.json), lisible par le frontal de la page (audiopirx_front.py) et root seuls.
 - Sessions : jeton aléatoire dans un cookie HttpOnly, SameSite=Strict ; seule son empreinte SHA-256 est enregistrée
   (survit au redémarrage de la page et aux mises à jour). Valable 30 jours après la dernière visite.
 - Essais limités : après 5 échecs depuis une adresse, attente de 30 s, doublée à chaque nouvel échec (15 min au plus) ;
@@ -17,7 +18,7 @@ Ligne de commande (root) :
 """
 import hashlib, hmac, json, os, secrets, sys, threading, time
 
-AUTH_FILE = os.environ.get("AUDIOPIRX_AUTH", "/etc/audiopirx/web-auth.json")
+AUTH_FILE = os.environ.get("AUDIOPIRX_AUTH", "/var/lib/audiopirx-page/web-auth.json")
 COOKIE = "apx_session"
 SESSION_S = 30 * 86400
 MIN_LEN, MAX_LEN = 8, 128
@@ -42,6 +43,9 @@ def _durable_write(path, txt, mode=0o600):
         f.write(txt)
         f.flush()
         os.fsync(f.fileno())
+    st = os.stat(d)
+    if hasattr(os, "geteuid") and os.geteuid() == 0 and st.st_uid != 0:
+        os.chown(tmp, st.st_uid, st.st_gid)         # root (--reset, --migrate) chez le frontal : le fichier reste à lui
     os.replace(tmp, path)
     try:
         dfd = os.open(d, os.O_RDONLY)

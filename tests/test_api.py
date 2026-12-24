@@ -6,6 +6,8 @@ les plugins hors catalogue (examen, paquets refusés, interdiction), les écritu
 sauvegarde puis sa restauration à l'identique.
 
     python3 tests/test_api.py
+    python3 tests/test_api.py --frontal     # la même chose à travers le frontal sans droits (audiopirx_front.py),
+                                           # page sur son socket local, comme sur le Pi ; essais du frontal en plus
 """
 import base64, http.client, io, json, os, shutil, socket, subprocess, sys, tempfile, time, zipfile
 
@@ -46,13 +48,28 @@ ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127
        "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
 ENV.pop("AUDIOPIRX_WEB_PASSWORD", None)
 ENV.pop("NOTIFY_SOCKET", None)
+FRONT = "--frontal" in sys.argv
+if FRONT:
+    if os.name == "nt":
+        print("--frontal : socket Unix, Linux seulement")
+        sys.exit(0)
+    ENV["AUDIOPIRX_WEB_SOCKET"] = P("run", "api.sock")
 SRV = None
+FRONT_SRV = None
 
 
 def start():
-    global SRV
+    global SRV, FRONT_SRV
+    log = open(P("web.log"), "a", encoding="utf-8")
     SRV = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "audiopirx_web.py")], env=ENV,
-                           stdout=open(P("web.log"), "a", encoding="utf-8"), stderr=subprocess.STDOUT)
+                           stdout=log, stderr=subprocess.STDOUT)
+    if FRONT:
+        for _ in range(100):
+            if os.path.exists(ENV["AUDIOPIRX_WEB_SOCKET"]) and SRV.poll() is None:
+                break
+            time.sleep(0.1)
+        FRONT_SRV = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "audiopirx_front.py")], env=ENV,
+                                     stdout=log, stderr=subprocess.STDOUT)
     for _ in range(100):
         try:
             socket.create_connection(("127.0.0.1", PORT), timeout=0.2).close()
@@ -63,11 +80,14 @@ def start():
 
 
 def stop():
-    SRV.terminate()
-    try:
-        SRV.wait(10)
-    except subprocess.TimeoutExpired:
-        SRV.kill()
+    for p in (FRONT_SRV, SRV):
+        if p is None or p.poll() is not None:
+            continue
+        p.terminate()
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            p.kill()
 
 
 def req(method, path, body=None, cookie=None, page=True, headers=None, raw=None):
@@ -96,6 +116,67 @@ def req(method, path, body=None, cookie=None, page=True, headers=None, raw=None)
 def cookie_of(r):
     sc = r.getheader("Set-Cookie") or ""
     return sc.split(";", 1)[0], sc
+
+
+def unix_req(method, path, headers=None, body=None):
+    """Requête envoyée tout droit au socket de la page, sans le frontal."""
+    c = http.client.HTTPConnection("localhost", timeout=30)
+    c.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    c.sock.connect(ENV["AUDIOPIRX_WEB_SOCKET"])
+    c.request(method, path, body, headers or {})
+    r = c.getresponse()
+    b = r.read()
+    c.close()
+    try:
+        b = json.loads(b)
+    except ValueError:
+        pass
+    return r.status, b
+
+
+def front_checks():
+    """Frontal : seul chemin vers la page ; en-têtes de confiance du réseau retirés ; socket fermé aux autres."""
+    code, _, r = req("POST", "/api/password", {"action": "set", "password": "frontal-mdp1"})
+    ck = cookie_of(r)[0]
+    check(code == 200, "frontal : mot de passe choisi")
+    code, _ = unix_req("GET", "/api/status")
+    check(code == 403, f"socket de la page sans le frontal (pas d'en-tête X-AudioPiRx-Front) : refusé ({code})")
+    code, b = unix_req("GET", "/api/status", {"X-AudioPiRx-Front": "1", "Host": "localhost"})
+    check(code == 200 and "services" in b, "socket de la page : requête du frontal servie")
+    code, _ = unix_req("POST", "/api/password", {"X-AudioPiRx-Front": "1", "X-AudioPiRx": "1",
+                                                  "Content-Type": "application/json", "Content-Length": "34"},
+                       b'{"action":"open","current":"x123"}')
+    check(code == 404, f"socket de la page : mot de passe jamais changé derrière le frontal ({code})")
+    code, _, _ = req("GET", "/api/status", headers={"X-AudioPiRx-Front": "1", "X-AudioPiRx-Client": "127.0.0.9"})
+    check(code == 401, "en-tête X-AudioPiRx-Front venu du réseau : sans effet, session toujours exigée")
+    code, _, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "faux-mdp"},
+                     cookie=ck, headers={"X-AudioPiRx-Password": "ok"})
+    check(code == 403, "installation hors catalogue : X-AudioPiRx-Password venu du réseau ignoré, mot de passe faux")
+    code, b, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "frontal-mdp1"},
+                     cookie=ck)
+    check(code == 200 and b.get("url_install") is True, "installation hors catalogue : bon mot de passe, permise")
+    req("POST", "/api/plugins", {"action": "url_policy", "allow": False}, cookie=ck)
+    code, _, _ = req("GET", "/api/status", headers={"X-AudioPiRx-Token": "faux-jeton"})
+    check(code == 403, "jeton de plugin faux : passé par le frontal, refusé par la page")
+    code, b, r = req("GET", "/api/status", cookie=ck)
+    check(code == 200 and r.getheader("X-Frame-Options") == "DENY"
+          and len(r.msg.get_all("X-Frame-Options") or []) == 1, "réponse transmise : en-têtes de sécurité une fois")
+    code, b, r = req("GET", "/api/diagnostic", cookie=ck)
+    check(code == 200 and "attachment" in (r.getheader("Content-Disposition") or ""),
+          "réponse transmise : pièce jointe (rapport de diagnostic)")
+    with socket.create_connection(("127.0.0.1", PORT), timeout=10) as c:       # corps annoncé, jamais envoyé
+        c.sendall(f"POST /api/eq HTTP/1.1\r\nHost: 127.0.0.1\r\nX-AudioPiRx: 1\r\nCookie: {ck}\r\n"
+                  f"Content-Length: {600 << 10}\r\n\r\n".encode())
+        head = c.recv(200)
+    check(head.startswith(b"HTTP/1.1 400"), "corps trop grand : arrêté au frontal, sans le lire")
+    st = os.stat(ENV["AUDIOPIRX_WEB_SOCKET"])
+    check(st.st_mode & 0o777 == 0o660, f"socket de la page : 0660 ({oct(st.st_mode & 0o777)})")
+    SRV.terminate()
+    SRV.wait(10)
+    code, b, _ = req("GET", "/api/status", cookie=ck)
+    check(code == 502, f"page arrêtée : le frontal répond 502 ({code})")
+    code, b, _ = req("GET", "/api/session")
+    check(code == 200, "page arrêtée : le frontal sert encore l'accès")
 
 
 GETS = ["/api/status", "/api/dsp", "/api/eq", "/api/update", "/api/level", "/api/zones", "/api/plugins",
@@ -308,6 +389,9 @@ try:
                    capture_output=True, timeout=30)
     _, b, _ = req("GET", "/api/session")
     check(b.get("mode") == "unset", f"--reset vu tout de suite par la page en marche ({b.get('mode')})")
+
+    if FRONT:
+        front_checks()
 finally:
     if SRV and SRV.poll() is None:
         stop()

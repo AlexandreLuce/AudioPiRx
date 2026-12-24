@@ -12,12 +12,17 @@
 
 - Accès (audiopirx_auth.py) : mot de passe choisi à la première ouverture (ou page laissée ouverte, au choix),
   sessions par cookie, essais limités ; la page elle-même est toujours servie et demande le mot de passe.
+- Sur le Pi, ce service (root : services, carte son, plugins, mises à jour…) n'écoute qu'un socket local
+  (AUDIOPIRX_WEB_SOCKET), réservé au frontal sans droits (audiopirx_front.py) qui tient le port 80, le nom d'hôte, le
+  mot de passe et les sessions : il ne reçoit que des requêtes admises. Sans AUDIOPIRX_WEB_SOCKET (essais, ancienne
+  installation), il fait tout lui-même sur le port PORT.
 
 Réglages en cours dans /run/audiopirx-web (lus par le moteur en moins de 100 ms) ; enregistrés dans /etc/default
 2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
 carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
-import base64, glob, hashlib, json, math, os, platform, re, shutil, signal, socket, subprocess, sys, threading, time
+import base64, glob, hashlib, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
+import threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -43,6 +48,8 @@ LEVEL = os.environ.get("AUDIOPIRX_LEVEL", "/dev/shm/audiopirx-level")
 VBAN_STATUS = "/run/audiopirx-vban/status.json"
 SENDSPIN_STATUS = "/dev/shm/audiopirx-sendspin.json"
 SENDSPIN_CMD = os.path.join(RUN, "sendspin-cmd")     # appairage : lu par audiopirx-sendspin (sans droits)
+SOCK = os.environ.get("AUDIOPIRX_WEB_SOCKET", "")     # derrière le frontal : socket local seul
+FRONT_GROUP = os.environ.get("AUDIOPIRX_FRONT_GROUP", "audiopirx-page")
 
 EXTRA_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("AUDIOPIRX_WEB_HOSTS", "").split(",") if h.strip()}
 HOST_SUFFIXES = ("", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".box", ".fritz.box")
@@ -60,7 +67,7 @@ SOURCES = {
                  "/opt/audiopirx-sendspin/venv/bin/python"),
     "bluetooth": ("Bluetooth", "BLUETOOTH_ENABLED", ["audiopirx-btagent", "audiopirx-bluetooth"], "/usr/bin/bluealsa-aplay"),
 }
-SERVICES = ["audiopirx-engine", "audiopirx-web"] + [u for s in SOURCES.values() for u in s[2]]
+SERVICES = ["audiopirx-engine", "audiopirx-web", "audiopirx-front"] + [u for s in SOURCES.values() for u in s[2]]
 
 # Sortie : zones et matrice (mêmes clés que le moteur, engine/dsp.h). Clé JSON -> (clé du fichier, sorte, bornes ou
 # choix, défaut) ; sortes : num, int, choice, flag, text
@@ -631,27 +638,41 @@ class H(BaseHTTPRequestHandler):
         auth.failed(ip)
         return False
 
+    BEHIND = False                          # derrière le frontal (socket local) : main() le met si AUDIOPIRX_WEB_SOCKET
+
     def guard(self):
         self.plugin_api = None
-        if not host_allowed(self.headers.get("Host")):
+        if self.BEHIND:                     # le socket n'est ouvert qu'au frontal ; l'en-tête, il le met toujours
+            if self.headers.get("X-AudioPiRx-Front") != "1":
+                self.close_connection = True
+                self.send(403, {"error": "requête venue d'ailleurs que du frontal de la page"})
+                return False
+            self.client_address = (self.headers.get("X-AudioPiRx-Client") or "?", 0)
+        elif not host_allowed(self.headers.get("Host")):
             self.close_connection = True
             self.send(421, {"error": "nom d'hôte non reconnu : ouvrir la page par l'adresse IP ou le nom du Pi"})
             return False
         tok = self.headers.get("X-AudioPiRx-Token")
         if tok:
-            who = plugins.token_lookup(tok)
-            need = self.PLUGIN_API.get((self.command, self.path.split("?", 1)[0]))
-            if who and need in who[1]:
-                self.plugin_api = who
-                return True
-            self.close_connection = True
-            self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
-            return False
+            return self.check_token(tok)
+        if self.BEHIND:                     # nom d'hôte, session ou mot de passe : vérifiés par le frontal
+            return True
         if (self.command, self.path.split("?", 1)[0]) in self.PUBLIC or self.auth_ok():
             return True
         m = auth.mode()
         self.send(401, {"error": "choisissez d'abord un mot de passe pour la page" if m == "unset" else "mot de passe requis",
                         "auth": m, "wait": auth.wait_for(self.client_address[0])})
+        return False
+
+    def check_token(self, tok):
+        """Jeton d'un plugin (en-tête X-AudioPiRx-Token) : seulement les droits déclarés dans son plugin.json."""
+        who = plugins.token_lookup(tok)
+        need = self.PLUGIN_API.get((self.command, self.path.split("?", 1)[0]))
+        if who and need in who[1]:
+            self.plugin_api = who
+            return True
+        self.close_connection = True
+        self.send(403, {"error": "jeton de plugin invalide, ou droit non déclaré dans son plugin.json (« api »)"})
         return False
 
     def body(self, limit=1 << 16):
@@ -670,7 +691,7 @@ class H(BaseHTTPRequestHandler):
         """Point d'accès de secours ouvert : toute adresse inconnue (test de connexion des téléphones, site
         quelconque) est renvoyée vers la page, qui s'ouvre alors seule (portail captif)."""
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        if not host or host_allowed(self.headers.get("Host")):
+        if self.BEHIND or not host or host_allowed(self.headers.get("Host")):      # derrière : fait par le frontal
             return False
         if cached("apmode", 3, lambda: wifi.read_state().get("mode")) != "ap":
             return False
@@ -895,6 +916,8 @@ class H(BaseHTTPRequestHandler):
 
     def access(self, body):
         """Connexion, déconnexion, choix ou changement du mot de passe, page laissée ouverte."""
+        if self.BEHIND:                     # tenus par le frontal, seul à écrire le fichier du mot de passe
+            return self.send(404, {"error": "inconnu"})
         ip, tok, m = self.client_address[0], self.session_token(), auth.mode()
         ua = self.headers.get("User-Agent", "")
         if self.path == "/api/logout":
@@ -1017,7 +1040,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(202, {"ok": True})
             if action == "url_policy":      # installation hors catalogue : permise ou non
                 on = body.get("allow") is True
-                if on and auth.mode() == "password":    # la rouvrir demande le mot de passe, pas seulement une session
+                if on and auth.mode() == "password" and self.BEHIND:   # mot de passe vérifié par le frontal
+                    if self.headers.get("X-AudioPiRx-Password") != "ok":
+                        return self.send(403, {"error": "mot de passe incorrect"})
+                elif on and auth.mode() == "password":  # la rouvrir demande le mot de passe, pas seulement une session
                     ip = self.client_address[0]
                     if auth.wait_for(ip):
                         return self.send(429, {"error": "trop d'essais, réessayez plus tard"})
@@ -1064,15 +1090,23 @@ def sd_notify(msg):
         pass
 
 
-def watchdog():
-    """Chien de garde : la page se demande son propre état ; systemd la relance si elle ne répond plus."""
+def watchdog(sock_path=""):
+    """Chien de garde : la page se demande son propre état (par son socket local derrière le frontal) ; systemd la
+    relance si elle ne répond plus."""
     sd_notify("READY=1")
     usec = int(os.environ.get("WATCHDOG_USEC", "0") or 0)
     every = max(2.0, usec / 3e6) if usec else 10.0
     while True:
         try:
-            with socket.create_connection(("127.0.0.1", PORT), timeout=5) as c:
-                c.sendall(b"GET /api/session HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            if sock_path:
+                c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                c.settimeout(5)
+                c.connect(sock_path)
+            else:
+                c = socket.create_connection(("127.0.0.1", PORT), timeout=5)
+            with c:
+                c.sendall(b"GET /api/session HTTP/1.1\r\nHost: localhost\r\nX-AudioPiRx-Front: 1\r\n"
+                          b"Connection: close\r\n\r\n")
                 resp = b""
                 while len(resp) < 4096:         # réponse lue jusqu'au bout : pas de connexion coupée côté serveur
                     b = c.recv(4096)
@@ -1086,8 +1120,38 @@ def watchdog():
         time.sleep(every)
 
 
+if hasattr(socketserver, "UnixStreamServer"):        # pas sous Windows (essais) : page sur son port seulement
+    class UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+
+        def get_request(self):
+            conn, _ = super().get_request()
+            return conn, ("front", 0)
+
+
+def unix_server(path):
+    """Socket local de la page, ouvert au groupe du frontal seul (0660)."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    old = os.umask(0o117)
+    try:
+        srv = UnixHTTPServer(path, H)
+    finally:
+        os.umask(old)
+    try:
+        import grp
+        os.chown(path, -1, grp.getgrnam(FRONT_GROUP).gr_gid)
+    except (ImportError, KeyError, PermissionError):
+        pass                                # essais : même utilisateur que le frontal
+    os.chmod(path, 0o660)
+    return srv
+
+
 def main():
-    print(f"AudioPiRx, page web {VERSION} sur le port {PORT}", flush=True)
+    print(f"AudioPiRx, page web {VERSION} " + (f"derrière le frontal ({SOCK})" if SOCK else f"sur le port {PORT}"),
+          flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))      # arrêt : réglages en cours enregistrés
     os.makedirs(RUN, mode=0o755, exist_ok=True)
     restore_conf(CONF, DSP_SAVED, EQ_SAVED)
@@ -1111,9 +1175,13 @@ def main():
         wifi.ensure_conf()                  # point d'accès de secours : nom et mot de passe propres à ce Pi
     except Exception as e:
         print("Wi-Fi :", e, flush=True)
-    ThreadingHTTPServer.daemon_threads = True
-    srv = ThreadingHTTPServer((os.environ.get("AUDIOPIRX_WEB_BIND", "0.0.0.0"), PORT), H)
-    threading.Thread(target=watchdog, daemon=True).start()
+    if SOCK:
+        H.BEHIND = True
+        srv = unix_server(SOCK)
+    else:
+        ThreadingHTTPServer.daemon_threads = True
+        srv = ThreadingHTTPServer((os.environ.get("AUDIOPIRX_WEB_BIND", "0.0.0.0"), PORT), H)
+    threading.Thread(target=watchdog, args=(SOCK,), daemon=True).start()
     try:
         srv.serve_forever()
     finally:

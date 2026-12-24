@@ -145,12 +145,27 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
     web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/audiopirx_dac.py \
-    web/audiopirx_diag.py web/index.html \
+    web/audiopirx_diag.py web/audiopirx_front.py web/index.html \
     engine/audiopirx_bus.py /opt/audiopirx-web/
 # Accès à la page : empreinte du mot de passe et sessions, lisibles par root seul. Un mot de passe mis dans l'ancienne
 # unité (AUDIOPIRX_WEB_PASSWORD, en clair) est repris avant que l'unité ne soit remplacée.
 install -d -m 700 /etc/audiopirx
-python3 /opt/audiopirx-web/audiopirx_auth.py --migrate || echo "ATTENTION : mot de passe de la page non repris"
+# Frontal de la page (port 80, mot de passe, sessions) : utilisateur à lui, sans autre droit ; fichier de l'accès chez
+# lui. Lien à l'ancienne place : une version d'avant (retour en arrière) garde le même mot de passe
+id -u audiopirx-page >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent \
+    --shell /usr/sbin/nologin audiopirx-page
+install -d -m 700 -o audiopirx-page -g audiopirx-page /var/lib/audiopirx-page
+AUTH=/var/lib/audiopirx-page/web-auth.json
+if [ -f /etc/audiopirx/web-auth.json ] && [ ! -L /etc/audiopirx/web-auth.json ]; then
+    mv -f /etc/audiopirx/web-auth.json "$AUTH"
+fi
+AUDIOPIRX_AUTH="$AUTH" python3 /opt/audiopirx-web/audiopirx_auth.py --migrate \
+    || echo "ATTENTION : mot de passe de la page non repris"
+if [ -f "$AUTH" ]; then
+    chown audiopirx-page:audiopirx-page "$AUTH"
+    chmod 600 "$AUTH"
+fi
+ln -sfn "$AUTH" /etc/audiopirx/web-auth.json
 # Versions des composants installés (page web, moteur, VBAN, Sendspin, plugins fournis) : comparées à la dernière
 # version publiée par la vérification des mises à jour (onglet Système)
 python3 web/audiopirx_update.py --manifest . /opt/audiopirx-web/release.json
@@ -192,9 +207,16 @@ done
 for f in /etc/systemd/system/audiopirx-web.service.d/*.conf; do
     [ -f "$f" ] && grep -q AUDIOPIRX_WEB_PASSWORD "$f" && sed -i '/AUDIOPIRX_WEB_PASSWORD/d' "$f"
 done
+# Noms acceptés par la page (AUDIOPIRX_WEB_HOSTS) d'un complément de l'unité de la page : passés au frontal
+for f in /etc/systemd/system/audiopirx-web.service.d/*.conf; do
+    if [ -f "$f" ] && grep -q AUDIOPIRX_WEB_HOSTS "$f" && [ ! -e /etc/systemd/system/audiopirx-front.service.d/hosts.conf ]; then
+        install -d /etc/systemd/system/audiopirx-front.service.d
+        { echo "[Service]"; grep AUDIOPIRX_WEB_HOSTS "$f"; } > /etc/systemd/system/audiopirx-front.service.d/hosts.conf
+    fi
+done
 systemctl daemon-reload
 systemctl enable audiopirx-engine audiopirx-web
-systemctl restart audiopirx-engine audiopirx-web
+systemctl restart audiopirx-engine audiopirx-web audiopirx-front
 source_unit() {     # source_unit DRAPEAU commande unités…
     local flag=$1 cmd=$2; shift 2
     if grep -q "^$flag=1" /etc/default/audiopirx && command -v "$cmd" >/dev/null; then
