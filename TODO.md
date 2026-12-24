@@ -62,14 +62,15 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 - ~~**P1 — Plugins installés depuis une adresse.**~~ Fait : archive examinée d'abord (droits, paquets Debian,
   dépendances Python, SHA-256), installée après confirmation depuis ces octets-là ; paquets Debian d'une liste
   connue seulement ; case pour interdire les plugins hors catalogue (la rouvrir demande le mot de passe).
-- **P2 — Page et moteur en root.** Fait pour le moteur, VBAN et Sendspin (utilisateur dynamique, groupe `audio`,
-  temps réel par `LimitRTPRIO`, unité durcie) et pour les lecteurs AirPlay, DLNA, Snapcast et Bluetooth (utilisateur
-  `audiopirx`, `ProtectSystem=strict`, `NoNewPrivileges`). La page, le Wi-Fi et l'agent Bluetooth restent en root
-  (systemctl, NetworkManager, raspi-config, modprobe, apt des plugins, config.txt), avec les protections qui ne gênent
-  rien (`PrivateTmp`, `ProtectHome`, `RestrictRealtime`, `LockPersonality`). Reste : page sous un utilisateur dédié
-  (port 80 par `AmbientCapabilities=CAP_NET_BIND_SERVICE`) et une petite aide root à liste fermée de commandes
-  (redémarrer un service AudioPiRx, écrire un fichier de réglages connu, config.txt, installer un plugin vérifié),
-  appelée par un socket local ; puis `ProtectSystem=strict` pour la page.
+- ~~**P2 — Page et moteur en root.**~~ Fait. Moteur, VBAN et Sendspin : utilisateur dynamique, groupe `audio`, temps
+  réel par `LimitRTPRIO`, unité durcie ; AirPlay, DLNA, Snapcast, Bluetooth : utilisateur `audiopirx`,
+  `ProtectSystem=strict`. Page : frontal sans droits sur le port 80 (`audiopirx-front`, utilisateur `audiopirx-page`,
+  seule capacité `CAP_NET_BIND_SERVICE`, `systemd-analyze security` 1,4) qui tient nom d'hôte, portail captif, mot de
+  passe et sessions, et transmet les requêtes admises à la page root par un socket local (0660, groupe du frontal) ;
+  vumètres servis par le frontal. Essayé par toute la suite `tests/test_api.py --frontal`. Page root, Wi-Fi et
+  agent Bluetooth : `PrivateTmp`, `ProtectHome`, `RestrictRealtime`, `LockPersonality`. Pour aller plus loin
+  (P3) : actions de la page root par une liste fermée (services AudioPiRx, fichiers de réglages connus) et
+  `ProtectSystem=strict` pour elle.
 - ~~**P2 — Mises à jour.**~~ Fait : archive `audiopirx-vX.Y.Z.tar.gz` et `SHA256SUMS` joints à chaque version
   (`tools/release-assets.sh`), empreinte vérifiée avant `install.sh` ; signature ssh (`ssh-keygen -Y`) exigée dès
   qu'une clé est dans `conf/release-signers` ; jeton jamais envoyé au stockage vers lequel GitHub renvoie

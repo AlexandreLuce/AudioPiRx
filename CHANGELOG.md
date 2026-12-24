@@ -15,6 +15,10 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   la vérification prévue.
 - **Retour automatique** à la version d'avant si la page ou le moteur ne démarrent pas après une mise à jour, ou si
   `install.sh` s'arrête en route.
+- **Page sans droits face au réseau** : le port 80, le mot de passe et les sessions passent à un frontal sans droits
+  (`audiopirx-front`) ; la page root n'écoute plus qu'un socket local ouvert à lui seul. Le fichier d'accès va dans
+  `/var/lib/audiopirx-page` (lien laissé à l'ancienne place, même mot de passe après un retour en arrière) ; les noms
+  acceptés (`AUDIOPIRX_WEB_HOSTS`) se règlent maintenant dans `audiopirx-front`.
 - **Carte son** : un modèle I2S qui ne correspond pas aux puces lues sur le bus I2C est refusé (son overlay ne
   trouverait pas sa puce) et grisé dans la liste, avec le bon modèle proposé.
 
@@ -25,7 +29,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   supplémentaire.
 - Page sur téléphone : matrice de sortie et services défilent dans leur cadre, réglages d'une voie sans débordement.
 - Carte SD ménagée : journal systemd borné, volume Sendspin écrit une fois après une rafale de changements.
-- Page, Wi-Fi et agent Bluetooth (encore en root) : `/tmp` à eux, `/home` invisible, ni temps réel ni changement de
+- Page root, Wi-Fi et agent Bluetooth : `/tmp` à eux, `/home` invisible, ni temps réel ni changement de
   personnalité du noyau.
 
 ### Développement

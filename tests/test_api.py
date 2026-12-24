@@ -166,6 +166,12 @@ def front_checks():
     code, b, r = req("GET", "/api/status", cookie=ck)
     check(code == 200 and r.getheader("X-Frame-Options") == "DENY"
           and len(r.msg.get_all("X-Frame-Options") or []) == 1, "réponse transmise : en-têtes de sécurité une fois")
+    code, b, _ = req("GET", "/api/level", cookie=ck)
+    check(code == 200 and isinstance(b, dict), "vumètres servis par le frontal, avec session")
+    code, _, _ = req("GET", "/api/level")
+    check(code == 401, "vumètres : session exigée")
+    code, _, _ = req("GET", "/api/level", headers={"X-AudioPiRx-Token": "faux-jeton"})
+    check(code == 403, "vumètres avec un jeton faux : transmis, refusé par la page")
     code, b, r = req("GET", "/api/diagnostic", cookie=ck)
     check(code == 200 and "attachment" in (r.getheader("Content-Disposition") or ""),
           "réponse transmise : pièce jointe (rapport de diagnostic)")

@@ -178,12 +178,18 @@ Puis ouvrez `http://<nom-du-pi>/` (ou son adresse IP). Les réglages du matérie
 
 **Accès à la page.** À la première ouverture, la page demande de choisir un mot de passe (8 caractères au moins), ou
 de la laisser ouverte à tout le réseau local (choix à faire explicitement). Le Pi n'en garde qu'une empreinte scrypt,
-dans `/etc/audiopirx/web-auth.json` (root seul). Chaque appareil reste connecté 30 jours après sa dernière visite
+dans `/var/lib/audiopirx-page/web-auth.json`. Chaque appareil reste connecté 30 jours après sa dernière visite
 (cookie `HttpOnly`, `SameSite=Strict`), pages des plugins comprises ; après 5 essais faux, attente de 30 s, doublée à
 chaque nouvel essai faux. Onglet Système, « Accès à la page » : changer ou retirer le mot de passe, déconnecter les
 autres appareils. Les scripts (Home Assistant…) s'identifient en HTTP « Basic » avec le même mot de passe. Mot de
 passe oublié : `sudo python3 /opt/audiopirx-web/audiopirx_auth.py --reset`, puis rechargez la page. Un mot de passe
 mis dans l'ancienne unité (`AUDIOPIRX_WEB_PASSWORD`) est repris à la mise à jour, puis retiré de l'unité.
+
+**Page sans droits face au réseau.** Le port 80 est tenu par un frontal (`audiopirx-front`, utilisateur
+`audiopirx-page`, sans autre droit que ce port) : nom d'hôte, portail captif, mot de passe, sessions. La page
+elle-même (`audiopirx-web`) reste en root, car elle pilote les services, la carte son, les plugins et les mises à
+jour ; mais elle n'écoute qu'un socket local ouvert au seul frontal, et ne reçoit que des requêtes admises. Autres
+noms acceptés que l'adresse IP et le nom du Pi : `AUDIOPIRX_WEB_HOSTS`, par `sudo systemctl edit audiopirx-front`.
 
 L'installation compile le moteur, installe les lecteurs des sources demandées (`snapclient`, `shairport-sync`,
 `gmediarender`, `bluez-alsa-utils`), charge le module `snd-aloop`, déclare le DAC dans `/boot/firmware/config.txt`,
@@ -247,7 +253,7 @@ d'AudioPiTx.
 | `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
 | `/etc/default/audiopirx-eq`          | égaliseurs, filtre résonant, écho et réverbération                      |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
-| `/etc/audiopirx/web-auth.json`       | accès à la page : empreinte du mot de passe, sessions (root seul)       |
+| `/var/lib/audiopirx-page/web-auth.json` | accès à la page : empreinte du mot de passe, sessions (frontal seul) |
 | `*.bak` à côté de chaque réglage     | copie de secours, reprise si le fichier est vide après une coupure      |
 | `/var/lib/audiopirx/src`             | sources installées et précédentes (retour à la version d'avant)         |
 | `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |

@@ -5,7 +5,8 @@ Wi-Fi, les mises à jour. Il n'écoute plus le réseau, seulement un socket loca
 groupe de ce frontal. Le frontal, utilisateur audiopirx-page sans autre droit que le port 80 :
 - vérifie le nom d'hôte (« DNS rebinding »), renvoie vers la page en point d'accès de secours (portail captif) ;
 - tient l'accès (audiopirx_auth.py : mot de passe, sessions, essais limités ; il est seul à écrire leur fichier) ;
-- sert la page elle-même (index.html) et répond aux pages des plugins (/api/auth) ;
+- sert la page elle-même (index.html), les vumètres de la console (/api/level, 8 fois par seconde : fichier du
+  moteur lisible par tous, sans passer par root) et répond aux pages des plugins (/api/auth) ;
 - vérifie le mot de passe redemandé pour permettre l'installation hors catalogue (en-tête X-AudioPiRx-Password) ;
 - transmet le reste au service de la page, une requête admise à la fois : sans cookie ni en-tête Authorization, avec
   X-AudioPiRx-Front (et l'adresse du client), en-têtes de confiance venus du réseau retirés. Les jetons des plugins
@@ -57,8 +58,11 @@ class Front(web.H):
     def do_GET(self):
         if self.captive() or not self.guard():
             return
-        if self.path.split("?", 1)[0] in LOCAL_GET:
+        path = self.path.split("?", 1)[0]
+        if path in LOCAL_GET:
             return super().do_GET()
+        if path == "/api/level" and not self.headers.get("X-AudioPiRx-Token"):   # jeton : vérifié par la page
+            return self.send(200, web.read_json(web.LEVEL, max_age=2.5) or {})
         return self.forward(None)
 
     def do_POST(self):
