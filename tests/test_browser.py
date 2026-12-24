@@ -94,7 +94,8 @@ try:
             errs = []
             page.on("pageerror", lambda e, errs=errs: errs.append(f"exception : {e}"))
             page.on("console", lambda m, errs=errs: m.type == "error" and errs.append(f"console : {m.text}"))
-            page.goto(f"http://127.0.0.1:{PORT}/", wait_until="networkidle")
+            page.goto(f"http://127.0.0.1:{PORT}/", wait_until="load")
+            page.wait_for_timeout(1500)
             for tab, title in TABS:
                 errs.clear()
                 page.click(f'button[data-tab="{tab}"]')
