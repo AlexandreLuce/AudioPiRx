@@ -96,6 +96,68 @@ OVERFLOW = """() => {                         // éléments visibles qui dépass
   }
   return out.map(x => x.txt);
 }"""
+A11Y = """(root) => {                      // accessibilité d'un onglet : noms, curseurs, contrastes
+  const sec = document.querySelector(root), vis = el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+  const desc = el => `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : ""}`;
+  const txt = el => (el.textContent || "").replace(/\\s+/g, " ").trim();
+  const name = el => {
+    if ((el.getAttribute("aria-label") || "").trim()) return el.getAttribute("aria-label").trim();
+    const lb = el.getAttribute("aria-labelledby");
+    if (lb) { const t = lb.split(/\\s+/).map(i => txt(document.getElementById(i) || document.createElement("i"))).join(" ").trim(); if (t) return t; }
+    if (el.labels && el.labels.length) { const t = [...el.labels].map(txt).join(" ").trim(); if (t) return t; }
+    if (["BUTTON", "A", "SUMMARY"].includes(el.tagName) || el.getAttribute("role") === "button") {
+      const t = txt(el) || [...el.querySelectorAll("img[alt]")].map(i => i.alt).join(" ").trim(); if (t) return t; }
+    return (el.getAttribute("title") || el.getAttribute("placeholder") || "").trim();
+  };
+  const noname = [], sliders = {}, badslider = [];
+  for (const el of sec.querySelectorAll('button, a[href], summary, input:not([type=hidden]), select, textarea, [role=slider], [role=button], [tabindex]:not([tabindex="-1"])')) {
+    if (!vis(el) || el.disabled) continue;
+    const n = name(el);
+    if (!n) noname.push(desc(el));
+    if (el.getAttribute("role") === "slider") {
+      sliders[n] = (sliders[n] || 0) + 1;
+      if (!["aria-valuemin", "aria-valuemax", "aria-valuenow"].every(a => el.hasAttribute(a))) badslider.push(desc(el) + " " + n);
+    }
+  }
+  const dup = Object.entries(sliders).filter(([, c]) => c > 1).map(([n, c]) => `${n} ×${c}`);
+  // contrastes : couleur du texte sur le fond réel (fonds semi-transparents empilés ; dégradé : sa première couleur)
+  const rgba = s => { const m = (s || "").match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const v = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+  const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+  const bgOf = el => {
+    const stack = [];
+    for (let p = el; p; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      let c = rgba(cs.backgroundColor);
+      if ((!c || c[3] === 0) && cs.backgroundImage && cs.backgroundImage !== "none") c = rgba(cs.backgroundImage);
+      if (c && c[3] > 0) { stack.push(c); if (c[3] >= 1) break; }
+    }
+    let b = [255, 255, 255, 1];
+    for (let i = stack.length - 1; i >= 0; i--) b = over(stack[i], b);
+    return b;
+  };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const low = {};
+  for (const el of sec.querySelectorAll("*")) {
+    if (!vis(el) || el.closest("svg")) continue;
+    if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+    const cs = getComputedStyle(el), bg = bgOf(el); let fg = rgba(cs.color);
+    if (!fg) continue;
+    fg = over(fg, bg);
+    const L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const size = parseFloat(cs.fontSize), big = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700);
+    if (ratio < (big ? 3 : 4.5)) {
+      const k = `${cs.color} sur ${bg.slice(0, 3).map(Math.round).join(",")} (${ratio.toFixed(2)})`;
+      (low[k] = low[k] || []).push(desc(el) + " « " + txt(el).slice(0, 24) + " »");
+    }
+  }
+  return { noname, badslider, dup, low: Object.entries(low).map(([k, v]) => `${k} : ${v.length} × ${v[0]}`) };
+}"""
+KEYS = """() => {                              // élément qui a le focus clavier : nom, repère visible
+  const el = document.activeElement; if (!el || el === document.body) return null;
+  const cs = getComputedStyle(el);
+  const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== "none");
+  return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
+}"""
 TABS = [("mix", "Console"), ("statut", "Statut"), ("sortie", "Sortie & zones"), ("plugins", "Plugins"),
         ("systeme", "Système")]
 try:
@@ -127,10 +189,30 @@ try:
                 check(shown and len(text) > 200 and not bad and not real,
                       f"{label} ({width} px), onglet {title} : affiché ({len(text)} caractères)"
                       + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
+                if width == 1280:
+                    a = page.evaluate(A11Y, f"#tab-{tab}")
+                    for k, what in (("noname", "sans nom accessible"), ("badslider", "curseurs sans bornes ni valeur"),
+                                    ("dup", "curseurs au même nom"), ("low", "contrastes trop faibles")):
+                        print(f"a11y  {title} : {what} : {len(a[k])}" + (" : " + " | ".join(a[k][:12]) if a[k] else ""),
+                              flush=True)
                 if width == 360:
                     over = page.evaluate(OVERFLOW)
                     check(not over, f"téléphone, onglet {title} : rien ne dépasse en largeur"
                           + (f" ({'; '.join(over[:4])})" if over else ""))
+            if width == 1280:                                  # clavier : Tab depuis le haut de la page
+                page.click('button[data-tab="mix"]')
+                page.wait_for_timeout(500)
+                page.evaluate("() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); }")
+                seen = []
+                for _ in range(30):
+                    page.keyboard.press("Tab")
+                    f = page.evaluate(KEYS)
+                    if f:
+                        seen.append(f)
+                tabs_reached = {x["tag"] for x in seen if "[" in x["tag"]}
+                noring = sorted({x["tag"] for x in seen if not x["ring"]})
+                print(f"a11y  clavier : {len(seen)} arrêts, onglets atteints {sorted(tabs_reached)}, sans repère visible "
+                      f"{noring[:10]}", flush=True)
             ctx.close()
         browser.close()
 finally:
