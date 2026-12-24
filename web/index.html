@@ -7,7 +7,7 @@
 <style>
 :root{--zout:#fb923c;--zsrc:#fbbf24;--zwf:#38bdf8;--zbk:#c4b5fd;--zup:#4ade80;--zpl:#60a5fa;--zsv:#94a3b8;--zfx:#a78bfa;--zdac:#38bdf8;
   --bg:#0a0f1c;--card:rgba(255,255,255,.045);--line:rgba(255,255,255,.09);--in:rgba(0,0,0,.25);--ink:#070b15;
-  --text:#e8ecf4;--muted:#8a94a8;--faint:#5d677c;--txt:var(--text);--dim:var(--muted);--acc:#2dd4bf;--acc2:#38bdf8;
+  --text:#e8ecf4;--muted:#8a94a8;--faint:#808898;--txt:var(--text);--dim:var(--muted);--acc:#2dd4bf;--acc2:#38bdf8;
   --ok:#22c55e;--warn:#eab308;--bad:#ef4444;
   --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -510,15 +510,15 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
 <main>
   <nav class="tabs" id="nav" role="tablist">
-    <button type="button" role="tab" data-tab="mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
-    <button type="button" role="tab" data-tab="statut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
-    <button type="button" role="tab" data-tab="sortie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg><span>Sortie &amp; zones</span></button>
-    <button type="button" role="tab" data-tab="plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
-    <button type="button" role="tab" data-tab="systeme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
+    <button type="button" role="tab" data-tab="mix" id="nav-mix" aria-controls="tab-mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
+    <button type="button" role="tab" data-tab="statut" id="nav-statut" aria-controls="tab-statut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
+    <button type="button" role="tab" data-tab="sortie" id="nav-sortie" aria-controls="tab-sortie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg><span>Sortie &amp; zones</span></button>
+    <button type="button" role="tab" data-tab="plugins" id="nav-plugins" aria-controls="tab-plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
+    <button type="button" role="tab" data-tab="systeme" id="nav-systeme" aria-controls="tab-systeme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
   </nav>
 
   <!-- ======================================================== Statut -->
-  <section class="tab" id="tab-statut" hidden>
+  <section class="tab" id="tab-statut" role="tabpanel" aria-labelledby="nav-statut" hidden>
     <h2 class="zt" style="--z:var(--acc)"><i></i>Zones<small id="stZ"></small></h2>
     <div class="grid gz" id="stZones"></div>
 
@@ -550,7 +550,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   </section>
 
   <!-- ======================================================== Sortie & zones -->
-  <section class="tab" id="tab-sortie" hidden>
+  <section class="tab" id="tab-sortie" role="tabpanel" aria-labelledby="nav-sortie" hidden>
     <nav class="flow" id="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages"></nav>
 
     <section class="zone" id="zDac" style="--z:var(--zdac)">
@@ -631,7 +631,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   </section>
 
   <!-- ======================================================== Mixage -->
-  <section class="tab" id="tab-mix" hidden>
+  <section class="tab" id="tab-mix" role="tabpanel" aria-labelledby="nav-mix" hidden>
     <div class="mixbar" id="mixBar" role="group" aria-label="Zones affichées dans la console"><span>Zones affichées</span><span id="zSel" style="display:contents"></span>
       <button class="btn" type="button" id="zAll" title="Afficher toutes les zones">Toutes</button></div>
     <!-- une carte par zone, créée par le script, avant les égaliseurs -->
@@ -695,7 +695,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   </section>
 
   <!-- ======================================================== Système (comme AudioPiTx) -->
-  <section class="tab" id="tab-systeme" hidden>
+  <section class="tab" id="tab-systeme" role="tabpanel" aria-labelledby="nav-systeme" hidden>
     <div class="grid">
       <div class="card pwrcard">
         <h2>Moteur audio · sources, zones, traitements</h2>
@@ -848,7 +848,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   </section>
 
   <!-- ======================================================== Plugins -->
-  <section class="tab" id="tab-plugins" hidden>
+  <section class="tab" id="tab-plugins" role="tabpanel" aria-labelledby="nav-plugins" hidden>
     <div class="zones" id="plugList"></div>
     <section class="zone" id="zPlAdd" style="--z:var(--zpl);margin-top:16px">
       <div class="zhead">
@@ -1012,6 +1012,13 @@ function showTab(t) {
   sysTab(t);
 }
 $$("#nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$("#nav").addEventListener("keydown", e => {        // onglets au clavier : flèches, début, fin (modèle ARIA des onglets)
+  const bs = [...$$("#nav button")], i = bs.indexOf(document.activeElement);
+  if (i < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault();
+  const j = e.key === "Home" ? 0 : e.key === "End" ? bs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + bs.length) % bs.length;
+  bs[j].focus(); showTab(bs[j].dataset.tab);
+});
 
 /* ---------- sections repliables (repli retenu dans ce navigateur) et liens « aller à » des pastilles */
 const FOLD_KEY = "audiopirx-replie";
@@ -1293,13 +1300,13 @@ function renderEditor() {
     return;
   }
   $("#editor").innerHTML = `<h2 style="margin-top:16px"><i class="dot" style="background:${OCOL[i]}"></i> ${esc(chanLabel(i))}
-      <input type="text" id="edName" value="${esc(o.name)}" placeholder="nom (Tweeter G, Caisson…)" maxlength="24"></h2>
+      <input type="text" id="edName" aria-label="Nom de la voie" value="${esc(o.name)}" placeholder="nom (Tweeter G, Caisson…)" maxlength="24"></h2>
     ${o.src === "off" ? '<p class="hint">Voie muette : allumez un rond de la matrice pour l\'alimenter.</p>' : `<div class="ed">
       <div class="row"><label><input type="checkbox" id="edHp" ${o.hp ? "checked" : ""}> Passe-haut</label><input type="range" data-edge="hp" min="0" max="1000" value="${unlogF(o.hp || 80)}" ${o.hp ? "" : "disabled"}><span class="val" data-f="hp">${o.hp ? hz(o.hp) : "sans"}</span></div>
       <div class="row"><label><input type="checkbox" id="edLp" ${o.lp ? "checked" : ""}> Passe-bas</label><input type="range" data-edge="lp" min="0" max="1000" value="${unlogF(o.lp || 2500)}" ${o.lp ? "" : "disabled"}><span class="val" data-f="lp">${o.lp ? hz(o.lp) : "sans"}</span></div>
-      <div class="row"><label>Gain</label><input type="range" data-k="gain_db" min="-24" max="12" step="0.5" value="${o.gain}"><span class="val" data-f="gain_db">${FMT.gain_db(o.gain)}</span></div>
-      <div class="row"><label>Retard</label><input type="range" data-k="delay_ms" min="0" max="20" step="0.05" value="${o.delay}"><span class="val" data-f="delay_ms">${FMT.delay_ms(o.delay)}</span></div>
-      <div class="row"><label>Subsonique</label><input type="range" data-k="subsonic" min="0" max="60" step="1" value="${o.sub}"><span class="val" data-f="subsonic">${FMT.subsonic(o.sub)}</span></div>
+      <div class="row"><label>Gain</label><input type="range" aria-label="Gain, ${esc(chanLabel(i))}" data-k="gain_db" min="-24" max="12" step="0.5" value="${o.gain}"><span class="val" data-f="gain_db">${FMT.gain_db(o.gain)}</span></div>
+      <div class="row"><label>Retard</label><input type="range" aria-label="Retard, ${esc(chanLabel(i))}" data-k="delay_ms" min="0" max="20" step="0.05" value="${o.delay}"><span class="val" data-f="delay_ms">${FMT.delay_ms(o.delay)}</span></div>
+      <div class="row"><label>Subsonique</label><input type="range" aria-label="Subsonique, ${esc(chanLabel(i))}" data-k="subsonic" min="0" max="60" step="1" value="${o.sub}"><span class="val" data-f="subsonic">${FMT.subsonic(o.sub)}</span></div>
       <div class="row"><label>Polarité</label><label><input type="checkbox" id="edInv" ${o.inv ? "checked" : ""}> inversée</label></div></div>`}`;
   $("#edName").onchange = ev => setDsp({ [k + "name"]: ev.target.value });
   if (o.src === "off") return;

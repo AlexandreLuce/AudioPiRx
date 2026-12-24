@@ -155,7 +155,9 @@ A11Y = """(root) => {                      // accessibilité d'un onglet : noms,
 KEYS = """() => {                              // élément qui a le focus clavier : nom, repère visible
   const el = document.activeElement; if (!el || el === document.body) return null;
   const cs = getComputedStyle(el);
-  const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== "none");
+  const shadow = c => { const b = getComputedStyle(c).boxShadow; return b && b !== "none"; };
+  const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || shadow(el)
+    || [...el.querySelectorAll(".fcap")].some(shadow);
   return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
 }"""
 TABS = [("mix", "Console"), ("statut", "Statut"), ("sortie", "Sortie & zones"), ("plugins", "Plugins"),
@@ -191,18 +193,17 @@ try:
                       + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
                 if width == 1280:
                     a = page.evaluate(A11Y, f"#tab-{tab}")
-                    for k, what in (("noname", "sans nom accessible"), ("badslider", "curseurs sans bornes ni valeur"),
-                                    ("dup", "curseurs au même nom"), ("low", "contrastes trop faibles")):
-                        print(f"a11y  {title} : {what} : {len(a[k])}" + (" : " + " | ".join(a[k][:12]) if a[k] else ""),
-                              flush=True)
+                    for k, what in (("noname", "éléments actifs nommés"), ("badslider", "curseurs avec bornes et valeur"),
+                                    ("dup", "curseurs au nom unique"), ("low", "contrastes WCAG AA (4,5:1 ; 3:1 grand texte)")):
+                        check(not a[k], f"accessibilité, onglet {title} : {what}"
+                              + (f" ({len(a[k])} : {' | '.join(a[k][:8])})" if a[k] else ""))
                 if width == 360:
                     over = page.evaluate(OVERFLOW)
                     check(not over, f"téléphone, onglet {title} : rien ne dépasse en largeur"
                           + (f" ({'; '.join(over[:4])})" if over else ""))
             if width == 1280:                                  # clavier : Tab depuis le haut de la page
-                page.click('button[data-tab="mix"]')
-                page.wait_for_timeout(500)
-                page.evaluate("() => { document.activeElement && document.activeElement.blur(); window.scrollTo(0, 0); }")
+                page.reload(wait_until="load")                 # point de départ du Tab : le haut de la page
+                page.wait_for_timeout(1500)
                 seen = []
                 for _ in range(30):
                     page.keyboard.press("Tab")
@@ -211,8 +212,15 @@ try:
                         seen.append(f)
                 tabs_reached = {x["tag"] for x in seen if "[" in x["tag"]}
                 noring = sorted({x["tag"] for x in seen if not x["ring"]})
-                print(f"a11y  clavier : {len(seen)} arrêts, onglets atteints {sorted(tabs_reached)}, sans repère visible "
-                      f"{noring[:10]}", flush=True)
+                want = {f"button[{t}]" for t, _ in TABS}
+                check(want <= tabs_reached and not noring, f"clavier : {len(seen)} arrêts à la touche Tab, chaque onglet "
+                      f"atteint, repère visible" + (f" (manquent {sorted(want - tabs_reached)})" if want - tabs_reached else "")
+                      + (f" (sans repère : {noring[:6]})" if noring else ""))
+                page.focus('button[data-tab="mix"]')           # flèches entre les onglets
+                page.keyboard.press("ArrowRight")
+                page.wait_for_timeout(400)
+                check(page.locator("#tab-statut").is_visible() and page.evaluate(
+                      "() => document.activeElement.dataset.tab") == "statut", "clavier : flèche droite, onglet suivant")
             ctx.close()
         browser.close()
 finally:
