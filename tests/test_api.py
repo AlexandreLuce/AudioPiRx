@@ -64,10 +64,13 @@ def start():
     SRV = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "audiopirx_web.py")], env=ENV,
                            stdout=log, stderr=subprocess.STDOUT)
     if FRONT:
-        for _ in range(100):
-            if os.path.exists(ENV["AUDIOPIRX_WEB_SOCKET"]) and SRV.poll() is None:
+        for _ in range(100):                # page prête : son socket accepte (comme After= et Type=notify sur le Pi)
+            try:
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as u:
+                    u.connect(ENV["AUDIOPIRX_WEB_SOCKET"])
                 break
-            time.sleep(0.1)
+            except OSError:
+                time.sleep(0.1)
         FRONT_SRV = subprocess.Popen([sys.executable, os.path.join(ROOT, "web", "audiopirx_front.py")], env=ENV,
                                      stdout=log, stderr=subprocess.STDOUT)
     for _ in range(100):
