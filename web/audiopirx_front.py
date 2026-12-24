@@ -99,7 +99,7 @@ class Front(web.H):
                 b = json.loads(body or b"{}")
             except ValueError:
                 b = None
-            again = isinstance(b, dict) and (self.path == "/api/backup/factory"
+            again = isinstance(b, dict) and ((self.path == "/api/backup/factory" and b.get("confirm") == "usine")
                                              or (b.get("action") == "url_policy" and b.get("allow") is True))
             if again and auth.mode() == "password":
                 ip = self.client_address[0]     # action sensible : mot de passe redonné
