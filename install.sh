@@ -156,6 +156,11 @@ python3 /opt/audiopirx-web/audiopirx_auth.py --migrate || echo "ATTENTION : mot 
 # Versions des composants installés (page web, moteur, VBAN, Sendspin, plugins fournis) : comparées à la dernière
 # version publiée par la vérification des mises à jour (onglet Système)
 python3 web/audiopirx_update.py --manifest . /opt/audiopirx-web/release.json
+# Signataires des versions : une mise à jour depuis la page doit être signée par l'un d'eux dès qu'une clé est là.
+# Fichier du dépôt sans clé (commentaires seuls) : celui du Pi est gardé tel quel.
+if grep -qv '^[[:space:]]*\(#\|$\)' conf/release-signers 2>/dev/null; then
+    install -m 644 conf/release-signers /etc/audiopirx/release-signers
+fi
 install -m 644 plugins/sdk/audiopirx_plugin.py engine/audiopirx_bus.py /opt/audiopirx-plugins/lib/
 rm -rf /opt/audiopirx-web/plugins
 install -d /opt/audiopirx-web/plugins

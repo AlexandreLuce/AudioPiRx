@@ -11,6 +11,11 @@ la requête vers GitHub part du Pi, sans rien d'autre que l'en-tête « User-Age
 en lecture seule (UPDATE_TOKEN, même fichier, lisible par root seul), envoyé à GitHub seulement.
 Installation : service systemd à part (audiopirx-update), qui survit au redémarrage de la page par install.sh ;
 install.sh garde les sources installées (/var/lib/audiopirx/src/current) et les précédentes (…/previous).
+Intégrité : chaque version publie son archive (audiopirx-TAG.tar.gz, faite par tools/release-assets.sh) et son
+empreinte SHA-256 (SHA256SUMS), vérifiée avant install.sh ; avec une clé publique dans /etc/audiopirx/release-signers
+(conf/release-signers du dépôt), SHA256SUMS doit aussi être signé (SHA256SUMS.sig, ssh-keygen -Y sign) : une version
+non signée ou modifiée est refusée. Une version publiée avant les empreintes (archive de GitHub seule) s'installe
+encore, sans vérification, tant qu'aucune clé n'est installée.
 
 Ligne de commande :
   audiopirx_update.py --manifest DOSSIER [FICHIER]  manifeste des sources de DOSSIER (JSON)
@@ -19,7 +24,8 @@ Ligne de commande :
   audiopirx_update.py --install | --rollback travail du service audiopirx-update (root)
 Bibliothèque standard uniquement.
 """
-import glob, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.error, urllib.request
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.parse
+import urllib.request
 
 REPO = os.environ.get("AUDIOPIRX_UPDATE_REPO", "AlexandreLuce/AudioPiRx")
 API = os.environ.get("AUDIOPIRX_UPDATE_API", "https://api.github.com")
@@ -36,6 +42,9 @@ UNIT = "audiopirx-update"
 PERIOD_S = 24 * 3600
 UA = {"User-Agent": "AudioPiRx", "Accept": "application/vnd.github+json"}
 MAX_TAR = 200 << 20
+SIGNERS = os.environ.get("AUDIOPIRX_UPDATE_SIGNERS", "/etc/audiopirx/release-signers")   # clés publiques (ssh)
+SIG_NS, SIG_ID = "audiopirx-release", "audiopirx"      # espace de noms et nom du signataire (ssh-keygen -Y)
+SUMS = "SHA256SUMS"
 
 LABELS = {"page": "page web", "engine": "moteur audio", "vban": "source VBAN", "sendspin": "lecteur Sendspin",
           "sdk": "SDK des plugins"}
@@ -208,10 +217,21 @@ def summary():
     return {"enabled": enabled(), "token": bool(token()), "installed": loc, "checked": st.get("checked"), "error": st.get("error"),
             "latest": st.get("latest"), "changes": changes, "available": bool(newer) or release_up,
             "job": job(), "previous": manifest(prev) if os.path.isdir(prev) else None,
+            "integrity": integrity((st.get("latest") or {}).get("assets") or {}), "signers": bool(signers()),
             "next_check": (st.get("checked") or 0) + PERIOD_S if enabled() else None}
 
 
 # ---------------------------------------------------------------- vérification
+
+def integrity(assets):
+    """Vérification possible de la dernière version : signed (empreinte signée, clé installée), sha256, none ;
+    refused : clé installée mais version sans empreinte signée (son installation sera refusée)."""
+    if not (assets.get("archive") and assets.get("sums")):
+        return "refused" if signers() else "none"
+    if signers():
+        return "signed" if assets.get("sig") else "refused"
+    return "sha256"
+
 
 def _get(url, timeout=20, limit=1 << 20):
     req = urllib.request.Request(url, headers=_headers(url))
@@ -245,6 +265,7 @@ def check():
         st["latest"] = {"tag": tag, "name": rel.get("name") or tag, "url": rel.get("html_url"),
                         "published": rel.get("published_at"), "prerelease": bool(rel.get("prerelease")),
                         "body": (rel.get("body") or "")[:6000], "tarball": rel.get("tarball_url"),
+                        "assets": _assets(rel, tag),
                         "release": (remote or {}).get("release") or tag.lstrip("v")}
         st["remote"] = remote
     except (OSError, ValueError, KeyError, RuntimeError, urllib.error.URLError) as e:
@@ -254,6 +275,87 @@ def check():
     os.makedirs(LIB, exist_ok=True)
     _write(STATE, json.dumps(st, ensure_ascii=False))
     return st
+
+
+def _assets(rel, tag):
+    """Fichiers joints utiles à la vérification : archive, empreintes, signature ({rôle: {name, url, size}})."""
+    want = {"archive": f"audiopirx-{tag}.tar.gz", "sums": SUMS, "sig": SUMS + ".sig"}
+    out = {}
+    for a in rel.get("assets") or []:
+        for role, name in want.items():
+            if a.get("name") == name and str(a.get("url") or "").startswith(("https://", API)):
+                out[role] = {"name": name, "url": a["url"], "size": a.get("size")}
+    return out
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    """Fichier joint : GitHub renvoie vers un stockage signé ; le jeton ne suit pas hors de l'hôte demandé."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            for h in ("Authorization", "Accept"):
+                new.headers.pop(h, None)
+                new.unredirected_hdrs.pop(h, None)
+        return new
+
+
+_OPENER = urllib.request.build_opener(_Redirect)
+
+
+def _fetch(url, out=None, limit=1 << 20, asset=False, timeout=60):
+    """Télécharge url (fichier joint de la version si asset) : octets renvoyés, ou écrits dans out ; SHA-256."""
+    h = _headers(url)
+    if asset:
+        h["Accept"] = "application/octet-stream"
+    size, sha, chunks = 0, hashlib.sha256(), []
+    with _OPENER.open(urllib.request.Request(url, headers=h), timeout=timeout) as r:
+        while True:
+            b = r.read(1 << 16)
+            if not b:
+                break
+            size += len(b)
+            if size > limit:
+                raise RuntimeError("fichier trop grand")
+            sha.update(b)
+            if out:
+                out.write(b)
+            else:
+                chunks.append(b)
+    return b"".join(chunks), size, sha.hexdigest()
+
+
+def signers():
+    """Clés publiques des signataires des versions (format allowed_signers de ssh), "" si aucune."""
+    try:
+        with open(SIGNERS, encoding="utf-8", errors="replace") as f:
+            txt = f.read()
+    except OSError:
+        return ""
+    return txt if any(ln.strip() and not ln.lstrip().startswith("#") for ln in txt.splitlines()) else ""
+
+
+def verify_sig(data, sig):
+    """Signature ssh (ssh-keygen -Y sign -n audiopirx-release) de data par une clé de SIGNERS : RuntimeError sinon."""
+    with tempfile.TemporaryDirectory() as d:
+        sp = os.path.join(d, "sums.sig")
+        with open(sp, "wb") as f:
+            f.write(sig)
+        try:
+            r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", SIGNERS, "-I", SIG_ID, "-n", SIG_NS, "-s", sp],
+                               input=data, capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"signature non vérifiable (ssh-keygen : {e})") from None
+    if r.returncode:
+        raise RuntimeError("signature refusée : " + (r.stderr or r.stdout).decode(errors="replace").strip()[:200])
+
+
+def sums_for(text, name):
+    """Empreinte de name dans un fichier SHA256SUMS (« hex  nom »), None si absent."""
+    for ln in text.splitlines():
+        m = re.match(r"^([0-9a-f]{64}) [ *]?(\S+)$", ln.strip())
+        if m and m.group(2) == name:
+            return m.group(1)
+    return None
 
 
 def _err(e):
@@ -277,14 +379,15 @@ def start(action):
         raise RuntimeError("une installation est déjà en cours")
     if action == "install":
         latest = read_state().get("latest") or {}
-        if not latest.get("tarball"):
+        if not latest.get("tarball") and not (latest.get("assets") or {}).get("archive"):
             raise RuntimeError("aucune version à installer : vérifier d'abord")
     elif not os.path.isfile(os.path.join(SRC, "previous", "install.sh")):
         raise RuntimeError("pas de version précédente gardée sur ce Pi")
     os.makedirs(os.path.dirname(JOB), exist_ok=True)
     _write(JOB, json.dumps({"state": "running", "action": action, "step": "démarrage", "started": time.time()}))
     subprocess.run(["systemctl", "reset-failed", UNIT], capture_output=True, timeout=10)
-    env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPIRX_UPDATE_API", "AUDIOPIRX_UPDATE_RAW") if k in os.environ]
+    env = [f"--setenv={k}={os.environ[k]}" for k in ("AUDIOPIRX_UPDATE_API", "AUDIOPIRX_UPDATE_RAW",
+                                                     "AUDIOPIRX_UPDATE_SIGNERS") if k in os.environ]
     r = subprocess.run(["systemd-run", "--unit=" + UNIT, "--collect", "--quiet", "--description",
                         "AudioPiRx : mise à jour", *env, "/usr/bin/python3", os.path.abspath(__file__), "--" + action],
                        capture_output=True, text=True, timeout=20)
@@ -352,24 +455,11 @@ def do_install():
     jb = Job("install")
     latest = read_state().get("latest") or {}
     try:
-        url = latest.get("tarball") or ""
-        if not url.startswith(("https://", API)):
-            raise RuntimeError("adresse de téléchargement refusée")
         shutil.rmtree(os.path.join(WORK, "new"), ignore_errors=True)
         tgz = os.path.join(WORK, "release.tar.gz")
         jb.step(f"téléchargement de {latest.get('name') or latest.get('tag')}")
-        req = urllib.request.Request(url, headers=_headers(url))
-        size = 0
-        with urllib.request.urlopen(req, timeout=60) as r, open(tgz, "wb") as f:
-            while True:
-                b = r.read(1 << 16)
-                if not b:
-                    break
-                size += len(b)
-                if size > MAX_TAR:
-                    raise RuntimeError("archive trop grande")
-                f.write(b)
-        jb.say(f"{size / 1e6:.1f} Mo reçus")
+        size, digest = fetch_verified(latest, tgz, jb.say)
+        jb.say(f"{size / 1e6:.1f} Mo reçus" + (f", SHA-256 {digest}" if digest else ""))
         jb.step("décompression")
         new = os.path.join(WORK, "new")
         os.makedirs(new)
@@ -390,6 +480,41 @@ def do_install():
         jb.end(None, installed=got)
     except Exception as e:                              # tout est rapporté à la page
         jb.end(_err(e))
+
+
+def fetch_verified(latest, path, say=print):
+    """Archive de la version dans path, vérifiée : (taille, empreinte) ; RuntimeError si elle ne l'est pas.
+    Empreinte publiée : obligatoire si elle existe (et signée si des clés sont installées). Version d'avant les
+    empreintes : archive de GitHub, acceptée seulement sans clé installée."""
+    assets, keys = latest.get("assets") or {}, signers()
+    arc, sums = assets.get("archive"), assets.get("sums")
+    if not (arc and sums):
+        if keys:
+            raise RuntimeError("version sans empreinte signée : installation refusée (clé de signature installée)")
+        url = latest.get("tarball") or ""
+        if not url.startswith(("https://", API)):
+            raise RuntimeError("adresse de téléchargement refusée")
+        say("archive de GitHub sans empreinte publiée (version ancienne) : intégrité non vérifiée")
+        with open(path, "wb") as f:
+            _, size, _ = _fetch(url, f, MAX_TAR)
+        return size, None
+    text = _fetch(sums["url"], limit=1 << 16, asset=True)[0]
+    if keys:
+        if not assets.get("sig"):
+            raise RuntimeError(f"{SUMS} non signé : installation refusée (clé de signature installée)")
+        verify_sig(text, _fetch(assets["sig"]["url"], limit=1 << 16, asset=True)[0])
+        say(f"signature de {SUMS} vérifiée")
+    want = sums_for(text.decode("utf-8", "replace"), arc["name"])
+    if not want:
+        raise RuntimeError(f"{arc['name']} absent de {SUMS}")
+    with open(path, "wb") as f:
+        _, size, got = _fetch(arc["url"], f, MAX_TAR, asset=True)
+    if got != want:
+        os.unlink(path)
+        raise RuntimeError(f"archive refusée : empreinte SHA-256 {got[:16]}… au lieu de {want[:16]}… (téléchargement "
+                           "abîmé ou archive modifiée)")
+    say(f"empreinte SHA-256 vérifiée ({arc['name']})")
+    return size, got
 
 
 def do_rollback():

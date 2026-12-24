@@ -35,12 +35,14 @@ jobs:
         run: python3 tests/test_bus.py
       - name: Lecteur Sendspin (transitions sans clic, volume en rampe)
         run: python3 tests/test_sendspin.py
+      - name: Mises à jour (archive vérifiée par empreinte et signature, faux GitHub)
+        run: python3 tests/test_update.py
       - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)
         run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py sendspin/*.py
       - name: Manifestes des plugins
         run: for f in plugins/*/plugin.json plugins/*/codes.json; do [ -f "$f" ] && python3 -m json.tool "$f" > /dev/null || exit 1; done
       - name: Scripts shell
-        run: bash -n install.sh
+        run: bash -n install.sh && bash -n tools/release-assets.sh
       - name: JavaScript des pages (node --check)
         run: python3 tests/check_pages.py
 
@@ -52,7 +54,7 @@ jobs:
       - name: Paquets
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev alsa-utils cppcheck shellcheck
       - name: shellcheck
-        run: shellcheck -S warning install.sh
+        run: shellcheck -S warning install.sh tools/*.sh
       - name: cppcheck (moteur, source VBAN, tests)
         run: >-
           cppcheck -q --error-exitcode=1 --enable=warning,portability --inline-suppr --std=c11

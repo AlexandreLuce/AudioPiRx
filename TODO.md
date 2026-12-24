@@ -68,8 +68,10 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   petite liste de commandes autorisées (polkit ou sudoers) ; durcissement systemd de tous les services
   (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths` limités,
   `RestrictAddressFamilies`).
-- **P2 — Mises à jour.** L'archive téléchargée n'est vérifiée que par le HTTPS de GitHub. À faire : empreinte
-  SHA-256 de l'archive (ou signature) publiée avec la version et vérifiée avant `install.sh`.
+- ~~**P2 — Mises à jour.**~~ Fait : archive `audiopirx-vX.Y.Z.tar.gz` et `SHA256SUMS` joints à chaque version
+  (`tools/release-assets.sh`), empreinte vérifiée avant `install.sh` ; signature ssh (`ssh-keygen -Y`) exigée dès
+  qu'une clé est dans `conf/release-signers` ; jeton jamais envoyé au stockage vers lequel GitHub renvoie
+  (`tests/test_update.py`, faux GitHub). Reste : créer la clé de signature et la mettre dans `conf/release-signers`.
 - **P3 — HTTPS** (certificat auto-signé ou ACME local) pour les réseaux partagés.
 
 ### Fiabilité

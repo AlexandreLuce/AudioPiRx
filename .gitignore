@@ -3,3 +3,4 @@ __pycache__/
 *.dtbo
 # Espace de travail VS Code (local)
 *.code-workspace
+dist/

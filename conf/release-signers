@@ -1,0 +1,7 @@
+# Clés publiques des signataires des versions d'AudioPiRx (format allowed_signers de ssh-keygen), copiées par
+# install.sh dans /etc/audiopirx/release-signers. Dès qu'une clé y est, chaque mise à jour depuis la page doit avoir
+# un SHA256SUMS signé par l'une d'elles (tools/release-assets.sh --key) : une version non signée est refusée.
+#
+# Une ligne par clé, nom « audiopirx », espace de noms « audiopirx-release » :
+#   audiopirx namespaces="audiopirx-release" ssh-ed25519 AAAA…
+# Clé faite par : ssh-keygen -t ed25519 -f ~/.ssh/audiopirx_release -C "AudioPiRx releases"

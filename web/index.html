@@ -2282,7 +2282,13 @@ function upRender() {
     ...(u.previous ? [["Version précédente gardée", esc(`AudioPiRx ${u.previous.release || "?"} · ${upComp(u.previous)}`)]] : []),
     ["Dernière vérification", u.checked ? esc(upDate(u.checked)) + (u.error ? ` <span class="b bwarn">${esc(u.error)}</span>` : "")
       : (u.enabled ? "dans les 2 min qui suivent le démarrage" : "jamais (vérification désactivée)")],
-    ["Jeton GitHub", u.token ? "donné (dépôt privé)" : "aucun : nécessaire tant que le dépôt est privé"]];
+    ["Jeton GitHub", u.token ? "donné (dépôt privé)" : "aucun : nécessaire tant que le dépôt est privé"],
+    ...(l ? [["Vérification de l'archive", {
+      signed: '<span class="b bok">signée</span> empreinte SHA-256 signée, vérifiée avant l\'installation',
+      sha256: '<span class="b bok">SHA-256</span> empreinte publiée avec la version, vérifiée avant l\'installation',
+      none: '<span class="b bwarn">aucune</span> version publiée sans empreinte : archive de GitHub installée sans vérification',
+      refused: '<span class="b bwarn">refusée</span> version sans empreinte signée : une clé de signature est installée sur ce Pi',
+    }[u.integrity] || "—"]] : [])];
   $("#upKv").innerHTML = kvHtml(rows);
   const b = $("#upB");
   b.className = "b " + (run ? "bwarn" : u.available ? "bok" : "bmut");
@@ -2303,7 +2309,7 @@ function upRender() {
       : `${what} : <b>échec</b> — ${esc(j.error || "")}`)
       + (j.log ? `<details${j.state === "error" ? " open" : ""}><summary>Journal</summary><pre class="upnotes">${esc(j.log)}</pre></details>` : "");
   }
-  $("#upInstall").hidden = !u.available || run;
+  $("#upInstall").hidden = !u.available || run || u.integrity === "refused";
   $("#upBack").hidden = !u.previous || run;
   $("#upCheck").disabled = run;
   $("#upAuto").checked = !!u.enabled;

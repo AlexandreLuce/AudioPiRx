@@ -275,6 +275,15 @@ sudo sed -i 's/^UPDATE_TOKEN=.*/UPDATE_TOKEN="github_pat_…"/' /etc/default/aud
 Il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. Avant de publier une version :
 `python3 web/audiopirx_update.py --manifest . release.json` (la CI vérifie que `release.json` est à jour).
 
+**Archive vérifiée.** Chaque version publie son archive `audiopirx-vX.Y.Z.tar.gz` et son empreinte `SHA256SUMS`
+(`tools/release-assets.sh vX.Y.Z --upload`) : le Pi vérifie l'empreinte avant de lancer `install.sh` et refuse une
+archive abîmée ou modifiée. Pour exiger en plus une **signature** : une clé ed25519
+(`ssh-keygen -t ed25519 -f ~/.ssh/audiopirx_release`) dont la clé publique va dans `conf/release-signers`, puis
+`tools/release-assets.sh vX.Y.Z --key ~/.ssh/audiopirx_release --upload`. Dès que `install.sh` a copié une clé dans
+`/etc/audiopirx/release-signers`, le Pi refuse toute version dont le `SHA256SUMS` n'est pas signé par elle. Une
+version publiée avant les empreintes (0.2.3 et avant) s'installe encore, sans vérification, tant qu'aucune clé n'est
+installée ; l'onglet Système indique la vérification prévue.
+
 ## Dépannage
 
 - **Pas de son** : onglet Statut, la source « joue » ? la zone l'écoute ? la voie du DAC a un rond allumé dans la
