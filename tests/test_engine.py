@@ -191,9 +191,11 @@ def jumps(fr, cut=()):
 def count_ok(fr, what, min_run):
     """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h).
     Un silence exact (0, 0) est une source en retard (fil d'alimentation Python retardé sur une machine chargée) :
-    compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite."""
+    compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite. Un bond
+    en avant est une source bien trop en avance (rattrapage du fil d'alimentation après un retard) ramenée à sa
+    réserve par un fondu enchaîné de 2 ms : compté à part aussi (sa douceur est vérifiée par un essai dédié)."""
     n, edge = len(fr), RATE // 250                          # 4 ms de marge de chaque côté
-    near, top, gaps, last_mark = [False] * n, None, 0, -edge - 1
+    near, top, gaps, last_mark, leaps = [False] * n, None, 0, -edge - 1, 0
     run, start = 0, n                                       # début de l'analyse : première suite propre de 8 ms
     for i in range(1, n):                                   # (la fenêtre peut s'ouvrir au milieu d'un fondu)
         run = run + 1 if fr[i][0] == fr[i - 1][0] + 1 and fr[i][1] == -fr[i][0] else 0
@@ -207,8 +209,13 @@ def count_ok(fr, what, min_run):
             continue
         if top is not None and l - top == -0xFFFFF:         # tour du compteur (A0 + 0xFFFFF -> A0)
             top = None
-        if (l, r) == (0, 0) or (top is not None and l < top - 2):
-            gaps += 1
+        leap = top is not None and l > top + 3 and abs(r + l) <= 1
+        if (l, r) == (0, 0) or (top is not None and l < top - 2) or leap:
+            if leap:
+                leaps += 1
+                top = l
+            else:
+                gaps += 1
             for k in range(max(last_mark + 1, i - edge), min(n, i + edge + 1)):
                 near[k] = True
             last_mark = min(n, i + edge + 1) - 1
@@ -219,6 +226,9 @@ def count_ok(fr, what, min_run):
     fr = [fr[i] for i in keep]
     if gaps:
         print(f"info  {what} : {gaps} trame(s) en fondu ou en silence (source en retard), retirées de l'analyse", flush=True)
+    if leaps:
+        print(f"info  {what} : source ramenée à sa réserve ({leaps} trame(s) de fondu enchaîné), retirée de l'analyse",
+              flush=True)
     if gaps > n // 5:
         check(False, f"{what} : {gaps} trames en fondu ou en silence sur {n}")
         return
