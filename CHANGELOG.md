@@ -30,6 +30,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   un clic ; elle l'est maintenant par un fondu enchaîné de 2 ms. De même pour une période sautée sur une carte
   supplémentaire.
 - Page sur téléphone : matrice de sortie et services défilent dans leur cadre, réglages d'une voie sans débordement.
+- Accessibilité : texte discret plus lisible (contraste 4,6:1), curseurs du réglage d'une voie nommés, onglets
+  annoncés comme tels et parcourus aux flèches.
 - Carte SD ménagée : journal systemd borné, volume Sendspin écrit une fois après une rafale de changements.
 - Page root, Wi-Fi et agent Bluetooth : `/tmp` à eux, `/home` invisible, ni temps réel ni changement de
   personnalité du noyau.
@@ -39,6 +41,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - CI : shellcheck, cppcheck, ruff, moteur et tests du son sous AddressSanitizer et UBSan, JavaScript des pages,
   mises à jour (faux GitHub), mise à niveau des réglages depuis chaque version publiée, page dans un navigateur sans
   écran (ordinateur et téléphone).
+- Accessibilité de chaque onglet vérifiée en CI (noms, curseurs, contrastes, clavier).
 - Charge du traitement du son mesurée en CI (instructions par période sous callgrind, comparées à une référence).
 - `tools/soak.py` : écoute longue sur le Pi, une source toutes les minutes (VBAN réel, Loopback, les deux, silence),
   xruns, mémoire, charge et température relevés toutes les 5 s, bilan à la fin.

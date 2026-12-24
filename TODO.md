@@ -137,8 +137,10 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   versions, Raspberry Pi (alimentation, température), réglages, `config.txt`, cartes son et détection, relevé du
   moteur, services, plugins, journaux, messages du noyau ; mots de passe, jetons, noms de Wi-Fi, adresses IP et MAC et
   nom du Pi masqués (`web/audiopirx_diag.py`, vérifié dans `tests/test_api.py`).
-- **P3 — Page sur téléphone** : largeur de chaque onglet à 360 px vérifiée en CI ; reste accessibilité (clavier, contrastes,
-  libellés des boutons rotatifs).
+- ~~**P3 — Page sur téléphone**~~ Fait : largeur de chaque onglet à 360 px vérifiée en CI ; accessibilité vérifiée en
+  CI pour chaque onglet (`tests/test_browser.py`) : chaque élément actif nommé, curseurs et boutons rotatifs avec
+  bornes, valeur et nom unique, contrastes WCAG AA, onglets atteints à la touche Tab avec un repère visible, flèches
+  entre les onglets. Reste : fenêtres de dialogue et essai avec un vrai lecteur d'écran.
 
 ## 2. Essais sur le matériel
 
