@@ -23,12 +23,14 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Moteur** : une source bien trop en avance (après un retard du moteur) était ramenée à sa réserve d'un saut franc,
   un clic ; elle l'est maintenant par un fondu enchaîné de 2 ms. De même pour une période sautée sur une carte
   supplémentaire.
+- Page sur téléphone : matrice de sortie et services défilent dans leur cadre, réglages d'une voie sans débordement.
 - Carte SD ménagée : journal systemd borné, volume Sendspin écrit une fois après une rafale de changements.
 
 ### Développement
 
 - CI : shellcheck, cppcheck, ruff, moteur et tests du son sous AddressSanitizer et UBSan, JavaScript des pages,
-  mises à jour (faux GitHub).
+  mises à jour (faux GitHub), mise à niveau des réglages depuis chaque version publiée, page dans un navigateur sans
+  écran (ordinateur et téléphone).
 
 ## 0.2.3 — 23 décembre 2026
 

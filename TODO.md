@@ -108,9 +108,10 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 - ~~**P1 — Essai de l'API web en CI**~~ Fait (`tests/test_api.py`, 129 vérifications) : chaque GET et POST, refus
   (sans en-tête, sans session, jeton de plugin faux, nom d'hôte), mot de passe, plugins hors catalogue, `.bak`,
   sauvegarde puis restauration à l'identique.
-- **P2 — Page web** : fait, `node --check` du script de la page et des pages des plugins en CI
-  (`tests/check_pages.py`). Reste : essai dans un navigateur sans écran (Playwright), chaque onglet s'affiche sans
-  erreur JavaScript, avec des réponses d'API enregistrées.
+- ~~**P2 — Page web**~~ Fait : `node --check` du script de la page et des plugins (`tests/check_pages.py`) ; essai
+  dans Chromium sans écran (`tests/test_browser.py`, job « Page web dans un navigateur », captures en pièce jointe) :
+  chaque onglet affiché sans erreur JavaScript, sans « NaN » ni « undefined », à 1280 et 360 px, rien qui dépasse en
+  largeur sur un téléphone (a trouvé : matrice, services et réglages d'une voie trop larges, corrigés).
 - ~~**P2 — Analyse statique**~~ Fait (job « Analyse statique et sanitizers » de la CI) : `shellcheck install.sh`,
   `cppcheck`, `ruff` (règles de `ruff.toml`), tests du traitement du son et moteur de bout en bout compilés avec
   AddressSanitizer + UBSan, fuites comprises (UBSan seul sur le Pi : ASan ne tourne pas avec son noyau). A trouvé : une
@@ -127,7 +128,7 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   versions, Raspberry Pi (alimentation, température), réglages, `config.txt`, cartes son et détection, relevé du
   moteur, services, plugins, journaux, messages du noyau ; mots de passe, jetons, noms de Wi-Fi, adresses IP et MAC et
   nom du Pi masqués (`web/audiopirx_diag.py`, vérifié dans `tests/test_api.py`).
-- **P3 — Page sur téléphone** : relecture de chaque onglet à 360 px de large ; accessibilité (clavier, contrastes,
+- **P3 — Page sur téléphone** : largeur de chaque onglet à 360 px vérifiée en CI ; reste accessibilité (clavier, contrastes,
   libellés des boutons rotatifs).
 
 ## 2. Essais sur le matériel
