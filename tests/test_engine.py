@@ -344,7 +344,7 @@ try:
         print(f"info  entrée de VBAN à la trame {k} : {[l for l, _ in fr[k - 3:k + 6]]}, plus grand pas sur 10 ms "
               f"{max(d)}", flush=True)
     step = fr[k][0] - fr[k - 1][0] if k else None
-    check(k is not None and any(l == B_CONST for l, _ in fr[:100]) and step < 0x2000,
+    check(k is not None and any(l == B_CONST for l, _ in fr[:k]) and step < 0x2000,   # Sendspin jouait avant
           f"changement de source en jouant : la nouvelle entre en fondu (premier pas {step}, coupure franche : ~{A0})")
     count_ok(fr[-RATE // 2:], "retour à VBAN", 1000)
 
