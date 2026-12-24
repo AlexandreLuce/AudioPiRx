@@ -21,7 +21,7 @@ Réglages en cours dans /run/audiopirx-web (lus par le moteur en moins de 100 ms
 2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
 carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
-import base64, glob, hashlib, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
+import base64, glob, hashlib, io, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
 import threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -639,6 +639,22 @@ class H(BaseHTTPRequestHandler):
         return False
 
     BEHIND = False                          # derrière le frontal (socket local) : main() le met si AUDIOPIRX_WEB_SOCKET
+
+    def parse_request(self):
+        """Derrière le frontal : corps lu en entier avant toute réponse (taille déjà bornée par lui). Un refus qui
+        fermerait la connexion avec des octets non lus ferait perdre la réponse au frontal (RST)."""
+        ok = super().parse_request()
+        if ok and self.BEHIND:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if not 0 <= n <= plugins.MAX_ZIP + (1 << 20):
+                self.send_error(400)
+                return False
+            self.rfile = io.BytesIO(self.rfile.read(n) if n else b"")
+            self.close_connection = True    # une requête par connexion : celle du frontal
+        return ok
 
     def guard(self):
         self.plugin_api = None
