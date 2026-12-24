@@ -229,7 +229,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
 .ed { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:4px 18px; }
 .ed .row { flex-wrap:nowrap; } .ed .val { min-width:118px; }
 .tscroll { overflow-x:auto; max-width:100%; }   /* tableau large (matrice, services) : défile seul sur un téléphone */
-@media (max-width:520px) { .ed .row > label:first-child { min-width:84px; } .ed .val { min-width:84px; } }
+@media (max-width:520px) { .ed .row { flex-wrap:wrap; row-gap:2px; } .ed .row > label:first-child { min-width:84px; }
+  .ed .row input[type=range] { flex:1 1 120px; } .ed .val { min-width:0; margin-left:auto; } }
 .presets { display:flex; flex-wrap:wrap; gap:8px; } .presets .btn { flex-direction:column; gap:2px; } .presets .btn small { display:block; color:var(--dim); font-size:11px; font-weight:500; } .presets .btn.pri small { color:#0a0f1c; opacity:.7; }
 .err { color:var(--bad); } .muted { color:var(--dim); }
 .geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
