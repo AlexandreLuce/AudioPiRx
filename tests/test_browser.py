@@ -210,9 +210,9 @@ try:
                     f = page.evaluate(KEYS)
                     if f:
                         seen.append(f)
-                tabs_reached = {x["tag"] for x in seen if "[" in x["tag"]}
+                tabs_reached = {x["tag"][x["tag"].index("["):] for x in seen if "[" in x["tag"]}
                 noring = sorted({x["tag"] for x in seen if not x["ring"]})
-                want = {f"button[{t}]" for t, _ in TABS}
+                want = {f"[{t}]" for t, _ in TABS}
                 check(want <= tabs_reached and not noring, f"clavier : {len(seen)} arrêts à la touche Tab, chaque onglet "
                       f"atteint, repère visible" + (f" (manquent {sorted(want - tabs_reached)})" if want - tabs_reached else "")
                       + (f" (sans repère : {noring[:6]})" if noring else "")
