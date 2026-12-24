@@ -205,7 +205,7 @@ try:
                 page.reload(wait_until="load")                 # point de départ du Tab : le haut de la page
                 page.wait_for_timeout(1500)
                 seen = []
-                for _ in range(30):
+                for _ in range(60):
                     page.keyboard.press("Tab")
                     f = page.evaluate(KEYS)
                     if f:
@@ -215,7 +215,8 @@ try:
                 want = {f"button[{t}]" for t, _ in TABS}
                 check(want <= tabs_reached and not noring, f"clavier : {len(seen)} arrêts à la touche Tab, chaque onglet "
                       f"atteint, repère visible" + (f" (manquent {sorted(want - tabs_reached)})" if want - tabs_reached else "")
-                      + (f" (sans repère : {noring[:6]})" if noring else ""))
+                      + (f" (sans repère : {noring[:6]})" if noring else "")
+                      + (f" ; premiers arrêts : {[x['tag'] for x in seen[:14]]}" if want - tabs_reached else ""))
                 page.focus('button[data-tab="mix"]')           # flèches entre les onglets
                 page.keyboard.press("ArrowRight")
                 page.wait_for_timeout(400)
