@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                 # étiquettes des versions publiées (essai de mise à niveau)
       - name: Paquets
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev alsa-utils
       - name: Carte son virtuelle (snd-aloop, pour la 3e source du mixage ; facultative)
@@ -37,12 +39,14 @@ jobs:
         run: python3 tests/test_sendspin.py
       - name: Mises à jour (archive vérifiée par empreinte et signature, faux GitHub)
         run: python3 tests/test_update.py
+      - name: Mise à niveau des réglages (chaque version publiée → celle-ci)
+        run: python3 tests/test_upgrade.py
       - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)
         run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py sendspin/*.py
       - name: Manifestes des plugins
         run: for f in plugins/*/plugin.json plugins/*/codes.json; do [ -f "$f" ] && python3 -m json.tool "$f" > /dev/null || exit 1; done
       - name: Scripts shell
-        run: bash -n install.sh && bash -n tools/release-assets.sh
+        run: for f in install.sh tools/*.sh; do bash -n "$f" || exit 1; done
       - name: JavaScript des pages (node --check)
         run: python3 tests/check_pages.py
 

@@ -56,11 +56,8 @@ rm -f /tmp/audiopirx-engine /tmp/audiopirx-vban
 install -m 755 bluetooth/audiopirx_btagent.py /usr/local/bin/audiopirx-btagent.py
 
 # 3. Configuration (jamais écrasée ; nouvelles clés ajoutées)
-[ -f /etc/default/audiopirx ] || cp conf/audiopirx.conf /etc/default/audiopirx
 # Réglages apparus depuis l'installation : ajoutés avec leur valeur par défaut (les valeurs déjà réglées sont gardées)
-grep -E '^[A-Z][A-Z0-9_]*=' conf/audiopirx.conf | while IFS= read -r line; do
-    grep -q "^${line%%=*}=" /etc/default/audiopirx || echo "$line" >> /etc/default/audiopirx
-done
+bash tools/conf-merge.sh conf/audiopirx.conf /etc/default/audiopirx
 [ -f /etc/default/audiopirx-dsp ] || cp conf/audiopirx-dsp.conf /etc/default/audiopirx-dsp
 [ -f /etc/default/audiopirx-eq ] || cp conf/audiopirx-eq.conf /etc/default/audiopirx-eq
 grep -q '^DLNA_UUID=.' /etc/default/audiopirx \

@@ -86,10 +86,12 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   pas du curseur de Music Assistant). Mesuré sur le Pi 3 B en lecture (24/12/2026) : 32 Kio écrits en 5 min, seul
   fichier touché `/var/lib/systemd/timesync/clock` ; journal en mémoire, racine en `noatime`. Reste : option de
   système en lecture seule (overlayfs de raspi-config) à documenter et essayer.
-- **P2 — Migration des réglages.** Les nouvelles clés prennent leur valeur par défaut, mais aucune version de format
-  n'est écrite dans les fichiers de réglages : la 0.2.1 a renommé des commandes MIDI (crossfader → niveau B) à la
-  main. À faire : numéro de format dans chaque fichier, migrations testées d'une version à la suivante, et test
-  « installer 0.2.0 puis mettre à jour ».
+- **P2 — Migration des réglages.** Fait : `tests/test_upgrade.py` (CI) fait écrire des réglages de sortie,
+  d'égaliseurs et de configuration par chaque version publiée (tirée de son étiquette git) et vérifie que celle-ci
+  les relit à l'identique ; fusion de la configuration d'`install.sh` dans `tools/conf-merge.sh`, essayée aussi.
+  Aucune clé n'a encore changé de sens (clé absente : valeur par défaut ; clé inconnue : ignorée). Reste, au premier
+  renommage : une étape de migration numérotée (l'essai le signalera), et l'essai « installer 0.2.0 puis mettre à
+  jour » sur un Pi.
 - ~~**P2 — Retour en arrière automatique**~~ Fait : après `install.sh`, la page doit répondre et le moteur tourner
   sans être relancé 15 s d'affilée (90 s au plus) ; sinon la version précédente est réinstallée, et un `install.sh`
   arrêté en route réinstalle la version d'avant (`tests/test_update.py`).
