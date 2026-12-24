@@ -81,6 +81,21 @@ r.read()
 cookie = (r.getheader("Set-Cookie") or "").split(";", 1)[0]
 check(r.status == 200 and cookie.startswith("apx_session="), "session ouverte pour le navigateur")
 
+OVERFLOW = """() => {                         // éléments visibles qui dépassent à droite (les plus hauts dans l'arbre)
+  const W = document.documentElement.clientWidth, out = [];
+  for (const el of document.querySelectorAll("body *")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.right <= W + 1 || getComputedStyle(el).position === "fixed") continue;
+    let p = el.parentElement, clipped = false;
+    for (; p && p !== document.body; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowX;
+      if (o === "auto" || o === "scroll" || o === "hidden") { clipped = true; break; }
+    }
+    if (clipped || out.some(x => x.el.contains(el))) continue;
+    out.push({ el, txt: `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : ""} +${Math.round(r.right - W)} px` });
+  }
+  return out.map(x => x.txt);
+}"""
 TABS = [("mix", "Console"), ("statut", "Statut"), ("sortie", "Sortie & zones"), ("plugins", "Plugins"),
         ("systeme", "Système")]
 try:
@@ -112,9 +127,10 @@ try:
                 check(shown and len(text) > 200 and not bad and not real,
                       f"{label} ({width} px), onglet {title} : affiché ({len(text)} caractères)"
                       + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
-            if width == 360:
-                over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-                check(over <= 2, f"téléphone : rien ne dépasse en largeur ({over} px de trop)")
+                if width == 360:
+                    over = page.evaluate(OVERFLOW)
+                    check(not over, f"téléphone, onglet {title} : rien ne dépasse en largeur"
+                          + (f" ({'; '.join(over[:4])})" if over else ""))
             ctx.close()
         browser.close()
 finally:
