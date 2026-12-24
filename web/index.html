@@ -827,6 +827,9 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="actions" style="margin-top:8px"><label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
         <div class="upbox" id="bkSum" hidden></div>
         <ul class="bkrep" id="bkRep" hidden></ul>
+        <div class="zsec">Diagnostic</div>
+        <p class="hint">Un fichier texte à joindre à une demande d'aide : versions, Raspberry Pi, réglages, cartes son, services, journaux d'AudioPiRx et relevé du moteur. Mots de passe, jetons, noms de réseau Wi-Fi, adresses IP et MAC en sont retirés.</p>
+        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="dgGet">Télécharger le diagnostic</button></div>
         <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les sources en marche, les zones et le mixage (sources, niveaux, correcteurs, volumes), la matrice de sortie, les égaliseurs, le filtre et les effets, le Wi-Fi (point d'accès de secours, pays, réseaux connus) et les plugins installés avec leurs réglages. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, sa carte son (DAC, voies), son identité Sendspin et le jeton des mises à jour ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiRx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
       </div>
     </section>
@@ -2596,6 +2599,14 @@ $("#apDown").onclick = () => wfCmd({ action: "ap_down" }, "Fermeture du point d'
 $("#apRetry").onclick = () => wfCmd({ action: "retry" }, "Réseaux connus retentés", "Le point d'accès se ferme le temps de l'essai (environ 1 min).");
 $("#wfCountryBtn").onclick = () => { const c = $("#wfCountry").value; if (c) wfCmd({ action: "country", country: c }, "Pays Wi-Fi réglé", c); };
 
+/* Diagnostic : fichier texte pour une demande d'aide */
+$("#dgGet").onclick = () => {
+  const a = document.createElement("a");
+  a.href = "/api/diagnostic";
+  a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("Diagnostic", "préparation du fichier (quelques secondes)…", "ok");
+};
 /* Sauvegarde de la configuration */
 $("#bkExport").onclick = () => {
   const a = document.createElement("a");

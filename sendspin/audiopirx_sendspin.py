@@ -51,6 +51,7 @@ STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopirx-sendspin"
 BUS_PATH = os.environ.get("AUDIOPIRX_SENDSPIN_BUS", "/run/audiopirx-sendspin/audio")
 LEVEL = "/dev/shm/audiopirx-level"
 STATUS = "/dev/shm/audiopirx-sendspin.json"
+SAVE_DELAY_S = 5.0                    # volume : état écrit une fois, ce temps après le dernier changement
 CMD = os.path.join(os.environ.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web"), "sendspin-cmd")
 
 TICK_S = 0.004                  # dépôt des trames toutes les 4 ms
@@ -192,6 +193,7 @@ class Player:
         self.last = (0, 0)                # dernière trame déposée : départ du fondu si un trou suit
         self.fadein = False               # prochain bloc après un trou : fondu d'entrée
         self.state = self._load_state()
+        self.save_at = None               # enregistrement de l'état prévu (volume : un seul après une rafale)
         self.volume, self.muted = int(self.state.get("volume", 100)), bool(self.state.get("muted", False))
         self.gain = self._target_gain()
         self.pair_code = None
@@ -210,7 +212,21 @@ class Player:
         except (OSError, ValueError):
             return {}
 
-    def _save_state(self):
+    def _save_state(self, now=False):
+        """État sur la carte SD : tout de suite, ou 5 s après le dernier changement de volume (un curseur tiré dans
+        Music Assistant envoie des dizaines de pas : une seule écriture)."""
+        if not now:
+            if self.save_at is None:
+                try:
+                    self.save_at = asyncio.get_running_loop().call_later(SAVE_DELAY_S, self._save_state, True)
+                    return
+                except RuntimeError:                   # hors de la boucle (essais) : tout de suite
+                    pass
+            else:
+                return
+        if self.save_at is not None:
+            self.save_at.cancel()
+            self.save_at = None
         self.state.update(volume=self.volume, muted=self.muted)
         try:
             write_atomic(str(STATE_DIR / "state.json"), json.dumps(self.state), 0o600)
@@ -353,7 +369,7 @@ class Player:
 
     def _on_output_delay(self, ms):
         self.state["output_delay_ms"] = float(ms)
-        self._save_state()
+        self._save_state(True)
         log.info("Retard de sortie : %.1f ms", ms)
 
     async def _send_state(self):
@@ -494,6 +510,8 @@ async def main():
         await task
     except asyncio.CancelledError:
         pass
+    if player.save_at is not None:                     # volume changé juste avant l'arrêt : gardé
+        player._save_state(True)
     log.info("Arrêt du lecteur Sendspin")
 
 

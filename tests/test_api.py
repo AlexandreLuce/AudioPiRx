@@ -31,7 +31,10 @@ P = lambda *a: os.path.join(TMP, *a)                                       # noq
 for d in ("run", "plugins", "pconf", "units", "upd", "updrun", "wifirun", "etc"):
     os.makedirs(P(d), exist_ok=True)
 with open(P("conf"), "w", encoding="utf-8") as f:
-    f.write("# réglages de test\nRX_CHANNELS=2\nRX_OUTPUT=dac\nVBAN_ENABLED=0\n")
+    f.write("# réglages de test\nRX_CHANNELS=2\nRX_OUTPUT=dac\nVBAN_ENABLED=0\nSNAP_HOST=192.168.7.42\n"
+            "AIRPLAY_PASSWORD=secret-airplay-123\n")
+with open(P("update"), "w", encoding="utf-8") as f:
+    f.write('UPDATE_CHECK="0"\nUPDATE_TOKEN="github_pat_jetonessai1234567890"\n')
 ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127.0.0.1",
        "AUDIOPIRX_WEB_RUN": P("run"), "AUDIOPIRX_CONF": P("conf"), "AUDIOPIRX_DSP_SAVED": P("dsp"),
        "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
@@ -96,7 +99,8 @@ def cookie_of(r):
 
 
 GETS = ["/api/status", "/api/dsp", "/api/eq", "/api/update", "/api/level", "/api/zones", "/api/plugins",
-        "/api/console", "/api/plugins/log?id=peq", "/api/system", "/api/wifi", "/api/backup", "/api/backup/export"]
+        "/api/console", "/api/plugins/log?id=peq", "/api/system", "/api/wifi", "/api/backup", "/api/backup/export",
+        "/api/diagnostic"]
 
 try:
     start()
@@ -185,6 +189,16 @@ try:
     check(code == 400, "JSON illisible : 400")
     code, _, _ = req("POST", "/api/dsp", raw=b" " * (1 << 17), cookie=ck)
     check(code == 400, "requête trop grande : 400")
+
+    # ------------------------------------------------ rapport de diagnostic : rien de privé
+    code, dg, r = req("GET", "/api/diagnostic", cookie=ck)
+    dg = dg if isinstance(dg, bytes) else json.dumps(dg).encode()
+    txt = dg.decode("utf-8", "replace")
+    check(code == 200 and "attachment" in (r.getheader("Content-Disposition") or "") and "===== Réglages" in txt
+          and "RX_CHANNELS=2" in txt and "===== Services" in txt, f"diagnostic : fichier texte complet ({len(dg)} octets)")
+    check("secret-airplay-123" not in txt and "AIRPLAY_PASSWORD=***" in txt and "jetonessai" not in txt
+          and "192.168.7.42" not in txt and "motdepasse1" not in txt,
+          "diagnostic : mots de passe, jetons et adresses IP retirés")
 
     # ------------------------------------------------ sauvegarde puis restauration à l'identique
     code, exp, _ = req("GET", "/api/backup/export", cookie=ck)

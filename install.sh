@@ -147,7 +147,8 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 #    plugins déjà installés (/opt/audiopirx-plugins/ID) ne sont pas touchés.
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
-    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/audiopirx_dac.py web/index.html \
+    web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/audiopirx_dac.py \
+    web/audiopirx_diag.py web/index.html \
     engine/audiopirx_bus.py /opt/audiopirx-web/
 # Accès à la page : empreinte du mot de passe et sessions, lisibles par root seul. Un mot de passe mis dans l'ancienne
 # unité (AUDIOPIRX_WEB_PASSWORD, en clair) est repris avant que l'unité ne soit remplacée.
@@ -183,7 +184,9 @@ if command -v python3 >/dev/null && python3 -c 'import venv' 2>/dev/null; then
         || echo "ATTENTION : aiosendspin non installé (accès internet ?) ; relancer plus tard."
 fi
 
-# 9. Services
+# 9. Services. Journal borné (carte SD) : pris en compte au prochain démarrage de journald (redémarrage du Pi)
+install -d /etc/systemd/journald.conf.d
+install -m 644 conf/journald-audiopirx.conf /etc/systemd/journald.conf.d/audiopirx.conf
 for u in systemd/*.service; do
     [ "$(basename "$u")" = audiopirx-bluetooth.service ] && [ -f /etc/systemd/system/audiopirx-bluetooth.service ] && continue
     cp "$u" /etc/systemd/system/

@@ -286,6 +286,10 @@ installée ; l'onglet Système indique la vérification prévue.
 
 ## Dépannage
 
+Pour une demande d'aide : onglet **Système**, **Télécharger le diagnostic** (fichier texte : versions, réglages,
+cartes son, services, journaux ; mots de passe, jetons, adresses IP et MAC retirés), à joindre au
+[ticket](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
+
 - **Pas de son** : onglet Statut, la source « joue » ? la zone l'écoute ? la voie du DAC a un rond allumé dans la
   matrice ? Journal : `journalctl -u audiopirx-engine -n 50`.
 - **DAC USB débranché** : le moteur s'arrête, systemd le relance et il attend la carte (nouvel essai toutes les

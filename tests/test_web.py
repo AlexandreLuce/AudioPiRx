@@ -209,5 +209,16 @@ check(open(cfg2).read().count("dtoverlay=hifiberry-digi") == 1 and "dtparam=audi
 check(set(w.dac.BY_ID) >= {"usb", "pcm5102", "dacplus", "hifiberry-digi", "rpi-dacplus", "justboom-dac", "allo-boss", "hdmi"},
       "cartes courantes proposées")
 
+# Rapport de diagnostic : masquage
+import audiopirx_diag as diag  # noqa: E402
+r = diag.redact("2026-12-24T01:35:41+01:00 salon-marie x\nDec/2026:01:35:41 fe80::ba27:ebff:fe12:3456 2a01:e0a:1f:2::1\n"
+                "b8:27:eb:12:34:56 10.0.0.5 127.0.0.1 UPDATE_TOKEN=github_pat_abcdefghijklmnop password=hunter22", "salon-marie")
+check("01:35:41" in r and "fe80" not in r and "2a01" not in r and "b8:27" not in r and "10.0.0.5" not in r
+      and "127.0.0.1" in r and "abcdefghij" not in r and "hunter22" not in r and "salon-marie" not in r,
+      "diagnostic : IP, MAC, jetons, mots de passe et nom du Pi masqués, heures gardées")
+check(diag.redact("audiopirx systemd", "audiopirx") == "audiopirx systemd", "diagnostic : nom du Pi par défaut gardé")
+check(diag.conf_clean("# c\nA=1\nSNAP_PASSWORD=x\nWIFI_SSID=maison\nB=\n") == "A=1\nSNAP_PASSWORD=***\nWIFI_SSID=***\nB=",
+      "diagnostic : réglages sans commentaires, valeurs secrètes remplacées")
+
 print(f"\n{'ÉCHEC' if fails else 'Tout est bon'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)

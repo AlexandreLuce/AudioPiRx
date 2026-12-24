@@ -82,5 +82,26 @@ check(out[0] <= A and all(x >= y for x, y in zip(out, out[1:])) and out[-1] >= A
       and out[0] - out[-1] > A * (1 - p._target_gain()) / 4,
       "volume baissé : rampe (pas de marche), sans dépasser la valeur visée")
 
+# Volume tiré dans Music Assistant : une seule écriture sur la carte SD, 5 s après le dernier pas
+import asyncio, tempfile  # noqa: E402
+writes = []
+ss.write_atomic = lambda path, txt, mode=0o644: writes.append(txt)
+p.state, p.save_at, ss.SAVE_DELAY_S = {}, None, 0.05
+ss.STATE_DIR = ss.Path(tempfile.mkdtemp())
+
+
+async def drag():
+    for v in range(30, 80, 2):
+        p.volume = v
+        p._save_state()
+    n0 = len(writes)
+    await asyncio.sleep(0.15)
+    return n0
+n0 = asyncio.run(drag())
+check(n0 == 0 and len(writes) == 1 and '"volume": 78' in writes[0] and p.save_at is None,
+      f"volume changé 25 fois de suite : une seule écriture, la dernière valeur ({n0} puis {len(writes)})")
+p._save_state(True)
+check(len(writes) == 2, "réglage hors volume (retard de sortie), arrêt : écrit tout de suite")
+
 print(f"\n{'Tout est bon' if not fails else 'À corriger'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)

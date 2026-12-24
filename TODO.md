@@ -81,9 +81,11 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   si le fichier est vide.
 - ~~**P1 — Moteur figé.**~~ Fait : `Type=notify` + `WatchdogSec=` pour le moteur (10 s), la source VBAN (10 s) et
   la page (60 s, elle s'interroge elle-même) ; `sd_notify` écrit à la main (`engine/sdnotify.h`).
-- **P2 — Usure de la carte SD.** Journal systemd persistant et sans limite. À faire : `SystemMaxUse=` (ou journal en
-  mémoire), aucune écriture régulière hors `/run` et `/dev/shm` (à vérifier pour chaque plugin) ; option de système
-  en lecture seule (overlayfs de raspi-config) documentée.
+- **P2 — Usure de la carte SD.** Fait : journal borné (`conf/journald-audiopirx.conf` : 24 Mo en mémoire, 64 Mo et
+  un mois sur la carte s'il y est gardé) ; volume Sendspin écrit une fois 5 s après le dernier pas (plus à chaque
+  pas du curseur de Music Assistant). Mesuré sur le Pi 3 B en lecture (24/12/2026) : 32 Kio écrits en 5 min, seul
+  fichier touché `/var/lib/systemd/timesync/clock` ; journal en mémoire, racine en `noatime`. Reste : option de
+  système en lecture seule (overlayfs de raspi-config) à documenter et essayer.
 - **P2 — Migration des réglages.** Les nouvelles clés prennent leur valeur par défaut, mais aucune version de format
   n'est écrite dans les fichiers de réglages : la 0.2.1 a renommé des commandes MIDI (crossfader → niveau B) à la
   main. À faire : numéro de format dans chaque fichier, migrations testées d'une version à la suivante, et test
@@ -117,8 +119,10 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 - **P2 — Journal des versions** (`CHANGELOG.md`) et procédure de publication écrite : numéros, `release.json`, CI
   verte, essai sur un Pi, étiquette, notes.
-- **P2 — Rapport de panne** : bouton « Télécharger le diagnostic » (versions, réglages sans mots de passe, journal,
-  `aplay -l`, état des services) pour les demandes d'aide.
+- ~~**P2 — Rapport de panne**~~ Fait : bouton « Télécharger le diagnostic » (onglet Système, carte Sauvegarde) :
+  versions, Raspberry Pi (alimentation, température), réglages, `config.txt`, cartes son et détection, relevé du
+  moteur, services, plugins, journaux, messages du noyau ; mots de passe, jetons, noms de Wi-Fi, adresses IP et MAC et
+  nom du Pi masqués (`web/audiopirx_diag.py`, vérifié dans `tests/test_api.py`).
 - **P3 — Page sur téléphone** : relecture de chaque onglet à 360 px de large ; accessibilité (clavier, contrastes,
   libellés des boutons rotatifs).
 

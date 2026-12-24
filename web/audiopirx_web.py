@@ -29,6 +29,7 @@ import audiopirx_backup as backup                # noqa: E402
 import audiopirx_auth as auth                    # noqa: E402
 import audiopirx_dac as dac                      # noqa: E402
 import audiopirx_hardware as hardware            # noqa: E402
+import audiopirx_diag as diag                    # noqa: E402
 
 VERSION = "0.2.3"
 RELEASE = "0.2.3"                                # version du projet (étiquette GitHub), dans release.json
@@ -728,6 +729,17 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/backup":
                 with backup._LOCK:
                     return self.send(200, dict(backup.JOB) or {})
+            if path == "/api/diagnostic":      # rapport à joindre à une demande d'aide (rien de privé)
+                data = diag.report(sys.modules[__name__]).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Disposition", 'attachment; filename="audiopirx-diagnostic-'
+                                 + time.strftime("%Y%m%d-%H%M") + '.txt"')
+                self.end_headers()
+                self.wfile.write(data)
+                return None
             if path == "/api/backup/export":
                 data = backup.export(sys.modules[__name__], query.get("secrets") == "1")
                 name = f"audiopirx-{socket.gethostname()}-{time.strftime('%Y%m%d-%H%M')}.json"
