@@ -62,12 +62,14 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 - ~~**P1 — Plugins installés depuis une adresse.**~~ Fait : archive examinée d'abord (droits, paquets Debian,
   dépendances Python, SHA-256), installée après confirmation depuis ces octets-là ; paquets Debian d'une liste
   connue seulement ; case pour interdire les plugins hors catalogue (la rouvrir demande le mot de passe).
-- **P2 — Page et moteur en root.** La page tourne en root (port 80, systemctl, nmcli, reboot) et le moteur aussi.
-  À faire : moteur sous un utilisateur `audiopirx` (groupes `audio`, priorité temps réel par `LimitRTPRIO`) ; page
-  sous un utilisateur dédié, port 80 par `AmbientCapabilities=CAP_NET_BIND_SERVICE`, actions privilégiées par une
-  petite liste de commandes autorisées (polkit ou sudoers) ; durcissement systemd de tous les services
-  (`NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `ReadWritePaths` limités,
-  `RestrictAddressFamilies`).
+- **P2 — Page et moteur en root.** Fait pour le moteur, VBAN et Sendspin (utilisateur dynamique, groupe `audio`,
+  temps réel par `LimitRTPRIO`, unité durcie) et pour les lecteurs AirPlay, DLNA, Snapcast et Bluetooth (utilisateur
+  `audiopirx`, `ProtectSystem=strict`, `NoNewPrivileges`). La page, le Wi-Fi et l'agent Bluetooth restent en root
+  (systemctl, NetworkManager, raspi-config, modprobe, apt des plugins, config.txt), avec les protections qui ne gênent
+  rien (`PrivateTmp`, `ProtectHome`, `RestrictRealtime`, `LockPersonality`). Reste : page sous un utilisateur dédié
+  (port 80 par `AmbientCapabilities=CAP_NET_BIND_SERVICE`) et une petite aide root à liste fermée de commandes
+  (redémarrer un service AudioPiRx, écrire un fichier de réglages connu, config.txt, installer un plugin vérifié),
+  appelée par un socket local ; puis `ProtectSystem=strict` pour la page.
 - ~~**P2 — Mises à jour.**~~ Fait : archive `audiopirx-vX.Y.Z.tar.gz` et `SHA256SUMS` joints à chaque version
   (`tools/release-assets.sh`), empreinte vérifiée avant `install.sh` ; signature ssh (`ssh-keygen -Y`) exigée dès
   qu'une clé est dans `conf/release-signers` ; jeton jamais envoyé au stockage vers lequel GitHub renvoie
@@ -95,8 +97,10 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 - ~~**P2 — Retour en arrière automatique**~~ Fait : après `install.sh`, la page doit répondre et le moteur tourner
   sans être relancé 15 s d'affilée (90 s au plus) ; sinon la version précédente est réinstallée, et un `install.sh`
   arrêté en route réinstalle la version d'avant (`tests/test_update.py`).
-- **P2 — Écoute longue** : 7 jours sans arrêt, mémoire de la page et des lecteurs stable, aucun craquement
-  (compteur `xrun`), température ; changement de source toutes les minutes pendant 24 h (script d'essai).
+- **P2 — Écoute longue** : script fait (`tools/soak.py`, sur le Pi, moteur en service : VBAN réel en UDP, sous-voie
+  « test » du Loopback, les deux, silence, une phase par minute ; xruns, relances, mémoire, charge, température, bilan
+  et code de sortie). Essai de 24 h lancé sur le Pi 3 du 24/12/2026 (I2S PCM5122 + WM8804 et DAC USB en plus).
+  Reste : 7 jours sans arrêt, avec Sendspin et AirPlay réels.
 - **P3 — Retour aux réglages d'usine** depuis la page (en gardant le Wi-Fi), et désinstallation (`uninstall.sh`).
 
 ### Tests et intégration continue

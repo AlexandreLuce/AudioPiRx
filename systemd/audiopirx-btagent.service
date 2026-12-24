@@ -10,6 +10,12 @@ ExecStartPre=/usr/bin/bluetoothctl pairable on
 ExecStart=/usr/bin/python3 -u /usr/local/bin/audiopirx-btagent.py
 Restart=always
 RestartSec=3
+# Protections qui ne gênent aucune de ses actions (root reste nécessaire : voir TODO, « Page et moteur en root ») :
+# /tmp à lui, /home invisible, ni temps réel ni changement de « personnalité » du noyau
+PrivateTmp=yes
+ProtectHome=yes
+RestrictRealtime=yes
+LockPersonality=yes
 
 [Install]
 WantedBy=bluetooth.service

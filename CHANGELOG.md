@@ -25,12 +25,16 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   supplémentaire.
 - Page sur téléphone : matrice de sortie et services défilent dans leur cadre, réglages d'une voie sans débordement.
 - Carte SD ménagée : journal systemd borné, volume Sendspin écrit une fois après une rafale de changements.
+- Page, Wi-Fi et agent Bluetooth (encore en root) : `/tmp` à eux, `/home` invisible, ni temps réel ni changement de
+  personnalité du noyau.
 
 ### Développement
 
 - CI : shellcheck, cppcheck, ruff, moteur et tests du son sous AddressSanitizer et UBSan, JavaScript des pages,
   mises à jour (faux GitHub), mise à niveau des réglages depuis chaque version publiée, page dans un navigateur sans
   écran (ordinateur et téléphone).
+- `tools/soak.py` : écoute longue sur le Pi, une source toutes les minutes (VBAN réel, Loopback, les deux, silence),
+  xruns, mémoire, charge et température relevés toutes les 5 s, bilan à la fin.
 
 ## 0.2.3 — 23 décembre 2026
 
