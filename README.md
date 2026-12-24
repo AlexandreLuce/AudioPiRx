@@ -195,6 +195,16 @@ L'installation compile le moteur, installe les lecteurs des sources demandées (
 `gmediarender`, `bluez-alsa-utils`), charge le module `snd-aloop`, déclare le DAC dans `/boot/firmware/config.txt`,
 crée `/etc/alsa/conf.d/60-audiopirx.conf` et les services `audiopirx-*`.
 
+**Réglages d'usine.** Onglet Système, carte « Sauvegarde » : sources, zones, mixage, matrice, égaliseurs, filtre et
+effets reviennent aux valeurs d'installation et les plugins sont retirés ; la carte son, le Wi-Fi, l'accès à la page,
+les mises à jour et les appairages Sendspin sont gardés (mot de passe de la page redemandé).
+
+**Désinstallation.** `sudo ./uninstall.sh` (depuis le dossier du dépôt) retire services, plugins, programmes,
+réglages ALSA, module Loopback, bloc du DAC dans `config.txt` (audio du Pi rallumé, copie
+`config.txt.avant-desinstallation`), point d'accès de secours, utilisateurs et réglages ; `--garder-reglages` garde
+réglages, mot de passe et identité Sendspin pour une réinstallation. Les paquets apt et les réseaux Wi-Fi connus
+restent. Redémarrer ensuite.
+
 ## Exemples
 
 **Music Assistant dans le salon, téléphone sur la terrasse** (DAC 4 voies ou plus) : onglet Sortie & zones, modèle

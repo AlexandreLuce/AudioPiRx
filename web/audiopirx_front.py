@@ -7,7 +7,8 @@ groupe de ce frontal. Le frontal, utilisateur audiopirx-page sans autre droit qu
 - tient l'accès (audiopirx_auth.py : mot de passe, sessions, essais limités ; il est seul à écrire leur fichier) ;
 - sert la page elle-même (index.html), les vumètres de la console (/api/level, 8 fois par seconde : fichier du
   moteur lisible par tous, sans passer par root) et répond aux pages des plugins (/api/auth) ;
-- vérifie le mot de passe redemandé pour permettre l'installation hors catalogue (en-tête X-AudioPiRx-Password) ;
+- vérifie le mot de passe redemandé pour permettre l'installation hors catalogue et pour les réglages d'usine
+  (en-tête X-AudioPiRx-Password) ;
 - transmet le reste au service de la page, une requête admise à la fois : sans cookie ni en-tête Authorization, avec
   X-AudioPiRx-Front (et l'adresse du client), en-têtes de confiance venus du réseau retirés. Les jetons des plugins
   (X-AudioPiRx-Token) passent tels quels : le service de la page les vérifie lui-même.
@@ -93,14 +94,15 @@ class Front(web.H):
             self.close_connection = True
             return self.send(400, {"error": "envoi interrompu"})
         body, extra = b"".join(data), {}
-        if self.path == "/api/plugins" and not token:
+        if self.path in ("/api/plugins", "/api/backup/factory") and not token:
             try:
                 b = json.loads(body or b"{}")
             except ValueError:
                 b = None
-            if isinstance(b, dict) and b.get("action") == "url_policy" and b.get("allow") is True \
-                    and auth.mode() == "password":
-                ip = self.client_address[0]     # rouvrir l'installation hors catalogue : mot de passe redonné
+            again = isinstance(b, dict) and (self.path == "/api/backup/factory"
+                                             or (b.get("action") == "url_policy" and b.get("allow") is True))
+            if again and auth.mode() == "password":
+                ip = self.client_address[0]     # action sensible : mot de passe redonné
                 if auth.wait_for(ip):
                     return self.send(429, {"error": "trop d'essais, réessayez plus tard"})
                 if not auth.check_password(b.get("current")):

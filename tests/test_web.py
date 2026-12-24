@@ -221,6 +221,11 @@ check(diag.redact("audiopirx systemd", "audiopirx") == "audiopirx systemd", "dia
 check(diag.conf_clean("# c\nA=1\nSNAP_PASSWORD=x\nWIFI_SSID=maison\nB=\n") == "A=1\nSNAP_PASSWORD=***\nWIFI_SSID=***\nB=",
       "diagnostic : réglages sans commentaires, valeurs secrètes remplacées")
 
+# Réglages d'usine : sources en marche comme à l'installation
+kv = w.read_kv(os.path.join(ROOT, "conf", "audiopirx.conf"))
+check(w.FACTORY_SOURCES == {sid: kv.get(flag) == "1" for sid, (_, flag, _u, _c) in w.SOURCES.items()},
+      "réglages d'usine : sources en marche identiques à conf/audiopirx.conf")
+
 # Journal des versions : la version du projet y a sa section, « Non publié » en tête
 chl = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
 heads = re.findall(r"^## (.+)$", chl, re.M)

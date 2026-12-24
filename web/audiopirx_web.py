@@ -67,6 +67,8 @@ SOURCES = {
                  "/opt/audiopirx-sendspin/venv/bin/python"),
     "bluetooth": ("Bluetooth", "BLUETOOTH_ENABLED", ["audiopirx-btagent", "audiopirx-bluetooth"], "/usr/bin/bluealsa-aplay"),
 }
+# Sources en marche à l'installation (conf/audiopirx.conf, vérifié par tests/test_web.py) : réglages d'usine
+FACTORY_SOURCES = {"vban": True, "snapcast": True, "airplay": True, "dlna": True, "sendspin": True, "bluetooth": False}
 SERVICES = ["audiopirx-engine", "audiopirx-web", "audiopirx-front"] + [u for s in SOURCES.values() for u in s[2]]
 
 # Sortie : zones et matrice (mêmes clés que le moteur, engine/dsp.h). Clé JSON -> (clé du fichier, sorte, bornes ou
@@ -924,6 +926,12 @@ class H(BaseHTTPRequestHandler):
                 return self.wifi_cmd(body)
             if self.path == "/api/backup/import":
                 return self.send(200, {"ok": True, "report": backup.restore(sys.modules[__name__], body)})
+            if self.path == "/api/backup/factory":     # réglages d'usine : confirmés, et mot de passe redonné
+                if body.get("confirm") != "usine":
+                    return self.send(400, {"error": "confirmation attendue (« confirm » : « usine »)"})
+                if not self.password_again(body.get("current")):
+                    return None
+                return self.send(200, {"ok": True, "report": backup.factory(sys.modules[__name__])})
         except RuntimeError as e:
             return self.send(409, {"error": str(e)})
         except (ValueError, OSError) as e:
@@ -977,6 +985,27 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "auth": "open"}, cookie="")
         except ValueError as e:
             return self.send(400, {"error": str(e)})
+
+    def password_again(self, given):
+        """Action sensible : mot de passe de la page redonné (s'il y en a un). True si accepté, sinon réponse envoyée.
+        Derrière le frontal, c'est lui qui l'a vérifié (en-tête X-AudioPiRx-Password, jamais venu du réseau)."""
+        if auth.mode() != "password":
+            return True
+        if self.BEHIND:
+            if self.headers.get("X-AudioPiRx-Password") == "ok":
+                return True
+            self.send(403, {"error": "mot de passe incorrect"})
+            return False
+        ip = self.client_address[0]
+        if auth.wait_for(ip):
+            self.send(429, {"error": "trop d'essais, réessayez plus tard"})
+            return False
+        if not auth.check_password(given):
+            auth.failed(ip)
+            self.send(403, {"error": "mot de passe incorrect"})
+            return False
+        auth.succeeded(ip)
+        return True
 
     def wifi_cmd(self, body):
         """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""
@@ -1056,17 +1085,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(202, {"ok": True})
             if action == "url_policy":      # installation hors catalogue : permise ou non
                 on = body.get("allow") is True
-                if on and auth.mode() == "password" and self.BEHIND:   # mot de passe vérifié par le frontal
-                    if self.headers.get("X-AudioPiRx-Password") != "ok":
-                        return self.send(403, {"error": "mot de passe incorrect"})
-                elif on and auth.mode() == "password":  # la rouvrir demande le mot de passe, pas seulement une session
-                    ip = self.client_address[0]
-                    if auth.wait_for(ip):
-                        return self.send(429, {"error": "trop d'essais, réessayez plus tard"})
-                    if not auth.check_password(body.get("current")):
-                        auth.failed(ip)
-                        return self.send(403, {"error": "mot de passe incorrect"})
-                    auth.succeeded(ip)
+                if on and not self.password_again(body.get("current")):   # mot de passe, pas seulement une session
+                    return None
                 with LOCK:
                     update_kv(CONF, {"PLUGIN_URL_INSTALL": "1" if on else "0"})
                 return self.send(200, {"ok": True, "url_install": on})

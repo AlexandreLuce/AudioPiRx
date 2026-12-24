@@ -5,6 +5,8 @@ niveaux, correcteurs, volumes, voies), égaliseurs, filtre et effets, Wi-Fi (poi
 connus) et plugins installés avec leurs réglages. Sans l'option « mots de passe », les mots de passe (réglages de type
 mot de passe des plugins, Wi-Fi) n'y figurent pas : à la restauration, les valeurs déjà présentes sur le Pi sont gardées.
 
+Réglages d'usine (factory) : la même restauration, avec les valeurs d'installation, et les plugins retirés.
+
 Ce qui est propre à un Pi n'est pas exporté : nom d'hôte, carte son (/etc/default/audiopirx : DAC, voies, fréquence),
 identité Sendspin (appairages Music Assistant), jeton GitHub des mises à jour.
 
@@ -181,6 +183,33 @@ def restore(web, d):
             threading.Thread(target=_plugins, args=(plugins, todo), daemon=True).start()
             rep.append(("info", f"Plugins : {len(todo)} en cours de restauration (installation éventuelle "
                                 "depuis le catalogue, réglages, marche / arrêt), voir l'onglet Plugins"))
+    return rep
+
+
+def factory(web):
+    """Réglages d'usine : sources en marche comme à l'installation, zones, mixage, matrice, égaliseurs, filtre et effets
+    par défaut, plugins retirés, installation hors catalogue interdite. Gardés : carte son et matériel
+    (/etc/default/audiopirx), Wi-Fi, accès à la page, mises à jour, identité Sendspin. Retourne [(niveau, texte)]."""
+    plugins = web.plugins
+    with _LOCK:
+        if JOB.get("state") == "running":
+            raise RuntimeError("une restauration des plugins est en cours : réessayez quand elle sera finie")
+    rep = restore(web, {"audiopirx": "configuration", "format": FORMAT, "sources": dict(web.FACTORY_SOURCES),
+                        "dsp": web.dsp_clean({}),
+                        "eq": {k: v for k, v in web.eq_clean({}).items() if k not in web.EQ_SERVER}})
+    gone, kept = [], []
+    for pid in list(plugins.installed_ids()):
+        try:
+            gone.append(plugins.uninstall(pid))
+        except (KeyError, RuntimeError, OSError) as e:
+            kept.append(f"{pid} ({e})")
+    if gone:
+        rep.append(("ok", "Plugins retirés : " + ", ".join(gone)))
+    if kept:
+        rep.append(("warn", "Plugins non retirés : " + ", ".join(kept)))
+    with web.LOCK:
+        web.update_kv(web.CONF, {"PLUGIN_URL_INSTALL": "0"})
+    rep.append(("info", "Gardés : carte son, Wi-Fi, accès à la page, mises à jour, appairages Sendspin"))
     return rep
 
 

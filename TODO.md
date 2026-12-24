@@ -102,7 +102,9 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   « test » du Loopback, les deux, silence, une phase par minute ; xruns, relances, mémoire, charge, température, bilan
   et code de sortie). Essai de 24 h lancé sur le Pi 3 du 24/12/2026 (I2S PCM5122 + WM8804 et DAC USB en plus).
   Reste : 7 jours sans arrêt, avec Sendspin et AirPlay réels.
-- **P3 — Retour aux réglages d'usine** depuis la page (en gardant le Wi-Fi), et désinstallation (`uninstall.sh`).
+- ~~**P3 — Retour aux réglages d'usine**~~ Fait : onglet Système (sources, zones, matrice, égaliseurs, plugins retirés ;
+  carte son, Wi-Fi, accès, mises à jour et Sendspin gardés ; mot de passe redemandé ; `tests/test_api.py`) et
+  `uninstall.sh` (`--garder-reglages`, `--oui`). Reste : essayer `uninstall.sh` puis une réinstallation sur le Pi.
 
 ### Tests et intégration continue
 

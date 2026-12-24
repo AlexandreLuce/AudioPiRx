@@ -830,6 +830,9 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="actions" style="margin-top:8px"><label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
         <div class="upbox" id="bkSum" hidden></div>
         <ul class="bkrep" id="bkRep" hidden></ul>
+        <div class="zsec">Réglages d'usine</div>
+        <p class="hint">Sources, zones, mixage, matrice de sortie, égaliseurs, filtre et effets reviennent à leurs valeurs d'installation ; les plugins sont retirés. Gardés : la carte son, le Wi-Fi, l'accès à la page, les mises à jour et les appairages Sendspin. Exportez d'abord la configuration pour pouvoir y revenir.</p>
+        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="bkFactory">Revenir aux réglages d'usine…</button></div>
         <div class="zsec">Diagnostic</div>
         <p class="hint">Un fichier texte à joindre à une demande d'aide : versions, Raspberry Pi, réglages, cartes son, services, journaux d'AudioPiRx et relevé du moteur. Mots de passe, jetons, noms de réseau Wi-Fi, adresses IP et MAC en sont retirés.</p>
         <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="dgGet">Télécharger le diagnostic</button></div>
@@ -2652,6 +2655,26 @@ async function bkRestore() {
   } catch (e) { toast("Restauration refusée", e.message, "err"); $("#bkGo").disabled = false; }
   setTimeout(poll, 800); setTimeout(pollEq, 1000); setTimeout(wfPoll, 2000);
 }
+$("#bkFactory").onclick = async () => {
+  if (!confirm("Revenir aux réglages d'usine ? Sources, zones, matrice, égaliseurs et effets sont remis à zéro et les plugins retirés (carte son, Wi-Fi et accès à la page gardés). Les sources changées redémarrent.")) return;
+  let current;
+  try { ACC = await api("/api/session"); } catch (_) {}
+  if (ACC?.mode === "password") {
+    current = prompt("Mot de passe de la page, pour revenir aux réglages d'usine :");
+    if (current == null) return;
+  }
+  $("#bkFactory").disabled = true;
+  try {
+    const r = await api("/api/backup/factory", { confirm: "usine", current });
+    const ul = $("#bkRep");
+    ul.innerHTML = r.report.map(([lvl, msg]) => `<li class="${esc(lvl)}">${esc(msg)}</li>`).join("");
+    ul.hidden = false;
+    toast("Réglages d'usine", "Détail ci-dessous.", "ok");
+    DSP = null; pend = {}; mixSig = "";
+  } catch (e) { toast("Réglages d'usine refusés", e.message, "err"); }
+  $("#bkFactory").disabled = false;
+  setTimeout(poll, 800); setTimeout(pollEq, 1000); setTimeout(loadPlugins, 1200);
+};
 async function bkWatch() {
   clearTimeout(bkT);
   try {

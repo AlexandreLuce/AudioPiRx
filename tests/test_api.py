@@ -259,7 +259,7 @@ try:
              ("/api/plugins", {"action": "nimporte"}), ("/api/update", {"action": "nimporte"}),
              ("/api/service", {"action": "nimporte"}), ("/api/power", {"action": "nimporte"}),
              ("/api/wifi", {"action": "nimporte"}), ("/api/sendspin", {"cmd": "nimporte"}),
-             ("/api/backup/import", {"audiopirx": "autre"})]
+             ("/api/backup/import", {"audiopirx": "autre"}), ("/api/backup/factory", {"confirm": "non"})]
     for path, body in POSTS:
         code, _, _ = req("POST", path, body, cookie=ck, page=False)
         check(code == 403, f"POST {path} sans X-AudioPiRx : refusé ({code})")
@@ -344,6 +344,35 @@ try:
     check(code == 403, "réautoriser sans le mot de passe : refusé")
     code, _, _ = req("POST", "/api/plugins", {"action": "url_policy", "allow": True, "current": "motdepasse1"}, cookie=ck)
     check(code == 200, "réautoriser avec le mot de passe : accepté")
+
+    # ------------------------------------------------ réglages d'usine : confirmés, mot de passe redonné, plugins retirés
+    os.makedirs(P("plugins", "faux1"), exist_ok=True)
+    with open(P("plugins", "faux1", "plugin.json"), "w", encoding="utf-8") as f:
+        json.dump({"id": "faux1", "name": "Faux plugin", "version": "1.0", "exec": ["python3", "main.py"]}, f)
+    req("POST", "/api/dsp", {"zone1_volume_db": -12, "zone1_source": "airplay"}, cookie=ck)
+    req("POST", "/api/eq", {"geq_5": -4}, cookie=ck)
+    code, _, _ = req("POST", "/api/backup/factory", {"confirm": "usine"}, cookie=ck)
+    check(code == 403, f"réglages d'usine sans le mot de passe : refusés ({code})")
+    code, _, _ = req("POST", "/api/backup/factory", {"confirm": "usine", "current": "faux-mdp"}, cookie=ck)
+    check(code == 403, f"réglages d'usine, mot de passe faux : refusés ({code})")
+    code, _, _ = req("POST", "/api/backup/factory", {"current": "motdepasse1"}, cookie=ck)
+    check(code == 400, f"réglages d'usine sans confirmation : refusés ({code})")
+    _, d0, _ = req("GET", "/api/dsp", cookie=ck)
+    check(d0.get("zone1_volume_db") == -12, "rien de changé par les refus")
+    code, b, _ = req("POST", "/api/backup/factory", {"confirm": "usine", "current": "motdepasse1"}, cookie=ck)
+    rep = " | ".join(m for _, m in b.get("report", [])) if isinstance(b, dict) else str(b)
+    check(code == 200 and "Faux plugin" in rep, f"réglages d'usine appliqués ({code} : {rep[:160]})")
+    _, d3, _ = req("GET", "/api/dsp", cookie=ck)
+    _, e3, _ = req("GET", "/api/eq", cookie=ck)
+    _, pl, _ = req("GET", "/api/plugins", cookie=ck)
+    check(d3.get("zone1_volume_db") == 0 and d3.get("zone1_source") == "auto" and e3.get("geq_5") == 0,
+          "zones, matrice et égaliseurs : valeurs d'installation")
+    check(not os.path.exists(P("plugins", "faux1")) and pl.get("url_install") is False,
+          "plugins retirés, installation hors catalogue de nouveau interdite")
+    check(os.path.isfile(P("etc", "web-auth.json")) and req("GET", "/api/status", cookie=ck)[0] == 200,
+          "accès à la page gardé (même mot de passe, même session)")
+    code, _, _ = req("POST", "/api/backup/import", exp, cookie=ck)     # réglages d'avant, pour la suite
+    check(code == 200, "sauvegarde remise après les réglages d'usine")
 
     # ------------------------------------------------ connexion, changement, autres appareils, redémarrage
     code, _, r = req("POST", "/api/login", {"password": "motdepasse1"})

@@ -19,6 +19,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   (`audiopirx-front`) ; la page root n'écoute plus qu'un socket local ouvert à lui seul. Le fichier d'accès va dans
   `/var/lib/audiopirx-page` (lien laissé à l'ancienne place, même mot de passe après un retour en arrière) ; les noms
   acceptés (`AUDIOPIRX_WEB_HOSTS`) se règlent maintenant dans `audiopirx-front`.
+- **Réglages d'usine** depuis l'onglet Système (carte son, Wi-Fi, accès à la page gardés ; plugins retirés), et
+  **désinstallation** : `sudo ./uninstall.sh` (`--garder-reglages` pour réinstaller ensuite).
 - **Carte son** : un modèle I2S qui ne correspond pas aux puces lues sur le bus I2C est refusé (son overlay ne
   trouverait pas sa puce) et grisé dans la liste, avec le bon modèle proposé.
 
