@@ -77,16 +77,6 @@ while True:
     if d > 0:
         time.sleep(d)
 """)
-SINK2 = os.path.join(TMP, "sink2.py")                  # carte supplémentaire : lue sans cadence (son horloge « dérive »)
-with open(SINK2, "w") as f:
-    f.write(f"""import sys
-out = open({OUT2!r}, "ab", buffering=0)
-while True:
-    b = sys.stdin.buffer.read(4096)
-    if not b:
-        break
-    out.write(b)
-""")
 ALSACONF = os.path.join(TMP, "apx.conf")
 RC = f"""pcm.apxout {{
     type file
@@ -94,10 +84,11 @@ RC = f"""pcm.apxout {{
     file "|{sys.executable} {SINK}"
     format "raw"
 }}
-pcm.apxout2 {{
+pcm.apxout2 {{                                         # sans cadence (son horloge « dérive ») : écrit tout droit dans un
+                                                       # fichier ; par un tuyau, des octets doublés quand il est plein
     type file
     slave.pcm "null"
-    file "|{sys.executable} {SINK2}"
+    file "{OUT2}"
     format "raw"
 }}
 """
