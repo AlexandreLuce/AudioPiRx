@@ -3,6 +3,7 @@
     python3 tests/test_web.py
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -219,6 +220,12 @@ check("01:35:41" in r and "fe80" not in r and "2a01" not in r and "b8:27" not in
 check(diag.redact("audiopirx systemd", "audiopirx") == "audiopirx systemd", "diagnostic : nom du Pi par défaut gardé")
 check(diag.conf_clean("# c\nA=1\nSNAP_PASSWORD=x\nWIFI_SSID=maison\nB=\n") == "A=1\nSNAP_PASSWORD=***\nWIFI_SSID=***\nB=",
       "diagnostic : réglages sans commentaires, valeurs secrètes remplacées")
+
+# Journal des versions : la version du projet y a sa section, « Non publié » en tête
+chl = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
+heads = re.findall(r"^## (.+)$", chl, re.M)
+check(heads[:1] == ["Non publié"] and any(h.startswith(w.RELEASE + " ") for h in heads),
+      f"CHANGELOG.md : « Non publié » puis une section {w.RELEASE}")
 
 print(f"\n{'ÉCHEC' if fails else 'Tout est bon'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)

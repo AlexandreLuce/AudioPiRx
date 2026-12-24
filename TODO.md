@@ -117,8 +117,9 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
 
 ### Exploitation et publication
 
-- **P2 — Journal des versions** (`CHANGELOG.md`) et procédure de publication écrite : numéros, `release.json`, CI
-  verte, essai sur un Pi, étiquette, notes.
+- ~~**P2 — Journal des versions**~~ Fait : `CHANGELOG.md` (section « Non publié » en tête, vérifiée en CI) et
+  procédure de publication écrite (`docs/publication.md` : numéros, `release.json`, CI verte, essai sur un Pi,
+  étiquette, notes, fichiers joints vérifiés par les Pi).
 - ~~**P2 — Rapport de panne**~~ Fait : bouton « Télécharger le diagnostic » (onglet Système, carte Sauvegarde) :
   versions, Raspberry Pi (alimentation, température), réglages, `config.txt`, cartes son et détection, relevé du
   moteur, services, plugins, journaux, messages du noyau ; mots de passe, jetons, noms de Wi-Fi, adresses IP et MAC et
