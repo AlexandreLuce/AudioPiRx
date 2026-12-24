@@ -228,6 +228,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:28px 0 0}
 .mx tr.sel td { background:#1e2833; }
 .ed { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:4px 18px; }
 .ed .row { flex-wrap:nowrap; } .ed .val { min-width:118px; }
+.tscroll { overflow-x:auto; max-width:100%; }   /* tableau large (matrice, services) : défile seul sur un téléphone */
+@media (max-width:520px) { .ed .row > label:first-child { min-width:84px; } .ed .val { min-width:84px; } }
 .presets { display:flex; flex-wrap:wrap; gap:8px; } .presets .btn { flex-direction:column; gap:2px; } .presets .btn small { display:block; color:var(--dim); font-size:11px; font-weight:500; } .presets .btn.pri small { color:#0a0f1c; opacity:.7; }
 .err { color:var(--bad); } .muted { color:var(--dim); }
 .geq { display:grid; grid-template-columns:repeat(10, 1fr); gap:6px; text-align:center; font-size:12px; color:var(--dim); }
@@ -617,7 +619,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zsec">Modèles</div>
         <div class="presets" id="presets"></div>
         <div class="zsec dlhead"><span>Matrice</span><span class="lab">pente <span class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></span></span></div>
-        <table class="mx" id="mx"></table>
+        <div class="tscroll"><table class="mx" id="mx"></table></div>
         <div id="editor"></div>
         <div class="zsec dlhead"><span>Réponse des voies</span><span class="b bmut">Linkwitz-Riley</span></div>
         <canvas id="cv" width="1100" height="240"></canvas>
@@ -716,7 +718,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
     <div class="card" style="--z:var(--zsv);margin-bottom:16px">
       <div class="chead"><h2>Services</h2><span class="b bmut" id="sSvcB">—</span></div>
-      <table class="svct" id="sSvcs"></table>
+      <div class="tscroll"><table class="svct" id="sSvcs"></table></div>
       <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Services</summary><p class="hint">Chaque source a son service, mis en marche ou arrêté depuis l'onglet Statut ; les plugins ont les leurs (onglet Plugins). « Au démarrage » : lancé quand le Pi démarre.</p></details>
     </div>
 
