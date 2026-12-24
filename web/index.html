@@ -1402,7 +1402,7 @@ async function loadDac() {
     const grp = { usb: "Cartes USB", i2s: "DAC I2S (connecteur du Pi)", spdif: "Sortie numérique S/PDIF", hdmi: "Raspberry Pi", jack: "Raspberry Pi" };
     const groups = {};
     for (const q of DAC.profiles) (groups[grp[q.kind]] ||= []).push(q);
-    sel.innerHTML = Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(q => `<option value="${esc(q.id)}">${esc(q.name)}</option>`).join("")}</optgroup>`).join("");
+    sel.innerHTML = Object.entries(groups).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(q => `<option value="${esc(q.id)}"${q.unfit ? ` disabled title="${esc(q.unfit)}"` : ""}>${esc(q.name)}${q.unfit ? " (ne convient pas à la carte branchée)" : ""}</option>`).join("")}</optgroup>`).join("");
     sel.value = DAC.profile || (c && c.kind === "usb" ? "usb" : "pcm5102");
     sel.dataset.v = DAC.profile;
     dacForm();
@@ -1508,7 +1508,8 @@ function dacForm() {
   $("#dacCh").value = String(Math.min(max, +DAC.channels || 2));
   $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay && !DAC.cards.some(c => c.id === p.card) ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "Prise en compte tout de suite (moteur relancé).")
     + (p.kind === "usb" && !cards.length ? " Aucune carte USB branchée." : "");
-  $("#dacGo").disabled = ["usb", "hdmi", "jack"].includes(p.kind) && !cards.length;
+  $("#dacGo").disabled = (["usb", "hdmi", "jack"].includes(p.kind) && !cards.length) || !!p.unfit;
+  if (p.unfit) $("#dacPH").textContent = "Ne convient pas à la carte branchée (puces lues sur le bus I2C) : " + p.unfit + ".";
 }
 $("#dacProf").onchange = dacForm;
 $("#dacCard").onchange = dacForm;

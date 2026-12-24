@@ -177,6 +177,17 @@ w.dac._I2C.update(chips=[{"addr": 0x4c, "chip": "pcm512x", "bound": False}, {"ad
 k = w.dac.plan_extras(uc, [{"card": "sndrpihifiberry", "channels": 2}])
 check(k["DAC_EXTRA_PROFILE"] == "pcm5122-wm8804" and k["DAC_PCM512X"] == "0x4c",
       "carte PCM5122 + WM8804 repérée sur le bus I2C : PCM5122 réveillé aussi en carte supplémentaire")
+try:                                              # PCM5122 en 0x4c : un modèle qui l'attend en 0x4d est refusé
+    w.dac.plan(mc, "justboom-both")
+    check(False, "modèle contraire aux puces repérées refusé")
+except ValueError as e:
+    check("0x4d" in str(e) and "0x4c" in str(e) and "PCM5122 (0x4c)" in str(e),
+          f"modèle contraire aux puces repérées refusé, le bon proposé ({e})")
+check(w.dac.i2c_mismatch("pcm5122-wm8804", w.dac.scan_i2c()) is None
+      and w.dac.i2c_mismatch("hifiberry-digi", w.dac.scan_i2c()) is None
+      and w.dac.i2c_mismatch("dacplus", None) is None and w.dac.i2c_mismatch("dacplus", []) is None
+      and w.dac.i2c_mismatch("pcm5102", w.dac.scan_i2c()) is None,
+      "modèles qui conviennent acceptés ; rien refusé sans puce repérée (bus éteint, carte sans I2C)")
 w.dac._I2C.update(chips=None)
 keys, _ = w.dac.plan({**mc, "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2 hw:CARD=Headphones,DEV=0:2"}, "usb", "DAC")
 check(keys["DAC_EXTRA"] == "hw:CARD=Headphones,DEV=0:2" and keys["DAC_JACK"] == "1",

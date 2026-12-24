@@ -40,35 +40,38 @@ OUT_TXT = {"analog": "analogique", "optical": "optique", "coaxial": "coaxiale", 
 
 # kind : i2s (overlay), spdif (overlay, sortie numérique), usb, hdmi, jack ; card : nom ALSA attendu (indicatif :
 # le nom réel est pris dans la détection quand la carte est là) ; channels : voies au plus
+WM = [0x3a, 0x3b]                                # WM8804 (S/PDIF) : l'une des deux adresses
+# i2c : puces que le modèle a sur le bus I2C, chacune par ses adresses possibles (comparé à la détection : un modèle
+# qui attend d'autres puces que celles de la carte branchée est refusé, son overlay ne trouverait pas sa puce)
 PROFILES = [
     {"id": "usb", "name": "Carte son USB", "kind": "usb", "overlay": "", "card": "", "outputs": ["analog"],
      "channels": 8, "note": "Voies, formats et sortie optique éventuelle lus sur la carte branchée"},
     {"id": "pcm5102", "name": "DAC I2S simple : PCM5102A, ES9023, HiFiBerry DAC, Pimoroni pHAT DAC…", "kind": "i2s",
      "overlay": "hifiberry-dac", "card": "sndrpihifiberry", "outputs": ["analog"], "channels": 2},
-    {"id": "dacplus", "name": "HiFiBerry DAC+ / DAC+ Pro / DAC2 Pro / Amp2, InnoMaker HiFi DAC (PCM5122)",
+    {"id": "dacplus", "i2c": [[0x4d]], "name": "HiFiBerry DAC+ / DAC+ Pro / DAC2 Pro / Amp2, InnoMaker HiFi DAC (PCM5122)",
      "kind": "i2s", "overlay": "hifiberry-dacplus", "card": "sndrpihifiberry", "outputs": ["analog"], "channels": 2},
     {"id": "dacplushd", "name": "HiFiBerry DAC2 HD", "kind": "i2s", "overlay": "hifiberry-dacplushd",
      "card": "sndrpihifiberry", "outputs": ["analog"], "channels": 2},
     {"id": "dac8x", "name": "HiFiBerry DAC8x (8 voies, Raspberry Pi 5)", "kind": "i2s", "overlay": "hifiberry-dac8x",
      "card": "sndrpihifiberry", "outputs": ["analog"], "channels": 8, "pi5": True},
-    {"id": "rpi-dacplus", "name": "Raspberry Pi DAC+ / DAC Pro / DigiAMP+ (ex-IQaudio)", "kind": "i2s",
+    {"id": "rpi-dacplus", "i2c": [[0x4c]], "name": "Raspberry Pi DAC+ / DAC Pro / DigiAMP+ (ex-IQaudio)", "kind": "i2s",
      "overlay": "iqaudio-dacplus", "card": "IQaudIODAC", "outputs": ["analog"], "channels": 2},
-    {"id": "justboom-dac", "name": "JustBoom DAC / Amp", "kind": "i2s", "overlay": "justboom-dac",
+    {"id": "justboom-dac", "i2c": [[0x4d]], "name": "JustBoom DAC / Amp", "kind": "i2s", "overlay": "justboom-dac",
      "card": "sndrpijustboomd", "outputs": ["analog"], "channels": 2},
-    {"id": "allo-boss", "name": "Allo Boss / Mini Boss DAC", "kind": "i2s", "overlay": "allo-boss-dac-pcm512x-audio",
+    {"id": "allo-boss", "i2c": [[0x4d]], "name": "Allo Boss / Mini Boss DAC", "kind": "i2s", "overlay": "allo-boss-dac-pcm512x-audio",
      "card": "BossDAC", "outputs": ["analog"], "channels": 2},
-    {"id": "pcm5122-wm8804", "name": "Carte I2S analogique + optique : PCM5122 (0x4c) et WM8804, les deux sorties ensemble",
+    {"id": "pcm5122-wm8804", "i2c": [[0x4c], WM], "name": "Carte I2S analogique + optique : PCM5122 (0x4c) et WM8804, les deux sorties ensemble",
      "kind": "spdif", "overlay": "hifiberry-digi", "card": "sndrpihifiberry", "outputs": ["analog", "optical"],
      "channels": 2, "pcm512x": "0x4c", "split": ["analog", "optical"],
      "note": "Le WM8804 (optique) fournit les horloges ; le PCM5122 (analogique) est réveillé à chaque démarrage du moteur"},
-    {"id": "justboom-both", "name": "JustBoom DAC + Digi : PCM5122 (0x4d) et WM8804, les deux sorties ensemble",
+    {"id": "justboom-both", "i2c": [[0x4d], WM], "name": "JustBoom DAC + Digi : PCM5122 (0x4d) et WM8804, les deux sorties ensemble",
      "kind": "spdif", "overlay": "justboom-both", "card": "sndrpijustboomb", "outputs": ["analog", "optical", "coaxial"],
      "channels": 2},
-    {"id": "hifiberry-digi", "name": "HiFiBerry Digi / Digi+ (S/PDIF optique et coaxial)", "kind": "spdif",
+    {"id": "hifiberry-digi", "i2c": [WM], "name": "HiFiBerry Digi / Digi+ (S/PDIF optique et coaxial)", "kind": "spdif",
      "overlay": "hifiberry-digi", "card": "sndrpihifiberry", "outputs": ["optical", "coaxial"], "channels": 2},
-    {"id": "hifiberry-digi-pro", "name": "HiFiBerry Digi+ Pro (S/PDIF optique et coaxial)", "kind": "spdif",
+    {"id": "hifiberry-digi-pro", "i2c": [WM], "name": "HiFiBerry Digi+ Pro (S/PDIF optique et coaxial)", "kind": "spdif",
      "overlay": "hifiberry-digi-pro", "card": "sndrpihifiberry", "outputs": ["optical", "coaxial"], "channels": 2},
-    {"id": "justboom-digi", "name": "JustBoom Digi (S/PDIF optique et coaxial)", "kind": "spdif",
+    {"id": "justboom-digi", "i2c": [WM], "name": "JustBoom Digi (S/PDIF optique et coaxial)", "kind": "spdif",
      "overlay": "justboom-digi", "card": "sndrpijustboomd", "outputs": ["optical", "coaxial"], "channels": 2},
     {"id": "allo-digione", "name": "Allo DigiOne (S/PDIF coaxial)", "kind": "spdif", "overlay": "allo-digione",
      "card": "sndallodigione", "outputs": ["coaxial"], "channels": 2},
@@ -171,6 +174,24 @@ def _detect(txt, conf):
         c["fits"] = [p["id"] for p in PROFILES if p["kind"] == c["kind"] and (p["card"] == cid or p["kind"] == "usb")]
         out.append(c)
     return out
+
+
+def i2c_mismatch(profile, chips):
+    """Pourquoi ce modèle ne convient pas aux puces repérées sur le bus I2C (texte), ou None s'il convient ou qu'on ne
+    peut pas le savoir (bus éteint, aucune puce audio vue : carte sans I2C comme un PCM5102A)."""
+    req = (BY_ID.get(profile) or {}).get("i2c")
+    if not req or not chips:
+        return None
+    seen = {c["addr"] for c in chips}
+    missing = [r for r in req if not seen & set(r)]
+    if not missing:
+        return None
+    def name(addrs):
+        return "WM8804" if set(addrs) <= set(WM) else "PCM512x en " + " ou ".join(f"0x{a:02x}" for a in addrs)
+    have = ", ".join(("WM8804" if c["addr"] in WM else f"PCM512x en 0x{c['addr']:02x}") for c in chips)
+    sid, _ = suggest(chips)
+    tip = f" : choisir « {BY_ID[sid]['name']} »" if sid and sid != profile else ""
+    return (f"ce modèle attend {', '.join(name(r) for r in missing)} ; la carte branchée a {have}{tip}")
 
 
 def card_of(device):
@@ -341,7 +362,7 @@ def set_outputs(conf):
 
 def summary(conf):
     """Réglage actuel, cartes présentes, cartes courantes, carte I2S repérée sur le bus I2C."""
-    cards = detect(conf)
+    cards, chips = detect(conf), scan_i2c()
     cur = card_of(conf.get("DAC_DEVICE", ""))
     present = next((c for c in cards if c["id"] == cur), None)
     prof = conf.get("DAC_PROFILE") or _guess_profile(conf, present)
@@ -362,7 +383,7 @@ def summary(conf):
             "split": split, "profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
             "overlay": conf.get("DAC_OVERLAY", ""), "channels": conf.get("RX_CHANNELS", "2"), "card": cur,
             "present": bool(present), "current": present, "cards": cards,
-            "profiles": [{k: v for k, v in p.items()} for p in PROFILES], "out_txt": OUT_TXT,
+            "profiles": [{**p, "unfit": i2c_mismatch(p["id"], chips)} for p in PROFILES], "out_txt": OUT_TXT,
             **_i2s_hint(cards)}
 
 
@@ -388,6 +409,10 @@ def plan(conf, profile, card=None, channels=None):
     p = BY_ID.get(profile)
     if not p:
         raise ValueError("carte inconnue")
+    if p["kind"] in ("i2s", "spdif"):
+        why = i2c_mismatch(profile, scan_i2c())
+        if why:
+            raise ValueError(why)
     cards = {c["id"]: c for c in detect(conf)}
     if p["kind"] in ("usb", "hdmi", "jack"):
         if card is None:
@@ -466,8 +491,10 @@ def plan_extras(conf, extras):
         if c["kind"] in ("i2s", "spdif"):
             if mkind in ("i2s", "spdif") or xprof:
                 raise ValueError("une seule carte I2S à la fois : le Pi n'a qu'un bus I2S")
-            sug = suggest(scan_i2c())[0]
-            fits = sorted(c.get("fits") or [], key=lambda f: bool(BY_ID[f].get("pcm512x")))   # sans puce à réveiller d'abord
+            chips = scan_i2c()
+            sug = suggest(chips)[0]
+            fits = sorted((f for f in c.get("fits") or [] if not i2c_mismatch(f, chips)),
+                          key=lambda f: bool(BY_ID[f].get("pcm512x")))   # sans puce à réveiller d'abord
             xprof = (conf.get("DAC_EXTRA_PROFILE") if conf.get("DAC_EXTRA_PROFILE") in fits else
                      sug if sug in fits else fits[0] if fits else "")
         total += ch
