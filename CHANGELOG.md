@@ -39,6 +39,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - CI : shellcheck, cppcheck, ruff, moteur et tests du son sous AddressSanitizer et UBSan, JavaScript des pages,
   mises à jour (faux GitHub), mise à niveau des réglages depuis chaque version publiée, page dans un navigateur sans
   écran (ordinateur et téléphone).
+- Charge du traitement du son mesurée en CI (instructions par période sous callgrind, comparées à une référence).
 - `tools/soak.py` : écoute longue sur le Pi, une source toutes les minutes (VBAN réel, Loopback, les deux, silence),
   xruns, mémoire, charge et température relevés toutes les 5 s, bilan à la fin.
 

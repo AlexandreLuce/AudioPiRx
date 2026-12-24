@@ -327,12 +327,18 @@ gcc -O2 -Wall -o test_dsp engine/test_dsp.c -lm && ./test_dsp     # filtres, mat
 python3 tests/test_web.py                                         # réglages de la page web
 python3 tests/test_api.py                                         # page de bout en bout : adresses, refus, accès
 python3 tests/test_engine.py ./audiopirx-engine ./audiopirx-vban  # moteur de bout en bout (Linux)
+python3 tests/test_api.py --frontal                               # la même chose à travers le frontal (Linux)
+python3 tests/test_bench.py                                       # charge du son : temps, instructions (valgrind)
 ```
 
 La CI GitHub compile le moteur et la source VBAN avec `-Wall -Wextra -Werror` et lance ces tests à chaque envoi.
 `test_engine.py` remplace le DAC par une sortie ALSA « file » vers un tube cadencé en temps réel et dépose le son
 dans les anneaux VBAN et Sendspin : sortie au bit près, mixage A + B (+ C si `snd-aloop` est chargé), changement de
 source, DAC absent puis apparu, chien de garde.
+`test_bench.py` compte sous callgrind les instructions d'une période (256 trames) dans le cas simple et dans le plus
+lourd que la page permette (4 zones à 3 sources, égaliseurs, filtre, écho, réverbération, 8 voies LR8) : un nombre
+indépendant de la machine, comparé à `engine/bench_reference.txt` (échec au-delà de +10 %). Sur le Pi lui-même,
+`gcc -O3 -fno-math-errno -mcpu=native -o bench_dsp engine/bench_dsp.c -lm && ./bench_dsp` donne la part du temps réel.
 
 ---
 

@@ -124,7 +124,9 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   AddressSanitizer + UBSan, fuites comprises (UBSan seul sur le Pi : ASan ne tourne pas avec son noyau). A trouvé : une
   source bien trop en avance ramenée à sa réserve d'un saut franc (clic), désormais par un fondu enchaîné de 2 ms ; de
   même pour une période jetée sur une carte supplémentaire.
-- **P3 — Mesure de charge en CI** (temps de calcul par période, pour repérer une régression).
+- ~~**P3 — Mesure de charge en CI**~~ Fait : `engine/bench_dsp.c` (mélange, égaliseurs, filtre, effets, matrice ;
+  cas simple et cas le plus lourd), instructions par période comptées sous callgrind et comparées à
+  `engine/bench_reference.txt` (`tests/test_bench.py`, +10 % au plus). Reste : la part du temps réel sur le Pi 3.
 
 ### Exploitation et publication
 
