@@ -3,6 +3,8 @@ Description=AudioPiRx : frontal de la page web (port 80, mot de passe, sessions 
 # Démarré et arrêté avec la page (qui le demande) : jamais seul, ni avec une version d'avant lui (retour en arrière)
 BindsTo=audiopirx-web.service
 After=audiopirx-web.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 User=audiopirx-page
@@ -16,6 +18,8 @@ Environment=AUDIOPIRX_WEB_PORT=80
 Environment=AUDIOPIRX_WEB_HOSTS=
 Environment=AUDIOPIRX_WEB_SOCKET=/run/audiopirx-web/api.sock
 Environment=AUDIOPIRX_AUTH=/var/lib/audiopirx-page/web-auth.json
+# Page d'une version d'avant (retour en arrière) : elle tient elle-même le port 80, le frontal ne démarre pas
+ExecCondition=/bin/grep -qs ^Environment=AUDIOPIRX_WEB_SOCKET= /etc/systemd/system/audiopirx-web.service
 ExecStart=/usr/bin/python3 /opt/audiopirx-web/audiopirx_front.py
 # Chien de garde : le frontal s'interroge lui-même sur le port ; plus de réponse pendant 60 s -> relancé
 Type=notify
