@@ -66,7 +66,10 @@ def level_loop():                                       # relevé « frais » : 
             pass
         with open(P("level.tmp"), "w", encoding="utf-8") as f:
             json.dump(LEVEL, f)
-        os.replace(P("level.tmp"), P("level"))
+        try:
+            os.replace(P("level.tmp"), P("level"))
+        except PermissionError:                          # Windows : la page est en train de le lire ; au tour suivant
+            pass
         stop.wait(1.0)
 
 
@@ -272,6 +275,20 @@ def console(page, errs, width):
     g = [(s, m) for _, s, m in siren]
     check(g[0] == (1, "hold") and g.count((1, "hold")) == 2 and g[-1][0] == 0 and siren[0][0] - t0 < 0.25,
           f"sirène : tenue, renouvelée, relâchée ({len(g)} demandes)")
+    led = page.locator('#mz1 [data-sat]')                          # LED de saturation de la zone 1, éteinte au départ
+    zi, seen = LEVEL["zones"][0], []
+    seen.append((led.get_attribute("data-s") or "", led.locator("i.on, i.hold").count()))
+    for k, v in (("held", 3), ("sat", [7, 0])):
+        zi[k] = v
+        try:
+            page.wait_for_selector('#mz1 [data-sat] i.' + ("hold" if k == "held" else "on"), timeout=4000)
+        except Exception:                                          # signalée par la vérification qui suit
+            pass
+        seen.append((led.get_attribute("data-s"), led.locator("i.on" if k == "sat" else "i.hold").count()))
+    page.wait_for_timeout(2200)
+    seen.append((led.get_attribute("data-s"), led.locator("i.on, i.hold").count()))
+    zi.update(held=0, sat=[0, 0])
+    check(seen == [("", 0), ("lim", 2), ("sat", 1), ("", 0)], f"LED de saturation : orange (limiteur), rouge à gauche seule, puis éteinte {seen}")
     page.click("#limBtn")
     page.wait_for_timeout(200)
     check(eq()["lim_on"] == 1 and page.locator("#limGr").is_visible(), "limiteur : allumé, réduction affichée")

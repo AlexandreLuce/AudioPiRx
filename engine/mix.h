@@ -34,6 +34,7 @@ typedef struct {
     double  g[MIX_NS];                                /* gains linéaires en cours */
     toneb_t t[MIX_NS][TONE_NB];                       /* correcteurs en cours */
     double  fs;
+    unsigned long sat[2];                             /* échantillons du mélange au-delà de la pleine échelle (G, D) */
 } mixz_t;
 
 static inline double mix_lin(double db) { return db <= MIX_OFF_DB ? 0.0 : pow(10.0, db / 20.0); }
@@ -180,6 +181,8 @@ static inline int mix_run(mixz_t *m, int32_t *a, const int32_t *b, const int32_t
             }
         }
         for (i = 0; i < len; i++) {
+            m->sat[0] += fabs(acc[0][i]) > 2147483648.0;
+            m->sat[1] += fabs(acc[1][i]) > 2147483648.0;
             a[2 * (off + i)] = mix_sat(acc[0][i]);
             a[2 * (off + i) + 1] = mix_sat(acc[1][i]);
         }

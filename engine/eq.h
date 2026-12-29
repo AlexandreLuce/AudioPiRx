@@ -296,7 +296,9 @@ typedef struct {
     dly_t      dly;                       /* délai analogique */
     fx_t       fx;                        /* écho et réverbération */
     lim_t      lim;                       /* limiteur */
+    int        prot;                      /* un traitement modifie le son : limiteur en service, bouton éteint ou non */
     double     lim_gr;                    /* plus forte réduction du limiteur (0 à 1) depuis le dernier relevé */
+    unsigned long sat[2];                 /* échantillons saturés, limiteur pas encore en place (G, D) */
     unsigned long blown;                  /* remises à zéro après une valeur non finie */
 } eqp_t;
 
@@ -341,6 +343,7 @@ static inline void eq_reset(eqp_t *p)
     memset(&p->sir, 0, sizeof p->sir);
     p->sir.gate = i;
     p->dly.act = p->fx.eact = p->fx.ract = 0;
+    p->prot = 0;
     lim_init(&p->lim, p->fs, p->tgt.lim_on);
 }
 
@@ -390,7 +393,14 @@ static inline int eq_active(const eqp_t *p)
     const eq_t *t = &p->tgt;
     return p->mix > 0.0 || p->gmix > 0.0 || p->fu[0].mix > 0.0 || p->fu[1].mix > 0.0 || (t->eq_on && !t->bypass) ||
            (t->geq_on && !t->geq_bypass) || (t->flt_on && (!t->flt_bypass || !t->flt2_bypass)) || sir_want(&p->sir, t) ||
-           dly_active(&p->dly, t) || fx_active(&p->fx, t) || lim_active(&p->lim, t);
+           dly_active(&p->dly, t) || fx_active(&p->fx, t) || lim_active(&p->lim, t->lim_on);
+}
+
+/* Un traitement (limiteur et sirène à part) est en service. */
+static inline int eq_wanted(const eq_t *t)
+{
+    return (t->eq_on && !t->bypass) || (t->geq_on && !t->geq_bypass) || (t->flt_on && (!t->flt_bypass || !t->flt2_bypass)) ||
+           dly_want(t) || fx_send(t, t->echo_level) > 0.0 || fx_send(t, t->rev_level) > 0.0;
 }
 
 /* Biquad sur une tranche des deux voies, en place, états dans les registres. Les deux voies sont calculées ensemble :
@@ -485,6 +495,17 @@ static inline int eq_states_quiet(eqp_t *p)
     return 1;
 }
 
+/* Échantillon traité -> int32 : m, part du limiteur (1 : crêtes déjà tenues ; 0 : saturation douce). */
+static inline int32_t eq_out(double v, double m)
+{
+    double s;
+    if (fabs(v) <= MIX_KNEE)
+        return (int32_t)lrint(v);
+    s = mix_sat(v);
+    s += (dsp_clamp(v, -2147483647.0, 2147483647.0) - s) * m;
+    return (int32_t)lrint(s);
+}
+
 /* Au plus EQ_BLK trames : égaliseurs par tranches de EQ_SUB trames, filtres, sirène, délai, écho, réverbération,
  * limiteur. Silence qui arrive (trames nulles), filtres éteints, sirène muette et effets sans traîne : rien n'est
  * calculé, le silence reste exact. */
@@ -495,7 +516,8 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
     const long wmax = (long)(EQ_WARM * p->fs);
     const eq_t *t = &p->tgt;
     double y[2][EQ_BLK];
-    int i, j, s0, mod = 0, silent = 1, bad = 0;
+    int i, j, s0, mod = 0, silent = 1, bad = 0, lim;
+    double m0, m1;
 
     for (i = 0; i < 2 * n; i++)
         if (buf[i]) {
@@ -503,12 +525,14 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
             break;
         }
     if (silent && !sir_want(&p->sir, t) && !p->dly.act && !fx_running(&p->fx) &&
-        (!lim_active(&p->lim, t) || lim_quiet(&p->lim)) && eq_states_quiet(p)) {
+        (!lim_active(&p->lim, t->lim_on) || lim_quiet(&p->lim)) && eq_states_quiet(p)) {
         p->fx.esil = fx_send(t, t->echo_level) > 0.0;   /* au premier son : envois en place, limiteur déjà en service */
         p->fx.rsil = fx_send(t, t->rev_level) > 0.0;
         p->dly.dsil = dly_want(t);
-        if (p->lim.mix != t->lim_on)
-            lim_init(&p->lim, p->fs, t->lim_on);
+        p->prot = (p->prot || p->fx.esil || p->fx.rsil || p->dly.dsil) && eq_wanted(t);
+        lim = t->lim_on || p->prot;
+        if (p->lim.mix != lim)
+            lim_init(&p->lim, p->fs, lim);
         return 0;
     }
     for (i = 0; i < n; i++) {
@@ -570,8 +594,11 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
         mod |= echo_block(&p->fx, t, p->fs, y[0], y[1], n, silent && !p->dly.act);
         mod |= rev_block(&p->fx, t, p->fs, y[0], y[1], n, silent && !p->dly.act && !p->fx.eact);
     }
-    if (lim_active(&p->lim, t)) {
-        p->lim_gr = fmax(p->lim_gr, lim_block(&p->lim, t->lim_on, p->fs, y[0], y[1], n));
+    p->prot = mod;
+    lim = t->lim_on || mod;
+    m0 = p->lim.mix;
+    if (lim_active(&p->lim, lim)) {
+        p->lim_gr = fmax(p->lim_gr, lim_block(&p->lim, lim, t->lim_on ? LIM_CEIL : LIM_SAFE, p->fs, y[0], y[1], n));
         mod = 1;
     } else
         p->lim.warm = 0;
@@ -585,9 +612,15 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
         p->blown++;
         return 1;
     }
-    for (i = 0; i < n; i++) {                        /* saturation douce au-dessus de -1 dBFS (mix.h) */
-        buf[2 * i] = mix_sat(y[0][i] * 2147483648.0);
-        buf[2 * i + 1] = mix_sat(y[1][i] * 2147483648.0);
+    /* limiteur en place : ses crêtes sont déjà tenues, le son sort tel quel ; pendant son entrée ou sa sortie en fondu,
+     * la saturation douce au-dessus de -1 dBFS (mix.h) prend le relais, dosée de même */
+    m1 = p->lim.mix;
+    for (i = 0; i < n; i++) {
+        const double m = m0 == m1 ? m1 : m0 + (m1 - m0) * ((i + 1.0) / n);
+        p->sat[0] += fabs(y[0][i]) > 1.0;
+        p->sat[1] += fabs(y[1][i]) > 1.0;
+        buf[2 * i] = eq_out(y[0][i] * 2147483648.0, m);
+        buf[2 * i + 1] = eq_out(y[1][i] * 2147483648.0, m);
     }
     return 1;
 }

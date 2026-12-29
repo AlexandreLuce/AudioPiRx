@@ -4,7 +4,7 @@ sur le bloc avec numpy, moyenne des voisines sinon), volume en rampe. Sans rése
 
     python3 tests/test_sendspin.py
 """
-import os, struct, sys, types
+import os, struct, sys, time, types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "sendspin"))
@@ -50,7 +50,8 @@ p.rate, p.volume, p.muted, p.gain, p.last, p.fadein, p.bus = 48000, 100, False, 
 A = 400_000_000
 blk = bytearray(struct.pack("<2i", A, -A) * 480)
 
-p._put(bytearray(blk))
+p.faded = 0
+p._put(p._shape(bytearray(blk)))
 check(frames(p.bus.data) == [(A, -A)] * 480 and p.last == (A, -A), "bloc à 100 % : intact au bit près")
 
 e = int(ss.EDGE_S * p.rate)
@@ -61,8 +62,12 @@ check(len(gap) == 500 and all(x > y for x, y in zip([A] + dec, dec)) and dec[-1]
       f"trou dans le flux : descente de {e} trames depuis la dernière, puis silence")
 check(p.last == (0, 0), "après un trou : plus de dernière trame (un second trou est un silence pur)")
 
-p.fadein, p.bus = True, Bus()
 p._put(bytearray(blk))
+cut = [f for k in (50, 1, 300) for f in frames(p._gap(k))]
+check(cut[:351] == gap[:351], "fondu de sortie étalé sur plusieurs dépôts : le même que d'un seul coup")
+
+p.fadein, p.bus = True, Bus()
+p._put(p._shape(bytearray(blk)))
 out = frames(p.bus.data)
 ramp = [l for l, _ in out[:e]]
 check(ramp[0] == 0 and all(x < y for x, y in zip(ramp, ramp[1:])) and out[e:] == [(A, -A)] * (480 - e) and not p.fadein,
@@ -86,17 +91,74 @@ else:                                                    # sinus de 10 kHz : le 
         out, src, m = frames(g), frames(sine), n + (1 if plus else -1)
         err = 0.0
         for k, (l, r) in enumerate(out):                 # amplitude (sinus et cosinus : module constant) et phase attendue
-            u = min(1.0, max(0.0, (k - 17) / (m - 35)))
+            u = min(1.0, max(0.0, (k - (n - ss.GL_LEN) // 2 + 1) / (ss.GL_LEN + (2 if plus else 0))))   # au milieu du bloc
             pos = k - (0.5 - 0.5 * math.cos(math.pi * u)) * (1 if plus else -1)
             err = max(err, abs(l / 256 / 4e6 - math.sin(w * pos)), abs(r / 256 / 4e6 - math.cos(w * pos)))
-        check(isinstance(g, bytearray) and len(out) == m and out[:17] == src[:17] and out[-17:] == src[-17:] and 20 * math.log10(err) < -80,
+        check(isinstance(g, bytearray) and len(out) == m and out[:88] == src[:88] and out[-88:] == src[-88:] and 20 * math.log10(err) < -80,
               f"trame {'ajoutée' if plus else 'retirée'} par glissement : bords intacts, écart de {20 * math.log10(err):.0f} dB à 10 kHz")
+    big, t0 = bytearray(2400 * 8), time.process_time()
+    for _ in range(100):
+        ss.nudge(big, False)
+    dt = (time.process_time() - t0) * 10
+    check(dt < 8, f"glissement d'un bloc de 25 ms à 96 kHz : {dt:.2f} ms de calcul")   # 30 ms autrefois : le dépôt ne suivait plus
     p.fadein, p.bus = True, Bus()
-    p._put(ss.nudge(bytearray(sine), True))              # à la reprise après un trou : fondu et glissement ensemble
+    p._put(p._shape(ss.nudge(bytearray(sine), True)))              # à la reprise après un trou : fondu et glissement ensemble
     check(len(p.bus.data) == len(sine) + 8 and frames(p.bus.data)[0] == (0, 0), "glissement puis fondu d'entrée : bloc modifiable")
 
+# Ligne du temps : blocs de 25 ms à 96 kHz (heures arrondies à la µs), dépôts irréguliers (0,5 à 30 ms) : à chaque
+# instant, les trames dues et elles seules ; puis un trou, un saut en arrière, la fin
+import collections, random  # noqa: E402
+random.seed(4)
+FR = 1e6 / 96000
+N = 2400
+
+
+def player():
+    q = object.__new__(ss.Player)
+    q.rate, q.volume, q.muted, q.gain, q.last, q.fadein, q.faded, q.bus = 96000, 100, False, 1.0, (0, 0), False, 0, Bus()
+    q.queue, q.wt, q.cur, q.pos, q.quiet_us, q.stats = collections.deque(), None, None, 0, 0.0, collections.Counter()
+    return q
+
+
+def tone(a):                                             # compteur sur 24 bits : chaque trame se reconnaît
+    return bytearray(struct.pack(f"<{2 * N}i", *(v for i in range(a, a + N) for v in ((100000 + i) << 8, -(100000 + i) << 8))))
+
+
+q = player()
+T0 = 1_000_000
+q.queue.extend((round(T0 + k * N * FR) + random.choice((-1, 0, 1)), tone(k * N)) for k in range(80))
+now, worst = T0 - 7000.0, 0.0
+while now < T0 + 1_900_000:
+    now += random.choice((500, 4000, 4200, 9000, 30000))
+    q._deposit(now)
+    if now > T0:
+        worst = max(worst, abs(len(q.bus.data) / 8 * FR - (now - T0)))
+out = frames(q.bus.data)
+check(all(f == ((100000 + i) << 8, -(100000 + i) << 8) for i, f in enumerate(out)) and worst < 25 and not q.stats["resyncs"],
+      f"dépôt juste à temps : {len(out)} trames intactes, réserve juste à {worst:.0f} µs près")
+end = q.wt
+q.queue.clear()                                          # saut dans le morceau : la suite reprend 80 ms plus tard
+q.cur = None
+q.queue.append((round(end + 80000), tone(0)))
+for _ in range(60):
+    now += 4000
+    q._deposit(now)
+new = frames(q.bus.data)[len(out):]
+i0 = next(i for i, f in enumerate(new) if i > 400 and f != (0, 0))
+step = max(abs(b[0] - a[0]) for a, b in zip([out[-1]] + new, new))
+check(abs(i0 - 0.08 * 96000) <= 2 and step < out[-1][0] / 90 and all(f == (0, 0) for f in new[192:i0]),
+      f"trou de 80 ms : silence exact ({i0 / 96:.1f} ms), le bloc à son heure, fondus sans marche")
+q.queue.append((round(q.wt - 60000), tone(0)))           # bloc déjà passé en entier : jamais joué en retard
+n0 = q.stats["late"]
+q._deposit(now + 4000)
+check(q.stats["late"] == n0 + 1 and q.cur is None, "bloc dont l'heure est passée : écarté")
+for _ in range(300):
+    now += 4000
+    q._deposit(now)
+check(q.wt is None and frames(q.bus.data)[-1] == (0, 0), "plus rien à jouer : silence pendant 1 s, puis anneau en attente")
+
 p.volume, p.bus, p.gain = 50, Bus(), 1.0
-p._put(bytearray(blk))
+p._put(p._shape(bytearray(blk)))
 out = [l for l, _ in frames(p.bus.data)]
 check(out[0] <= A and all(x >= y for x, y in zip(out, out[1:])) and out[-1] >= A * p._target_gain() - 1
       and out[0] - out[-1] > A * (1 - p._target_gain()) / 4,

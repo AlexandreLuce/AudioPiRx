@@ -6,6 +6,28 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Nouveautés
+
+- **LED de saturation** au-dessus du fader master de chaque zone (gauche et droite) : orange quand le limiteur retient
+  une crête, rouge quand le son a dépassé la pleine échelle et a été arrondi.
+- **Page épurée** : textes d'explication retirés de la Console, des en-têtes de cartes et du catalogue ; les aides
+  s'ouvrent d'un appui sur une icône, les détails d'un plugin se lisent au survol.
+
+### Corrections
+
+- **Son traité sans distorsion de dépassement** : égaliseurs, filtres, délai, écho et réverbération peuvent monter le son
+  au-dessus de la pleine échelle ; l'arrondi doux le déformait alors (environ 8 % avec écho et réverbération sur un
+  morceau fort). Le limiteur se met désormais en service tout seul dès qu'un traitement agit, à -0,1 dBFS ; le bouton
+  de la Console abaisse son plafond à -1 dBFS et l'étend au son non traité. Un son traité arrive 1,3 ms plus tard ;
+  sans traitement, rien ne change (au bit près, sans retard).
+- **Lecteur Sendspin 1.3.0** : son déposé en continu, à l'instant exact, au lieu de blocs de 25 ms. Le moteur prenait ces
+  à-coups pour une dérive d'horloge et corrigeait sans cesse la vitesse du son, ce qui s'entendait. Réserve fixe de
+  60 ms, silence déposé entre deux sons proches, trous en fondus de 2 ms. Le rattrapage d'une trame prenait 30 ms de
+  calcul par bloc de 25 ms à 96 kHz : le lecteur ne suivait plus et le son manquait par instants ; il en prend 2.
+- **Flux partagé** : l'en-tête est écrit d'un seul tenant. Le moteur pouvait lire une position à moitié écrite, d'où de
+  fausses coupures et des sources « arrêtées » un instant.
+- Une source qui disparaît en plein son s'éteint en fondu de 2 ms.
+
 ## 0.3.0 — 29 décembre 2026
 
 ### Nouveautés

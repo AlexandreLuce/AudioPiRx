@@ -299,7 +299,10 @@ class Writer:
         wr.close()
 
     Le verrou de séquence reste pair : la position (32 bits alignés) est écrite en dernier, d'un seul mot, après les
-    échantillons ; le moteur lit les trames bien après leur écriture (sa réserve), elles sont alors visibles."""
+    échantillons ; le moteur lit les trames bien après leur écriture (sa réserve), elles sont alors visibles.
+    Les champs relus en marche passent par des vues typées (memoryview.cast : une seule écriture par mot), jamais par
+    struct.pack_into, qui met la zone à zéro puis écrit octet par octet : le moteur lisait parfois une position
+    ou un état à moitié écrits, et coupait le son."""
 
     def __init__(self, path, rate, channels=2, frames=1 << 18):
         self.path, self.rate, self.channels, self.capacity = path, int(rate), int(channels), int(frames)
@@ -325,6 +328,8 @@ class Writer:
         now = time.monotonic_ns()
         _VAR.pack_into(self._mm, 40, 0, 0, now, now, STALL, 0, 0, os.getpid())
         struct.pack_into("<q", self._mm, 80, time.time_ns())
+        self._hdr = memoryview(self._mm)[:HDR]
+        self._w32, self._w64 = self._hdr.cast("I"), self._hdr.cast("q")
         os.replace(tmp, path)
 
     def write(self, data):
@@ -343,13 +348,15 @@ class Writer:
         self.wpos = (self.wpos + n) & M32
         self.state = RUNNING
         now = time.monotonic_ns()
-        struct.pack_into("<qqI", self._mm, 48, now, now, RUNNING)
-        _SEQ.pack_into(self._mm, 44, self.wpos)          # position en dernier
+        self._w64[6] = self._w64[7] = now                # octets 48 et 56 : heure du son, signe de vie
+        self._w32[16] = RUNNING                          # octet 64
+        self._w32[11] = self.wpos                        # octet 44 : position en dernier
 
     def heartbeat(self, state=None):
         if state is not None:
             self.state = state
-        struct.pack_into("<qI", self._mm, 56, time.monotonic_ns(), self.state)
+        self._w64[7] = time.monotonic_ns()
+        self._w32[16] = self.state
 
     def close(self):
         try:
@@ -357,6 +364,8 @@ class Writer:
             os.unlink(self.path)
         except (OSError, ValueError):
             pass
+        for v in (self._w32, self._w64, self._hdr):
+            v.release()
         try:
             self._mm.close()
         except (BufferError, ValueError):

@@ -185,7 +185,8 @@ EQ["sir_attack"] = ("SIR_ATTACK", 1, 2000, 5.0)
 EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
 EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
 EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
-# Limiteur : dernier traitement de chaque zone, plafond de -1 dBFS ; éteint par défaut (il retarde le son de 1,3 ms)
+# Limiteur : dernier traitement de chaque zone. Éteint, il protège quand même le son traité (-0,1 dBFS) ; allumé, il
+# agit sur tous les sons, à -1 dBFS (1,3 ms de retard)
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
 EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)

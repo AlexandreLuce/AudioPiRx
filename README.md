@@ -43,9 +43,10 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   clic), chacune avec son niveau et son **correcteur graves / médiums / aigus** (100 Hz, 1 kHz, 10 kHz, ±12 dB), un
   fader master gradué en dB, des vumètres et la sourdine ; égaliseurs, filtres, sirène, délai et écho en boutons
   rotatifs et faders, en service zone par zone (« Traitements »), avec trois préréglages (cinq pour l'écho)
-  enregistrés d'un appui sur Rec. **Limiteur** par zone (plafond à -1 dBFS, 1,3 ms d'avance, bouton de la console).
+  enregistrés d'un appui sur Rec. **Limiteur** par zone (plafond à -1 dBFS, 1,3 ms d'avance, bouton de la console), toujours en service quand un traitement agit, et LED de
+  saturation au-dessus du fader master.
   Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en 10 ms, source
-  retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage quand le limiteur est éteint. Transitions sans clic :
+  retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage quand aucun traitement ni limiteur n'agit. Transitions sans clic :
   changement de source d'une zone en fondu (l'ancienne descend, la nouvelle entre quand sa réserve est prête), son
   qui manque ou qui reprend en fondus de 2 ms, arrêt du moteur en fondu de 5 ms.
 - 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
@@ -257,7 +258,8 @@ paquets Debian d'un plugin hors catalogue doivent figurer dans une liste connue 
 plugin hors catalogue (`PLUGIN_URL_INSTALL=0` dans `/etc/default/audiopirx`) ; la rouvrir demande le mot de passe.
 Égaliseurs, filtres et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Traitements » est
 allumé, tant que leur plugin est activé. Chaîne : paramétrique, 10 bandes, deux filtres, sirène, délai, écho,
-réverbération, puis le limiteur (bouton de la console, sans plugin). Un traitement éteint ne coûte rien et ne touche
+réverbération, puis le limiteur (à -0,1 dBFS dès qu'un traitement agit, à -1 dBFS et sur tous les sons avec le bouton de la
+console). Un traitement éteint ne coûte rien et ne touche
 pas au son. La sirène ne sonne que sur un geste : elle se tait seule si la page ou la surface MIDI disparaît.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
 flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux

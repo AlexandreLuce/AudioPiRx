@@ -185,7 +185,7 @@ près entre deux rattrapages. À faire :
 Fait : lecteur `sendspin/audiopirx_sendspin.py` (aiosendspin, rôle player), PCM à la fréquence du moteur, dépôt
 juste à temps dans `/run/audiopirx-sendspin/audio` lu directement par le moteur, volume et sourdine de Music
 Assistant, appairage depuis l'onglet Statut ; joué depuis Music Assistant sur le Pi 3. À faire : synchronisation
-avec d'autres lecteurs Sendspin, réserve minimale de 25 ms à affiner, FLAC si le réseau est faible.
+avec d'autres lecteurs Sendspin, FLAC si le réseau est faible.
 
 ## 6. Spotify Connect (librespot)
 

@@ -11,8 +11,11 @@ Le service joue le rôle Sendspin « player » (player@v1) avec aiosendspin, la 
   « juste à temps » : à son heure de sortie moins le retard du moteur (sa réserve pour cette source + le tampon de
   la carte, lus dans /dev/shm/audiopirx-level). Le moteur lit l'anneau directement, sans Loopback : le son sort
   à l'heure voulue, synchronisé avec les autres lecteurs du groupe ;
+- le dépôt est régulier : toutes les 4 ms, les trames dues et elles seules, même au milieu d'un bloc. Un bloc de 25 ms
+  déposé d'un coup faisait osciller la réserve du moteur, qui la « corrigeait » sans cesse en déformant le son ;
 - la ligne du temps reste continue : un écart de plus de 250 µs est rattrapé d'une trame par bloc, par un
-  glissement fin (sans saut ni perte d'aigus), un écart de plus de 20 ms (saut, pause du serveur) remet la ligne à l'heure ;
+  glissement fin (sans saut ni perte d'aigus) ; un trou (saut dans le morceau, changement de piste, pause) est rempli de
+  silence, avec un fondu de 2 ms de part et d'autre, et le bloc suivant part à son heure ;
 - le volume et la sourdine de Music Assistant sont appliqués ici, avec une rampe (son intact à 100 %) ;
 - il publie son état dans /dev/shm/audiopirx-sendspin.json et lit les demandes d'appairage de la page web dans
   /run/audiopirx-web/sendspin-cmd.
@@ -20,6 +23,7 @@ Le service joue le rôle Sendspin « player » (player@v1) avec aiosendspin, la 
 import array
 import asyncio
 import collections
+import functools
 import json
 import logging
 import os
@@ -45,7 +49,7 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopirx-sendspin"))
 BUS_PATH = os.environ.get("AUDIOPIRX_SENDSPIN_BUS", "/run/audiopirx-sendspin/audio")
@@ -59,8 +63,10 @@ EDGE_S = 0.002                  # trou dans le flux : fondus de 2 ms de part et 
 IDLE_S = 0.2                    # rien à jouer : réveil au premier bloc reçu, sinon pour le signe de vie du bus
 RESYNC_US = 20000               # écart au-delà duquel la ligne du temps est remise à l'heure
 NUDGE_US = 250                  # écart rattrapé d'une trame par bloc
-DEFAULT_LEAD_MS = 25.0 + 8.0    # retard du moteur si son relevé manque (réserve Sendspin + tampon de la carte)
-LATE_DROP_US = 50000            # bloc dont l'heure est passée de plus de 50 ms : abandonné
+RESERVE_MS = 60.0               # réserve du moteur pour Sendspin (SENDSPIN_MIN_MS), si son relevé manque
+DEFAULT_LEAD_MS = RESERVE_MS + 8.0   # et le tampon de la carte
+LATE_US = 20000                 # premier bloc en retard : au plus 20 ms gardées, le reste n'est plus à l'heure
+TAIL_S = 1.0                    # plus rien à jouer : silence déposé ce temps-là, puis anneau en attente
 RAMP_S = 0.02                   # rampe de volume
 
 log = logging.getLogger("audiopirx-sendspin")
@@ -181,23 +187,41 @@ def _taps():
 TAPS = _taps() if np is not None else None
 
 
-def glide(pcm, add):
-    """Une trame de plus ou de moins, répartie en douceur sur tout le bloc (ses 17 premières et dernières trames ne
-    changent pas) : ni saut ni perte d'aigus. Grille 24 bits du flux commun."""
-    x = np.frombuffer(bytes(pcm), "<i4").reshape(-1, 2)
-    n, m = len(x), len(x) + (1 if add else -1)
+GL_LEN = 1024                   # trames d'un glissement, comme engine/glide.h
+
+
+@functools.lru_cache(maxsize=8)
+def _plan(n, add):
+    """Coefficients d'un glissement de n trames, calculés une fois : chaque trame sortie est la somme pondérée de 33 trames
+    d'entrée voisines."""
+    m = n + (1 if add else -1)
     k = np.arange(m, dtype=np.float64)
-    u = np.clip((k - 17) / (m - 35), 0.0, 1.0)
-    pos = k - (0.5 - 0.5 * np.cos(np.pi * u)) * (1 if add else -1)
-    i = np.floor(pos).astype(np.int64)
-    f = (pos - i) * 256
+    d = (0.5 - 0.5 * np.cos(np.pi * (k + 1) / (m + 1))) * (-1 if add else 1)      # 0 -> une trame, départ et arrivée en douceur
+    i = np.clip(np.floor(d), -1 if add else 0, 0 if add else 1).astype(np.int64)
+    f = (d - i) * 256
     j = np.minimum(f.astype(np.int64), 255)
-    f = (f - j)[:, None]
-    c = TAPS[j] + (TAPS[j + 1] - TAPS[j]) * f
-    src = x[np.clip(i[:, None] + np.arange(-15, 17), 0, n - 1)]            # trames voisines de chaque position
-    y = np.clip(np.rint(np.einsum("ij,ijk->ik", c, src) / 256), -8388608, 8388607).astype(np.int64) * 256
-    y[:17], y[-17:] = x[:17], x[-17:]
-    return bytearray(y.astype("<i4").tobytes())                            # modifiable : fondus et volume sur place
+    c = TAPS[j] + (TAPS[j + 1] - TAPS[j]) * (f - j)[:, None]
+    w = np.zeros((m, 33))
+    col = i + (1 if add else 0)
+    for q in (0, 1):
+        r = np.flatnonzero(col == q)
+        w[r, q:q + 32] = c[r]
+    return w
+
+
+def glide(pcm, add):
+    """Une trame de plus ou de moins, répartie en douceur sur GL_LEN trames au milieu du bloc (le reste ne change pas) : ni
+    saut ni perte d'aigus. Grille 24 bits du flux commun. Environ 2 ms de calcul sur un Pi 3 : le dépôt, toutes les
+    4 ms, ne prend pas de retard."""
+    x = np.frombuffer(bytes(pcm), "<i4").reshape(-1, 2)
+    n = min(GL_LEN, len(x) - 34)
+    a = (len(x) - n) // 2                                                    # 17 trames au moins de part et d'autre
+    w = _plan(n, add)
+    b = a - (16 if add else 15)                                              # première trame lue
+    src = np.lib.stride_tricks.sliding_window_view(x[b:b + len(w) + 32].astype(np.float64), 33, axis=0)   # (trame, voie, voisine)
+    y = np.clip(np.rint(np.einsum("ij,ikj->ik", w, src) / 256), -8388608, 8388607).astype(np.int64) * 256
+    return bytearray(b"".join((x[:a].tobytes(), y.astype("<i4").tobytes(), x[a + n:].tobytes())))   # modifiable : fondus et
+    #                                                                                                 volume sur place
 
 
 def nudge(pcm, add):
@@ -223,6 +247,10 @@ class Player:
         self.queue = collections.deque()  # (heure de sortie, µs horloge locale ; trames int32 stéréo)
         self.wake = asyncio.Event()       # bloc reçu : le dépôt reprend son pas de 4 ms
         self.wt = None                    # heure de sortie de la prochaine trame déposée (ligne du temps)
+        self.cur = None                   # bloc en cours de dépôt (trames prêtes), et octets déjà déposés
+        self.pos = 0
+        self.quiet_us = 0.0               # silence déposé depuis le dernier son
+        self.faded = 0                    # trames du fondu de sortie déjà déposées (il continue d'un dépôt à l'autre)
         self.last = (0, 0)                # dernière trame déposée : départ du fondu si un trou suit
         self.fadein = False               # prochain bloc après un trou : fondu d'entrée
         self.state = self._load_state()
@@ -307,6 +335,8 @@ class Player:
         log.info("Lecteur Sendspin %s : « %s », identifiant %s, port %d, %d Hz, accès sans appairage %s",
                  VERSION, self.name, identity.peer_id, self.port, self.rate,
                  "autorisé" if self.unpaired else "refusé")
+        if np is not None:                        # coefficients prêts avant le premier son
+            _plan(GL_LEN, True), _plan(GL_LEN, False)
         tasks = [asyncio.create_task(t) for t in (self._writer(), self._status())]
         try:
             await asyncio.gather(*tasks)
@@ -335,7 +365,6 @@ class Player:
         self.stats["starts"] += 1
         self.streaming = True
         self.since = time.time()
-        self.wt = None
         log.info("Flux Sendspin ouvert")
 
     def _stop(self, why):
@@ -344,7 +373,7 @@ class Player:
         self.streaming = False
         self.since = None
         self.queue.clear()
-        self.wt = None
+        self.cur = None                   # la ligne du temps continue : fondu de sortie, puis silence (_deposit)
 
     def _on_end(self, roles):
         if roles is None or "player" in roles:
@@ -358,11 +387,13 @@ class Player:
         frm = getattr(msg.payload, "from_timestamp", None)
         if frm is None:
             self.queue.clear()
+            self.cur = None
         else:                       # garde ce qui doit sortir avant l'instant donné (horloge du serveur)
             limit = self.client.compute_play_time(frm)
             while self.queue and self.queue[-1][0] >= limit:
                 self.queue.pop()
-        self.wt = None
+            if self.wt is not None and self.wt >= limit:
+                self.cur = None
 
     def _on_chunk(self, server_ts, data, fmt, send_ahead=0):
         pf = getattr(fmt, "pcm_format", fmt)
@@ -416,21 +447,29 @@ class Player:
     def _lead_us(self):
         """Retard entre le dépôt d'une trame et sa sortie : réserve du moteur pour Sendspin + tampon de la carte."""
         lv = read_level()
-        if lv:
-            for s in lv.get("sources", []):
-                if s.get("name") == "sendspin" and s.get("direct"):
-                    return int(1000 * (float(s.get("reserve_ms", 25.0)) + float(lv.get("latency_ms", 8.0))))
-        return int(1000 * DEFAULT_LEAD_MS)
+        if not lv:
+            return int(1000 * DEFAULT_LEAD_MS)
+        res = RESERVE_MS                          # source pas encore ouverte : la réserve qu'elle aura, et le vrai tampon
+        for s in lv.get("sources", []):
+            if s.get("name") == "sendspin" and s.get("direct"):
+                res = float(s.get("reserve_ms", RESERVE_MS))
+        return int(1000 * (res + float(lv.get("latency_ms", 8.0))))
 
     def _gap(self, n):
         """n trames de silence, dont les premières descendent depuis la dernière trame déposée (pas de marche)."""
-        e = min(n, max(1, int(EDGE_S * self.rate)))
+        if self.last == (0, 0):
+            return bytes(n * 8)
+        e, a = max(1, int(EDGE_S * self.rate)), self.faded
         l0, r0 = self.last
-        head = b"".join(_FR2.pack(int(l0 * (1 - (k + 1) / (e + 1))), int(r0 * (1 - (k + 1) / (e + 1)))) for k in range(e))
-        self.last = (0, 0)
-        return head + bytes((n - e) * 8)
+        b = min(e, a + n)
+        head = b"".join(_FR2.pack(int(l0 * (1 - (k + 1) / (e + 1))), int(r0 * (1 - (k + 1) / (e + 1)))) for k in range(a, b))
+        self.faded = b
+        if b == e:
+            self.last, self.faded = (0, 0), 0
+        return head + bytes((n - (b - a)) * 8)
 
-    def _put(self, pcm):
+    def _shape(self, pcm):
+        """Bloc prêt à déposer : fondu d'entrée après un silence, volume."""
         if self.fadein and len(pcm) >= 8:         # reprise après un trou : fondu d'entrée de 2 ms
             self.fadein = False
             k = min(len(pcm) // 8, max(1, int(EDGE_S * self.rate))) * 8
@@ -444,15 +483,84 @@ class Player:
             g1 = g if abs(g - g0) < 1e-6 else g0 + (g - g0) * min(1.0, n / (RAMP_S * self.rate))
             apply_gain(pcm, g0, g1)
             self.gain = g1 if abs(g1 - g) > 1e-6 else g
+        return pcm
+
+    def _put(self, pcm):
         if len(pcm) >= 8:
-            self.last = _FR2.unpack_from(pcm, len(pcm) - 8)
-        self.bus.write(pcm)
+            self.last, self.faded = _FR2.unpack_from(pcm, len(pcm) - 8), 0
+            self.bus.write(pcm)
+
+    def _silence(self, n, fr_us):
+        """n trames de silence sur la ligne du temps, en fondu depuis la dernière trame jouée ; le son suivant entrera de
+        même."""
+        self.bus.write(self._gap(n))
+        self.wt += n * fr_us
+        self.quiet_us += n * fr_us
+        self.fadein = True
+
+    def _next(self, horizon, fr_us):
+        """Prend le premier bloc de la file s'il est dû, et le cale sur la ligne du temps ; False s'il ne l'est pas."""
+        if not self.queue:
+            return False
+        due = self.queue[0][0]
+        if self.wt is not None and not self.fadein and 0 < due - self.wt <= RESYNC_US:
+            due = self.wt                         # suite du son, à un arrondi ou un petit écart près : sans silence entre deux
+        if due > horizon:
+            return False
+        play, pcm = self.queue.popleft()
+        n = len(pcm) // 8
+        if self.wt is None:                       # début du son : ce qui ne peut plus sortir à l'heure est retiré
+            self.wt = max(play, horizon - LATE_US)
+            self.fadein = self.wt > play
+        edge = max(1, int(EDGE_S * self.rate))
+        if abs(play - self.wt) > RESYNC_US and not self.fadein:
+            self.stats["resyncs"] += 1
+            self._silence(edge, fr_us)            # le son en cours descend, le bloc entrera en fondu
+        err = play - self.wt
+        if err > 0 and self.fadein:               # trou : silence jusqu'à l'heure du bloc
+            self._silence(int(err / fr_us), fr_us)
+        elif err < 0 and self.fadein:             # son déjà passé : retiré du début du bloc
+            k = int(-err / fr_us)
+            if n - k < edge:
+                self.stats["late"] += 1
+                return True
+            pcm = pcm[k * 8:]
+        elif abs(err) > NUDGE_US and n > 4:       # une trame de plus (bloc en retard) ou de moins
+            pcm = nudge(pcm, err > 0)
+            self.stats["nudges"] += 1
+        self.cur, self.pos, self.quiet_us = self._shape(pcm), 0, 0.0
+        return True
+
+    def _deposit(self, horizon):
+        """Dépose les trames dues à l'instant horizon, et elles seules ; sans rien à jouer, du silence pendant TAIL_S,
+        puis la ligne du temps s'arrête."""
+        fr_us = 1e6 / self.rate
+        while True:
+            if self.cur is None and not self._next(horizon, fr_us):
+                break
+            if self.cur is None:                  # bloc entier trop tard
+                continue
+            left = len(self.cur) // 8 - self.pos // 8
+            k = min(left, int((horizon - self.wt) / fr_us))
+            if k > 0:
+                self._put(memoryview(self.cur)[self.pos:self.pos + k * 8])
+                self.pos += k * 8
+                self.wt += k * fr_us
+            if k < left:
+                return
+            self.cur = None
+        if self.wt is None:
+            return
+        k = int((horizon - self.wt) / fr_us)
+        if k > 0:
+            self._silence(k, fr_us)
+        if self.quiet_us > TAIL_S * 1e6 and not self.queue:
+            self.wt, self.fadein, self.quiet_us = None, False, 0.0
 
     async def _writer(self):
         lead, t_lead, t_hb = int(1000 * DEFAULT_LEAD_MS), 0.0, 0.0
-        fr_us = 1e6 / self.rate
         while True:
-            if self.queue:
+            if self.queue or self.wt is not None:
                 await asyncio.sleep(TICK_S)
             else:                                   # au repos : pas de réveil toutes les 4 ms (charge du Pi)
                 self.wake.clear()
@@ -463,31 +571,11 @@ class Player:
             mono = time.monotonic()
             if mono - t_lead > 0.5:
                 lead, t_lead = self._lead_us(), mono
+            if self.queue or self.wt is not None:   # une demi-période de dépôt d'avance : à l'heure en moyenne
+                self._deposit(self.client.now_us() + lead + 500000 * TICK_S)
             if mono - t_hb > 0.2:
                 t_hb = mono
-                self.bus.heartbeat(apbus.RUNNING if self.streaming and self.queue else apbus.STALL)
-            if not self.queue:
-                continue
-            horizon = self.client.now_us() + lead
-            while self.queue and self.queue[0][0] <= horizon:
-                play, pcm = self.queue.popleft()
-                n = len(pcm) // 8
-                if play + n * fr_us < horizon - LATE_DROP_US:     # trop tard : il ne sortirait plus à l'heure
-                    self.stats["late"] += 1
-                    self.wt = None
-                    continue
-                err = None if self.wt is None else play - self.wt
-                if err is None or abs(err) > RESYNC_US:
-                    if err is not None:
-                        self.stats["resyncs"] += 1
-                        if err > 0 and err < 500000:              # trou : silence jusqu'au bloc, fondus autour
-                            self.bus.write(self._gap(int(err / fr_us)))
-                            self.fadein = True
-                elif abs(err) > NUDGE_US and n > 4:               # une trame de plus (bloc en retard) ou de moins
-                    pcm = nudge(pcm, err > 0)
-                    self.stats["nudges"] += 1
-                self._put(pcm)
-                self.wt = play + n * fr_us
+                self.bus.heartbeat(apbus.RUNNING if self.wt is not None else apbus.STALL)
 
     # ------------------------------------------------------------ état, commandes
 

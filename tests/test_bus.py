@@ -4,6 +4,7 @@
 """
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -43,6 +44,26 @@ w.heartbeat(bus.STALL)
 check(r.state() == "stall", "plus de son : stall")
 sn = r.snapshot()
 check(sn.wpos == 18000 and sn.pid == os.getpid(), "position 18000, pid de l'écrivain")
+# Lu par un autre processus pendant l'écriture : ni position ni état à moitié écrits (le moteur coupait alors le son)
+w.wpos = 0x01020000                                    # des octets partout : une écriture partielle se verrait
+w.write(bytes(8))
+TEAR = """
+import mmap, sys, time
+f = open(sys.argv[1], "rb"); v = memoryview(mmap.mmap(f.fileno(), 4096, access=mmap.ACCESS_READ)).cast("I")
+t, bad, n = time.monotonic() + 2, 0, 0
+while time.monotonic() < t:
+    for _ in range(1000):
+        p, s = v[11], v[16]; n += 1
+        bad += not 0x01020000 < p < 0x01FF0000 or s != 1
+print(bad, n)
+"""
+kid = subprocess.Popen([sys.executable, "-c", TEAR, path], stdout=subprocess.PIPE, text=True)
+while kid.poll() is None:
+    for _ in range(200):
+        w.write(bytes(8))
+        w.heartbeat(bus.RUNNING)
+bad, n = map(int, kid.stdout.read().split())
+check(bad == 0 and n > 10000, f"en-tête lu pendant l'écriture : {bad} valeur à moitié écrite sur {n} lectures")
 w.close()
 check(not os.path.exists(path), "fichier retiré à la fermeture")
 r.close()

@@ -91,6 +91,7 @@ typedef struct {
     float     *dl[DSP_MAX_OUT];
     uint32_t   dmask, dpos, dlen[DSP_MAX_OUT];
     unsigned long clips;
+    unsigned long zclip[DSP_MAX_ZONES][2];   /* les mêmes, par zone : voies alimentées par G, par D (M : les deux) */
     int        hold;                 /* nouveau branchement : la trame suivante reste au noir */
 } dsp_t;
 
@@ -430,6 +431,7 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
         for (k = 0; k < no && cut > 0; k++) {
             const dsp_out_t *o = &d->cfg.o[k];
             const double gt = d->g_tgt[k], gk = d->g_k;
+            const unsigned long c0 = d->clips;
             double g = d->g_cur[k];
             int32_t *op = out + (size_t)i * no + k;
             if (o->src == SRC_OFF || o->zone >= nz) {
@@ -486,6 +488,12 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
                     op[(size_t)t * no] = dsp_to_s32(d, y[t] * g * fd[t]);
                 }
             d->g_cur[k] = g;
+            if (d->clips != c0) {
+                if (o->src != SRC_R)
+                    d->zclip[o->zone][0] += d->clips - c0;
+                if (o->src != SRC_L)
+                    d->zclip[o->zone][1] += d->clips - c0;
+            }
         }
         d->dpos += (uint32_t)cut;
         i += cut;

@@ -1,21 +1,23 @@
 /*
  * limiter.h : limiteur des zones d'AudioPiRx, repris d'AudioPiTx (même clé de fichier, LIM_ON). Inclus par eq.h.
  *
- * Dernier traitement d'une zone, avant son volume : aucun échantillon ne dépasse LIM_CEIL. Sans lui, un son poussé
- * au-delà de -1 dBFS par un gain, un égaliseur ou un effet est arrondi (mix_sat), ce qui s'entend comme de la
- * saturation. Le son est retardé de 2 N - 2 trames (1,3 ms ; N = 32, 64 ou 128 selon la fréquence) : le gain a le
+ * Dernier traitement d'une zone, avant son volume : aucun échantillon ne dépasse le plafond, LIM_CEIL quand le bouton
+ * de la console est allumé. Éteint, il protège quand même le son dès qu'un traitement le modifie, avec un plafond plus
+ * haut (LIM_SAFE) : un gain, un égaliseur, un écho ou une réverbération ajoutés à une musique déjà à pleine échelle la
+ * dépassent de plusieurs dB, et l'arrondi des crêtes (mix_sat) donnait jusqu'à 8 % de distorsion. Le son est retardé de 2 N - 2 trames (1,3 ms ; N = 32, 64 ou 128 selon la fréquence) : le gain a le
  * temps de descendre en douceur avant la crête. Gain voulu par la crête des deux voies (le même pour les deux :
  * l'image stéréo ne bouge pas) ; son minimum sur 2 N - 1 trames ; tenu LIM_HOLD, puis relâché (exponentielle
  * LIM_REL) ; enfin deux moyennes glissantes de N trames (rampe en S). Chaque gain moyenné tient compte de la crête à
  * sortir : le plafond est garanti, pas approché. Gains en entiers sur 30 bits : les sommes glissantes restent
  * exactes, sans dérive.
- * Rien à retenir : le son sort retardé, sinon identique. Éteint : ni calcul ni retard ; allumé ou éteint en cours de
+ * Rien à retenir : le son sort retardé, sinon identique. Éteint, sans traitement : ni calcul ni retard ; allumé ou éteint en cours de
  * lecture : fondu de 20 ms. Silence : plus rien n'est calculé une fois le son retardé sorti.
  */
 #ifndef LIMITER_H
 #define LIMITER_H
 
 #define LIM_CEIL   0.891250938          /* -1 dBFS : marge pour les crêtes entre deux échantillons */
+#define LIM_SAFE   0.988553095          /* -0,1 dBFS : protection d'un son traité, bouton éteint */
 #define LIM_HOLD   0.025                /* s : plus long qu'une demi-période de 20 Hz, le gain ne suit pas l'onde des graves */
 #define LIM_REL    0.150                /* s */
 #define LIM_ONE    (1 << 30)
@@ -51,13 +53,14 @@ static inline void lim_init(lim_t *l, double fs, int on)
     l->zeros = 2 * l->n;
 }
 
-static inline int lim_active(const lim_t *l, const eq_t *t) { return t->lim_on || l->mix != 0.0; }
+static inline int lim_active(const lim_t *l, int on) { return on || l->mix != 0.0; }
 
 /* Plus aucun son retardé à sortir, gain revenu à 1 : le limiteur peut se taire. */
 static inline int lim_quiet(const lim_t *l) { return !l->busy && l->zeros >= 2 * l->n - 1; }
 
-/* n trames, en place ; à appeler seulement en service ou en fondu. Renvoie la plus forte réduction du bloc (0 à 1). */
-static inline double lim_block(lim_t *l, int on, double fs, double *y0, double *y1, int n)
+/* n trames, en place ; à appeler seulement en service ou en fondu ; ceil : plafond. Renvoie la plus forte réduction du
+ * bloc (0 à 1). */
+static inline double lim_block(lim_t *l, int on, double ceil, double fs, double *y0, double *y1, int n)
 {
     const uint32_t win = 2 * (uint32_t)l->n - 1, m = LIM_RING - 1, nm = (uint32_t)l->n - 1;
     const double kr = 1.0 - exp(-1.0 / (LIM_REL * fs)), m0 = l->mix, step = n / (0.020 * fs), one = LIM_ONE;
@@ -77,13 +80,13 @@ static inline double lim_block(lim_t *l, int on, double fs, double *y0, double *
         const double a = y0[i], b = y1[i], mx = m0 == 1.0 && m1 == 1.0 ? 1.0 : m0 + (m1 - m0) * ((i + 1.0) / n);
         const double p = fmax(fabs(a), fabs(b));
         double g = 1.0;
-        if (p > LIM_CEIL && !l->busy)
+        if (p > ceil && !l->busy)
             l->busy = win + 1;
         l->zeros = p < 1e-12 ? l->zeros + 1 : 0;
         l->y[0][w & m] = a;
         l->y[1][w & m] = b;
         if (l->busy) {
-            const int32_t want = p > LIM_CEIL ? (int32_t)(LIM_CEIL / p * one) : LIM_ONE;
+            const int32_t want = p > ceil ? (int32_t)(ceil / p * one) : LIM_ONE;
             int32_t v;
             double lo;
             while (l->qt != l->qh && l->q[(l->qt - 1) & m].v >= want)

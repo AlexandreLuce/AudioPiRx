@@ -90,7 +90,9 @@
 #define SENDSPIN_SRC 6
 #define VBAN_BUS    "/run/audiopirx-vban/audio"       /* VBAN direct, écrit par audiopirx-vban */
 #define SENDSPIN_BUS "/run/audiopirx-sendspin/audio"  /* Sendspin, écrit par audiopirx-sendspin */
-#define SENDSPIN_MIN_MS 25.0                           /* réserve minimale de Sendspin (lecteur en Python) */
+#define SENDSPIN_MS 60.0                               /* réserve de Sendspin : fixe. Le son arrive des secondes à
+                                                          l'avance et part à l'heure : elle n'ajoute aucun retard, et
+                                                          absorbe les pauses du lecteur (Python) */
 #define LOOP_MAX_MS 60.0                               /* plafond de la réserve adaptative : Loopback */
 #define VBAN_MAX_MS 200.0                              /*   VBAN direct (Wi-Fi chargé) */
 
@@ -134,6 +136,7 @@ typedef struct {
     long       heard;             /* trames lues sans être écoutées, encore dans l'anneau (reprises si on l'écoute) */
     int        proc;              /* /proc/asound/.../status, gardé ouvert */
     int        fresh;             /* réserve prête à cette période : le son entre par le fondu de 2 ms */
+    int        down;              /* relevés de suite où l'anneau ne joue plus : fermée au second */
     skew_t     sk;
     long       fin;               /* trames du fondu d'entrée déjà jouées (reprise après un manque) */
     int32_t    last[2];           /* dernière trame jouée : point de départ du fondu de sortie si le son manque */
@@ -313,8 +316,8 @@ static int sounding(const src_t *s, int64_t t) { return src_live(s) && s->sound_
 static void src_reserve_init(srcs_t *S, int i, int64_t t)
 {
     int bus = S->s[i].on_bus;
-    double ms = !bus ? S->loop_min_ms : i == SENDSPIN_SRC ? SENDSPIN_MIN_MS : S->vban_min_ms;
-    double max = bus ? VBAN_MAX_MS : LOOP_MAX_MS;
+    double ms = !bus ? S->loop_min_ms : i == SENDSPIN_SRC ? SENDSPIN_MS : S->vban_min_ms;
+    double max = !bus ? LOOP_MAX_MS : i == SENDSPIN_SRC ? SENDSPIN_MS : VBAN_MAX_MS;
     long step = (long)((bus ? 3.0 : 2.0) * S->rate / 1000.0);
     if (step < S->period)
         step = S->period;
@@ -381,8 +384,11 @@ static int src_poll(srcs_t *S, int i, int64_t t)
             logmsg("Source %s : lecture directe, sans Loopback (réserve %.0f ms)", SRC_NAME[i], 1000.0 * s->res.cur / S->rate);
         }
         s->playing = 1;
+        s->down = 0;
         return !was;
     }
+    if (s->on_bus && ++s->down < 2)                         /* un seul relevé : peut-être lu pendant une mise à jour */
+        return 0;
     if (s->on_bus) {
         logmsg("Source %s : arrêtée", SRC_NAME[i]);
         src_close(S, i);
@@ -608,7 +614,7 @@ static void note_sound(src_t *s, const int32_t *b, long frames, int64_t t)
 static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t)
 {
     src_t *s = &S->s[i];
-    long period = S->period, av, got = 0, target, lim;
+    long period = S->period, av, got = 0, target, lim, lead = 0;
     double alpha = (double)period / (0.25 * S->rate);
 
     s->fresh = 0;
@@ -616,7 +622,10 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
         goto out;
     reserve_relax(&s->res, t);
     target = s->res.cur;
-    if (!s->primed && av >= target + period) {
+    if (!s->primed && s->on_bus && i == SENDSPIN_SRC && av > target && av < target + period)
+        lead = target + period - av;                        /* départ au milieu de la période : réserve juste dès la
+                                                               première trame, rien à rattraper ensuite */
+    if (!s->primed && av + lead >= target + period) {
         s->primed = s->fresh = 1;
         s->fin = 0;                                          /* reprise : fondu d'entrée */
         s->fill_avg = (double)target;
@@ -642,11 +651,17 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
     }
     if (s->primed) {
         if (s->on_bus)
-            skew_step(&s->sk, av - period, target, (long)(S->rate / 1000), (double)period / (SKEW_AVG * S->rate));
-        got = s->on_bus && s->sk.g.dir ? src_glide(s, buf, scratch, period) : src_read(s, buf, period);
+            skew_step(&s->sk, av + lead - period, target, (long)(S->rate / 1000), (double)period / (SKEW_AVG * S->rate));
+        got = s->on_bus && s->sk.g.dir ? src_glide(s, buf, scratch, period) : src_read(s, buf + 2 * lead, period - lead);
         if (got < 0) {
             src_close(S, i);
             got = 0;
+        }
+        if (lead && got == period - lead) {                 /* silence, puis le son (fondu d'entrée décalé d'autant) */
+            memset(buf, 0, (size_t)lead * 2 * sizeof(int32_t));
+            got = period;
+        } else if (lead) {
+            got = 0;                                        /* anneau repris de zéro : silence, réserve à refaire */
         }
         if (got > 0 && s->nxf) {                            /* réserve ramenée d'un coup : fondu enchaîné */
             long k, n = s->nxf < got ? s->nxf : got;
@@ -659,7 +674,7 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
         s->nxf = 0;
         if (got > 0 && s->fin < S->edge) {                  /* fondu d'entrée (début, reprise après un manque) */
             long k;
-            for (k = 0; k < got && s->fin < S->edge; k++, s->fin++) {
+            for (k = lead; k < got && s->fin < S->edge; k++, s->fin++) {
                 double g = (double)(s->fin + 1) / (double)(S->edge + 1);
                 buf[2 * k] = (int32_t)lrint(buf[2 * k] * g);
                 buf[2 * k + 1] = (int32_t)lrint(buf[2 * k + 1] * g);
@@ -1156,6 +1171,7 @@ typedef struct {
     double busy, busy_max;                           /* temps de calcul depuis le dernier relevé, au pire d'une période (s) */
     unsigned long frames, dac_xruns, blown;          /* blown : traitements remis à zéro (valeur non finie) */
     int bitperfect;
+    unsigned long held[NZ];                          /* relevés où le limiteur a retenu des crêtes */
     int own;                                         /* zone 1 : son né des traitements, sans source (sirène, traînes) */
 } stats_t;
 
@@ -1176,7 +1192,8 @@ static int json_meter(char *o, size_t len, const meter_t *m, int n, unsigned lon
 /* Plus forte réduction du limiteur d'une zone depuis le dernier relevé, dB. */
 static double lim_db(const eqp_t *p) { return p->lim_gr > 0.0 ? -20.0 * log10(fmax(1.0 - p->lim_gr, 1e-6)) : 0.0; }
 
-static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, eqp_t *eqp, const outcfg_t *oc, unsigned rate,
+static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, eqp_t *eqp, const mixz_t *mg,
+                        const outcfg_t *oc, unsigned rate,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
@@ -1212,16 +1229,19 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         int act = S->active[z];
         if (json_meter(zi, sizeof zi, &st->in[z], 2, fr, act < 0) < 0)
             return;
+        st->held[z] += lim_db(&eqp[z]) >= 0.1;
         zl += snprintf(zones + zl, sizeof zones - zl, "%s{\"zone\":%d,\"on\":%d,\"source\":\"%s\",\"pref\":\"%s\","
                        "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix2\":\"%s\","
                        "\"mix2_pref\":\"%s\",\"mix_b_on\":%d,\"mix_c_on\":%d,\"mix_a_db\":%.1f,\"mix_b_db\":%.1f,"
-                       "\"mix_c_db\":%.1f,\"eq\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
+                       "\"mix_c_db\":%.1f,\"eq\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"held\":%lu,"
+                       "\"sat\":[%lu,%lu],\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
                        S->mixact[z][0] >= 0 ? SRC_NAME[S->mixact[z][0]] : "", oc->mix[z][0] >= 0 ? SRC_NAME[oc->mix[z][0]] : "",
                        S->mixact[z][1] >= 0 ? SRC_NAME[S->mixact[z][1]] : "", oc->mix[z][1] >= 0 ? SRC_NAME[oc->mix[z][1]] : "",
                        oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z],
-                       eqp[z].fx.eact || eqp[z].fx.ract, eqp[z].dly.act, eqp[z].sir.act, lim_db(&eqp[z]), zi);
+                       eqp[z].fx.eact || eqp[z].fx.ract, eqp[z].dly.act, eqp[z].sir.act, lim_db(&eqp[z]), st->held[z],
+                       mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, nosrc) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0
@@ -1229,7 +1249,8 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         return;
     clock_gettime(CLOCK_REALTIME, &ts);
     /* rate, bits, ch, stall, in, out, eq : comme AudioPiTx, pour les plugins (zone 1 ; out : après les égaliseurs,
-     * le flux commun) ; zones, sources, dacl (voies du DAC) : pour la page web */
+     * le flux commun) ; zones, sources, dacl (voies du DAC) : pour la page web. Par zone, comptés depuis le démarrage
+     * (un relevé manqué ne perd rien) : sat, échantillons saturés à G et à D ; held, relevés où le limiteur a agi */
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
@@ -1308,6 +1329,7 @@ int main(int argc, char **argv)
     mixz_t mg[NZ];
     int afade[NZ] = { 0 };       /* source A qui part : fondue avant que la nouvelle entre */
     int ain[NZ] = { 0 };         /* source A qui vient d'arriver : gain à 0 tant que sa réserve n'est pas prête */
+    int32_t ztail[NZ][2] = { { 0 } };   /* dernière trame de chaque zone : descente en 2 ms si sa source disparaît */
     double mixk;
     dsp_cfg_t c0;
     eq_t e0;
@@ -1598,6 +1620,19 @@ int main(int argc, char **argv)
                 tg[j + 1] = S.mixpref[z][j] == S.mixact[z][j] ? mix_lin(oc.lvl[z][j + 1]) : 0.0;   /* sinon : fondu de sortie */
             }
             bp &= mix_run(&mg[z], zbuf[z], mx[0], mx[1], (long)period, tg, (const double (*)[TONE_NB])oc.tone[z], mixk);
+            if (S.active[z] >= 0 || mx[0] || mx[1]) {
+                ztail[z][0] = zbuf[z][2 * period - 2];
+                ztail[z][1] = zbuf[z][2 * period - 1];
+            } else if (ztail[z][0] || ztail[z][1]) {             /* source fermée en plein son (lecteur arrêté) */
+                const long e = S.edge < (long)period ? S.edge : (long)period;
+                long k;
+                for (k = 0; k < e; k++) {
+                    const double g = 1.0 - (double)(k + 1) / (double)(e + 1);
+                    zbuf[z][2 * k] = (int32_t)lrint(ztail[z][0] * g);
+                    zbuf[z][2 * k + 1] = (int32_t)lrint(ztail[z][1] * g);
+                }
+                ztail[z][0] = ztail[z][1] = 0;
+            }
             if (afade[z] && mg[z].g[0] <= 0.0)                   /* ancienne source éteinte : la nouvelle dès la période suivante */
                 kick = 1;
             meter(&st.in[z], zbuf[z], period, 2, 0, 2);
@@ -1684,7 +1719,7 @@ int main(int argc, char **argv)
 
         if (t - t_level >= 50) {
             t_level = t;
-            write_level(&S, &st, &d, &eq_cur, eqp, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
+            write_level(&S, &st, &d, &eq_cur, eqp, mg, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
         }
     }
 

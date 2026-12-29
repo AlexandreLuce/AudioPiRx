@@ -405,10 +405,10 @@ static void test_fx(void)
     eq_init(&p, FS, &e);
     for (i = 0; i < L; i += 128)
         eq_process(&p, buf + 2 * i, 128);
-    for (i = 24000 + 4800 - 2; i < 24000 + 4800 + 200; i++)
+    for (i = 24062 + 4800 - 2; i < 24062 + 4800 + 200; i++)   /* 62 trames : avance du limiteur, qui protège le son traité */
         sum += buf[2 * i] / 268435456.0;
     check(fabs(sum - 0.5) < 0.01, "écho : retour à 100 ms, moitié du son", sum);
-    check(buf[2 * 24000] == 1 << 28, "écho : son direct inchangé", buf[2 * 24000]);
+    check(buf[2 * 24062] == 1 << 28, "écho : son direct inchangé, 1,3 ms plus tard", buf[2 * 24062]);
     e.fx_bypass = 1;                                   /* bypass : retour au bit près une fois la ligne vide */
     eq_set(&p, &e);
     for (i = 0; i < 2 * L; i++)
@@ -456,7 +456,7 @@ static void test_fx(void)
     for (i = 0; i < L; i += 128)
         eq_process(&p, buf + 2 * i, 128);
     eq_free(&p);
-    for (i = 24001; i < L; i++) {
+    for (i = 24063; i < L; i++) {
         double y = buf[2 * i] / 268435456.0, v = y * y;
         if (!isfinite(y)) ok = 0;
         if (fabs(y) > peak) peak = fabs(y);
@@ -665,13 +665,13 @@ static void test_delay(void)
     check(r == 0, "en service, sans son : aucun calcul", r);
     b[2 * 1000] = b[2 * 1000 + 1] = 1 << 28;
     run_eq(&p, b, L);
-    check(fabs(b[2 * 1000] / 268435456.0 - M_SQRT1_2) < 1e-6, "premier son après un silence : mélange en place, sans fondu",
-          b[2 * 1000] / 268435456.0);
-    for (i = 1001; i < L; i++) {
+    check(fabs(b[2 * 1062] / 268435456.0 - M_SQRT1_2) < 1e-6 && !b[2 * 1000],   /* 62 trames : avance du limiteur */
+          "premier son après un silence : mélange et limiteur en place, sans fondu", b[2 * 1062] / 268435456.0);
+    for (i = 1063; i < L; i++) {
         y = fabs(b[2 * i] / 268435456.0);
         if (i < 1000 + 14000 && y > first) {
             first = y;
-            at = i - 1000;
+            at = i - 1062;
         }
         if (i > 1000 + 14000 && i < 1000 + 24000)
             late = fmax(late, y);
@@ -685,6 +685,8 @@ static void test_delay(void)
     check(r == 0 && !p.dly.act, "répétitions éteintes : plus aucun calcul, hors bypass", r);
     e.dly_bypass = 1;
     eq_set(&p, &e);
+    memset(b, 0, 2 * 128 * sizeof b[0]);              /* mis en bypass pendant le silence : au bit près dès le premier son */
+    run_eq(&p, b, 128);
     for (i = 0; i < 2 * 4800; i++)
         b[i] = ref[i] = rnd24();
     r = run_eq(&p, b, 4800);
@@ -785,7 +787,34 @@ static void test_limiter(void)
         r = run_eq(&p, b, L);
     }
     check(r == 0, "silence, gain relâché : plus aucun calcul", r);
-    e.lim_on = e.eq_on = 0;
+    /* bouton éteint, son traité trop fort (+6 dB) : protégé, sans déformation de l'onde ni échantillon saturé une fois
+     * le limiteur entré (résidu hors fondamentale) */
+    e.lim_on = 0;
+    e.gain = 6;
+    eq_set(&p, &e);
+    for (r = 0; r < 2; r++) {
+        for (i = 0; i < L; i++)
+            b[2 * i] = b[2 * i + 1] = (int32_t)lrint(0.8 * FULL * sin(2 * M_PI * 1000.0 * i / FS));
+        if (r)
+            p.sat[0] = p.sat[1] = 0;
+        run_eq(&p, b, L);
+    }
+    {
+        double A = 0, B = 0, d = 0, n = L / 2;
+        for (i = L / 2, pk = 0; i < L; i++) {
+            A += 2 / n * b[2 * i] / FULL * sin(2 * M_PI * 1000.0 * i / FS);
+            B += 2 / n * b[2 * i] / FULL * cos(2 * M_PI * 1000.0 * i / FS);
+            pk = fmax(pk, fabs(b[2 * i] / FULL));
+        }
+        for (i = L / 2; i < L; i++) {
+            const double x = b[2 * i] / FULL - A * sin(2 * M_PI * 1000.0 * i / FS) - B * cos(2 * M_PI * 1000.0 * i / FS);
+            d += x * x / n;
+        }
+        dev = 10 * log10(d / ((A * A + B * B) / 2));
+    }
+    check(dev < -80 && pk <= LIM_SAFE + 1e-9 && pk > 0.98, "bouton éteint, son traité à +4 dB : distorsion (dB)", dev);
+    check(p.sat[0] + p.sat[1] == 0 && p.lim_gr > 0.3, "  aucun échantillon saturé, réduction relevée", p.lim_gr);
+    e.eq_on = 0;
     eq_set(&p, &e);
     memcpy(b, ref, sizeof b);
     run_eq(&p, b, L);

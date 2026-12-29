@@ -113,8 +113,6 @@ pre.log{max-height:380px;white-space:pre;word-break:normal}
 .ztit h2 em{font-style:normal;color:var(--z)}
 .ztit h2 small{margin-left:8px;font:500 12px var(--mono);color:var(--muted)}
 .ztit p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
-#plugList .ztit p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#plugList .zone:not(.folded) .ztit p{-webkit-line-clamp:unset}
 .zhead .b{flex:none}
 .zfold{flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border-radius:9px;border:1px solid var(--line);background:var(--in);color:var(--muted);cursor:pointer;transition:.2s}
 .zfold:hover{color:var(--text);border-color:var(--z)}
@@ -140,6 +138,7 @@ details.help>summary{display:inline-flex;align-items:center;gap:7px;list-style:n
 details.help>summary::-webkit-details-marker{display:none}
 details.help>summary svg{width:15px;height:15px;flex:none;color:var(--z,var(--acc))}
 details.help>summary::after{content:"";width:6px;height:6px;margin:0 2px 0 3px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+details.help>summary.ic{padding:6px;line-height:0}details.help>summary.ic svg{width:18px;height:18px}details.help>summary.ic::after{display:none}
 details.help>summary:hover,details.help[open]>summary{color:var(--text);border-color:color-mix(in srgb,var(--z,var(--acc)) 45%,var(--line))}
 details.help[open]>summary::after{transform:translateY(1px) rotate(-135deg)}
 details.help>.hint{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--in);border:1px solid var(--line);
@@ -458,6 +457,11 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(0,0,0,.18)); border:1px solid var(--line); border-top:2px solid var(--c); }
 .master .mrow { display:flex; align-items:flex-start; gap:8px; }
 .master .kill { width:110px; }
+/* LED de saturation d'une zone : rouge, le son a dépassé la pleine échelle ; orange, le limiteur a retenu les crêtes */
+.satl { display:flex; align-items:center; justify-content:center; gap:10px; margin:0 auto 10px; padding:5px 8px; border-radius:999px; background:var(--in); border:1px solid var(--line);
+  width:max-content; }
+.satl i { width:11px; height:11px; border-radius:50%; background:#3b1518; box-shadow:inset 0 1px 2px rgba(0,0,0,.7); transition:background .15s, box-shadow .15s; }
+.satl .hold { background:#f97316; box-shadow:0 0 9px #f97316; } .satl .on { background:#ef4444; box-shadow:0 0 11px 1px #ef4444; }
 @media (max-width:1000px) { .mixer { grid-template-columns:repeat(3, minmax(0,1fr)); } .master { grid-column:1 / -1; flex-direction:row; justify-content:center; flex-wrap:wrap; }
   .master .mrow .fd.v { height:150px; } .master .vu { height:150px; } }
 /* égaliseurs */
@@ -535,7 +539,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .tools .shape { width:auto; } .tools .shape button { padding:5px 10px; }
 .fxlive { display:none; margin-left:8px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; background:rgba(167,139,250,.18); color:#c4b5fd; }
 .fxlive.on { display:inline-block; }
-#fltInfo, #fxInfo, #dlyInfo { margin-top:10px; color:var(--dim); font-size:12.5px; } #fltInfo { color:#fde047; }
+#fxInfo, #dlyInfo { margin-top:10px; color:var(--dim); font-size:12.5px; }
 @media (max-width:900px) { .fxrow { grid-template-columns:1fr; } }
 @media (max-width:1000px) { .fltu { grid-template-columns:1fr; } }
 @media (max-width:700px) { .sirrow { grid-template-columns:1fr; } .sirsel > span { width:auto; } .fuk { justify-content:space-around; flex-wrap:wrap; } .fuk .fkill { width:100%; align-self:auto; padding:12px 0; } }
@@ -579,7 +583,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 
     <h2 class="zt" style="--z:var(--zsrc)"><i></i>Sources<small id="stS"></small></h2>
     <div class="card" style="--z:var(--zsrc);margin-bottom:16px"><div id="srcList"></div>
-      <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Zones et sources</summary><p class="hint">Chaque zone joue ses sources sur ses voies du DAC (onglet Sortie &amp; zones). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Les sources 2 et 3 d'une zone (console) se mélangent à la première. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p></details></div>
+      <details class="help"><summary class="ic" title="Zones et sources" aria-label="Zones et sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Chaque zone joue ses sources sur ses voies du DAC (onglet Sortie &amp; zones). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Les sources 2 et 3 d'une zone (console) se mélangent à la première. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p></details></div>
 
     <h2 class="zt" style="--z:var(--zout)"><i></i>Sortie<small id="stO"></small></h2>
     <div class="grid g21">
@@ -611,7 +615,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <section class="zone" id="zDac" style="--z:var(--zdac)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="7" cy="12" r="2"/><circle cx="17" cy="12" r="2"/><path d="M11 10h2M11 14h2"/></svg></span>
-        <div class="ztit"><h2>Carte <em>son</em></h2><p>DAC I2S, carte USB, sortie optique ou coaxiale, HDMI : cartes courantes et cartes détectées</p></div>
+        <div class="ztit"><h2>Carte <em>son</em></h2></div>
         <span class="b bmut" id="dacB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -649,14 +653,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn primary" type="button" id="dacXGo">Ajouter</button>
         </div>
         <p class="hint" id="dacXHint"></p>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Cartes son</summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p><p class="hint"><b>Plusieurs cartes en même temps</b> : chaque carte supplémentaire reçoit les voies de la matrice qui suivent celles du DAC (8 voies en tout, 3 cartes supplémentaires au plus) ; branchez-y une zone, un caisson, une autre pièce. Le DAC donne l'horloge : celle des autres cartes est rattrapée en douceur (une trame de plus ou de moins, répartie sur 5 ms) et leur retard est aligné sur celui du DAC ; affinez si besoin avec le retard de chaque voie de la matrice. Une seule carte I2S en tout (le Pi n'a qu'un bus I2S). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; elle reprend seule dès qu'elle revient.</p></details>
+        <details class="help"><summary class="ic" title="Cartes son" aria-label="Cartes son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p><p class="hint"><b>Plusieurs cartes en même temps</b> : chaque carte supplémentaire reçoit les voies de la matrice qui suivent celles du DAC (8 voies en tout, 3 cartes supplémentaires au plus) ; branchez-y une zone, un caisson, une autre pièce. Le DAC donne l'horloge : celle des autres cartes est rattrapée en douceur (une trame de plus ou de moins, répartie sur 5 ms) et leur retard est aligné sur celui du DAC ; affinez si besoin avec le retard de chaque voie de la matrice. Une seule carte I2S en tout (le Pi n'a qu'un bus I2S). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; elle reprend seule dès qu'elle revient.</p></details>
       </div>
     </section>
 
     <section class="zone" id="zZones" style="--z:var(--acc)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>
-        <div class="ztit"><h2>Zones <em>activées</em></h2><p>Chaque zone mélange jusqu'à trois sources et les joue sur ses voies du DAC</p></div>
+        <div class="ztit"><h2>Zones <em>activées</em></h2></div>
         <span class="b bmut" id="zZB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -665,14 +669,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zcount" id="zCount" role="radiogroup" aria-label="Nombre de zones activées"></div>
         <div class="zsec">Sources et voies de chaque zone</div>
         <div class="zlist" id="zList"></div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Zones</summary><p class="hint">Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Les sources, niveaux et correcteurs de chaque zone se règlent dans la console. Une zone désactivée se tait et libère ses sources.</p></details>
+        <details class="help"><summary class="ic" title="Zones" aria-label="Zones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Les sources, niveaux et correcteurs de chaque zone se règlent dans la console. Une zone désactivée se tait et libère ses sources.</p></details>
       </div>
     </section>
 
     <section class="zone" id="zMx" style="--z:var(--zout)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span>
-        <div class="ztit"><h2>Matrice de <em>sortie</em></h2><p>Chaque voie du DAC : son entrée, sa bande (passe-haut, passe-bas), son gain, son retard</p></div>
+        <div class="ztit"><h2>Matrice de <em>sortie</em></h2></div>
         <span class="b bmut" id="hwPill"></span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -685,7 +689,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="zsec dlhead"><span>Réponse des voies</span><span class="b bmut">Linkwitz-Riley</span></div>
         <canvas id="cv" width="1100" height="240"></canvas>
         <p class="hint" id="legend"></p>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Matrice et modèles</summary><p class="hint">Un modèle remplit la matrice ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx). Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande, son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p></details>
+        <details class="help"><summary class="ic" title="Matrice et modèles" aria-label="Matrice et modèles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Un modèle remplit la matrice ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx). Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande, son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p></details>
       </div>
     </section>
   </section>
@@ -694,7 +698,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   <section class="tab" id="tab-mix" role="tabpanel" aria-labelledby="nav-mix" hidden>
     <div class="mixbar" id="mixBar" role="group" aria-label="Zones affichées dans la console"><span>Zones affichées</span><span id="zSel" style="display:contents"></span>
       <button class="btn" type="button" id="zAll" title="Afficher toutes les zones">Toutes</button>
-      <button class="sw go" type="button" role="switch" aria-checked="false" id="limBtn" title="Limiteur : retient à −1 dBFS les crêtes des zones traitées, au lieu de les couper net (saturation) quand un gain, un égaliseur ou un effet pousse le son trop fort. Agit dans les zones dont l'interrupteur « Traitements » est allumé. Retard ajouté : 1,3 ms. Éteint, il ne touche pas au son."><i></i>Limiteur<b id="limGr" hidden></b></button></div>
+      <button class="sw go" type="button" role="switch" aria-checked="false" id="limBtn" title="Limiteur : retient à −1 dBFS les crêtes des zones traitées, quand un gain, un égaliseur ou un effet pousse le son trop fort. Agit dans les zones dont l'interrupteur « Traitements » est allumé. Retard ajouté : 1,3 ms. Éteint, il protège encore un son traité contre la saturation, à −0,1 dBFS ; sans traitement en service, il ne touche pas au son."><i></i>Limiteur<b id="limGr" hidden></b></button></div>
     <!-- une carte par zone, créée par le script, avant les égaliseurs -->
     <div class="card" id="peqCard" hidden>
       <div class="chead"><h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
@@ -739,7 +743,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <button class="kill fkill" type="button" data-fkill="2" aria-pressed="false" title="Kill : retire la bande que le filtre 2 laisse passer (passe-bas : graves coupés, passe-haut : aigus coupés, passe-bande : bande coupée). Appui bref : enclenché jusqu'au prochain appui ; appui long : le temps de l'appui">Kill</button></div>
         </section>
       </div>
-      <div id="fltInfo" hidden></div>
     </div>
     <div class="card" id="sirCard" hidden>
       <div class="chead"><h2>Sirène dub<span class="sirlive" id="sirLive" hidden>SONNE</span></h2>
@@ -794,24 +797,20 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="preline"><span>Préréglage</span><span class="prename" data-pname="echo"></span></div>
       <div id="fxInfo"></div>
     </div>
-    <div class="card" id="mixHint">
-      <p class="hint" style="margin:0">Chaque zone joue sa source A et peut y mélanger deux autres sources, B et C : la musique de Music Assistant, les annonces d'un téléphone en Bluetooth et un second lecteur, par exemple. Chaque source a son niveau et son correcteur graves (100 Hz), médiums (1 kHz) et aigus (10 kHz), à ±12 dB ; le voyant ON / OFF de B et de C les met hors service sans perdre leur choix. Une source mélangée est réservée à sa zone. Les égaliseurs, filtres et effets viennent de plugins ; ils s'appliquent aux zones dont l'interrupteur « Traitements » est allumé, et le limiteur (en haut) y retient les crêtes. Boutons rotatifs et faders : glisser, molette, flèches du clavier ; double-clic pour revenir à la valeur par défaut. Les cartes se déplacent par leur poignée (à gauche du titre) et se replient d'un clic sur le titre ; leur ordre est retenu dans ce navigateur. Une zone sans mélange, à 0 dB, correcteur à plat et sans traitements, garde un son identique au bit près.</p>
-      <p class="hint" id="eqNone" hidden>Aucun traitement : installez et activez un plugin (onglet Plugins) : égaliseur paramétrique, 10 bandes ou automatique, filtre résonant, sirène dub, délai analogique, écho et réverbération. Leurs réglages s'appliquent aux zones dont l'interrupteur « Traitements » est allumé.</p>
-    </div>
   </section>
 
   <!-- ======================================================== Système (comme AudioPiTx) -->
   <section class="tab" id="tab-systeme" role="tabpanel" aria-labelledby="nav-systeme" hidden>
     <div class="grid">
       <div class="card pwrcard">
-        <h2>Moteur audio · sources, zones, traitements</h2>
+        <h2>Moteur audio</h2>
         <table class="kv" id="sSvc"></table>
         <div class="actions">
           <button class="btn" type="button" data-svc="start">Démarrer</button>
           <button class="btn" type="button" data-svc="stop">Arrêter</button>
           <button class="btn" type="button" data-svc="restart">Redémarrer</button>
         </div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Rôle du moteur audio</summary><p class="hint">Le moteur reçoit toutes les sources, les mélange dans les zones (niveaux, correcteurs), applique égaliseurs, filtre et effets, puis la matrice de sortie, et joue sur le DAC. L'arrêter coupe le son de toutes les zones ; les lecteurs (AirPlay, Snapcast, Sendspin…) restent en marche et reprennent seuls à son retour. Si le DAC disparaît (carte USB débranchée), le moteur redémarre seul et attend son retour.</p></details>
+        <details class="help"><summary class="ic" title="Rôle du moteur audio" aria-label="Rôle du moteur audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le moteur reçoit toutes les sources, les mélange dans les zones (niveaux, correcteurs), applique égaliseurs, filtre et effets, puis la matrice de sortie, et joue sur le DAC. L'arrêter coupe le son de toutes les zones ; les lecteurs (AirPlay, Snapcast, Sendspin…) restent en marche et reprennent seuls à son retour. Si le DAC disparaît (carte USB débranchée), le moteur redémarre seul et attend son retour.</p></details>
       </div>
       <div class="card pwrcard">
         <h2>Raspberry Pi</h2>
@@ -826,13 +825,13 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <div class="card" style="--z:var(--zsv);margin-bottom:16px">
       <div class="chead"><h2>Services</h2><span class="b bmut" id="sSvcB">—</span></div>
       <div class="tscroll"><table class="svct" id="sSvcs"></table></div>
-      <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Services</summary><p class="hint">Chaque source a son service, mis en marche ou arrêté depuis l'onglet Statut ; les plugins ont les leurs (onglet Plugins). « Au démarrage » : lancé quand le Pi démarre.</p></details>
+      <details class="help"><summary class="ic" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Chaque source a son service, mis en marche ou arrêté depuis l'onglet Statut ; les plugins ont les leurs (onglet Plugins). « Au démarrage » : lancé quand le Pi démarre.</p></details>
     </div>
 
     <section class="zone" id="wfCard" style="--z:var(--zwf)" hidden>
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
-        <div class="ztit"><h2><em>Wi-Fi</em></h2><p>Réseaux, connexion et point d'accès de secours</p></div>
+        <div class="ztit"><h2><em>Wi-Fi</em></h2></div>
         <span class="b bmut" id="wfB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -869,14 +868,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn sm" type="button" id="apDown" hidden>Fermer le point d'accès</button></div>
         <div class="zsec">Pays (réglementation radio)</div>
         <div class="actions" style="margin-top:8px"><select id="wfCountry" aria-label="Pays" style="min-width:220px"></select><button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button></div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Point d'accès de secours</summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopirx</span>.local</code>). Le son reçu en Wi-Fi arrive régulièrement : l'économie d'énergie de la carte est coupée sur tous les réseaux.</p></details>
+        <details class="help"><summary class="ic" title="Point d'accès de secours" aria-label="Point d'accès de secours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopirx</span>.local</code>). Le son reçu en Wi-Fi arrive régulièrement : l'économie d'énergie de la carte est coupée sur tous les réseaux.</p></details>
       </div>
     </section>
 
     <section class="zone" id="acCard" style="--z:var(--zsv)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
-        <div class="ztit"><h2>Accès à la <em>page</em></h2><p>Mot de passe, appareils connectés</p></div>
+        <div class="ztit"><h2>Accès à la <em>page</em></h2></div>
         <span class="b bmut" id="acB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -897,14 +896,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <button class="btn danger sm" type="button" id="acOpen">Retirer le mot de passe</button>
           </div>
         </form>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Le mot de passe n'est jamais gardé en clair : le Pi n'en garde qu'une empreinte (scrypt), dans un fichier lisible par root seul. Une fois entré, cet appareil reste connecté 30 jours après sa dernière visite (cookie inaccessible aux scripts et jamais envoyé par un autre site) ; les pages des plugins en profitent aussi. Après 5 essais faux depuis un appareil, il faut attendre 30 s, puis deux fois plus à chaque nouvel essai faux. Changer le mot de passe déconnecte tous les autres appareils. Les scripts (Home Assistant…) peuvent toujours s'identifier en HTTP « Basic » avec ce mot de passe. Sans mot de passe, tout appareil du réseau local peut régler le son, installer des plugins et éteindre le Pi.</p></details>
+        <details class="help"><summary class="ic" title="Comment ça marche" aria-label="Comment ça marche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le mot de passe n'est jamais gardé en clair : le Pi n'en garde qu'une empreinte (scrypt), dans un fichier lisible par root seul. Une fois entré, cet appareil reste connecté 30 jours après sa dernière visite (cookie inaccessible aux scripts et jamais envoyé par un autre site) ; les pages des plugins en profitent aussi. Après 5 essais faux depuis un appareil, il faut attendre 30 s, puis deux fois plus à chaque nouvel essai faux. Changer le mot de passe déconnecte tous les autres appareils. Les scripts (Home Assistant…) peuvent toujours s'identifier en HTTP « Basic » avec ce mot de passe. Sans mot de passe, tout appareil du réseau local peut régler le son, installer des plugins et éteindre le Pi.</p></details>
       </div>
     </section>
 
     <section class="zone" id="upCard" style="--z:var(--zup)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
-        <div class="ztit"><h2><em>Mises à jour</em></h2><p>Dernière version publiée, installation d'un clic, retour à la version précédente</p></div>
+        <div class="ztit"><h2><em>Mises à jour</em></h2></div>
         <span class="b bmut" id="upB">—</span>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
@@ -918,14 +917,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="btn sm" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
         </div>
         <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Comment ça marche</summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiRx et compare ses composants (page web, moteur audio, VBAN, Sendspin, plugins fournis) à ceux installés : une version republiée sous le même numéro est vue aussi. Rien d'autre n'est envoyé que cette demande. Le dépôt étant privé, GitHub demande un jeton en lecture seule (droit « Contents », sur ce seul dépôt), à écrire sur le Pi dans <code>/etc/default/audiopirx-update</code> (<code>UPDATE_TOKEN="…"</code>, fichier lisible par root seul) : il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. <b>Installer la mise à jour</b> télécharge la version puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, son coupé une à deux minutes, page rechargée à la fin. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+        <details class="help"><summary class="ic" title="Comment ça marche" aria-label="Comment ça marche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiRx et compare ses composants (page web, moteur audio, VBAN, Sendspin, plugins fournis) à ceux installés : une version republiée sous le même numéro est vue aussi. Rien d'autre n'est envoyé que cette demande. Le dépôt étant privé, GitHub demande un jeton en lecture seule (droit « Contents », sur ce seul dépôt), à écrire sur le Pi dans <code>/etc/default/audiopirx-update</code> (<code>UPDATE_TOKEN="…"</code>, fichier lisible par root seul) : il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. <b>Installer la mise à jour</b> télécharge la version puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, son coupé une à deux minutes, page rechargée à la fin. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
       </div>
     </section>
 
     <section class="zone" id="bkCard" style="--z:var(--zbk)">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
-        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2><p>Exporter vers un fichier, restaurer sur ce Pi ou sur un autre</p></div>
+        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2></div>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <div class="zbody">
@@ -937,12 +936,10 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
         <div class="upbox" id="bkSum" hidden></div>
         <ul class="bkrep" id="bkRep" hidden></ul>
         <div class="zsec">Réglages d'usine</div>
-        <p class="hint">Sources, zones, mixage, matrice de sortie, égaliseurs, filtre et effets reviennent à leurs valeurs d'installation ; les plugins sont retirés. Gardés : la carte son, le Wi-Fi, l'accès à la page, les mises à jour et les appairages Sendspin. Exportez d'abord la configuration pour pouvoir y revenir.</p>
         <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="bkFactory">Revenir aux réglages d'usine…</button></div>
         <div class="zsec">Diagnostic</div>
-        <p class="hint">Un fichier texte à joindre à une demande d'aide : versions, Raspberry Pi, réglages, cartes son, services, journaux d'AudioPiRx et relevé du moteur. Mots de passe, jetons, noms de réseau Wi-Fi, adresses IP et MAC en sont retirés.</p>
-        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="dgGet">Télécharger le diagnostic</button></div>
-        <details class="help"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Contenu de la sauvegarde</summary><p class="hint">Le fichier contient les sources en marche, les zones et le mixage (sources, niveaux, correcteurs, volumes), la matrice de sortie, les égaliseurs, le filtre et les effets, le Wi-Fi (point d'accès de secours, pays, réseaux connus) et les plugins installés avec leurs réglages. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, sa carte son (DAC, voies), son identité Sendspin et le jeton des mises à jour ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiRx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
+        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="dgGet" title="Un fichier texte à joindre à une demande d'aide : versions, Raspberry Pi, réglages, cartes son, services, journaux d'AudioPiRx et relevé du moteur. Mots de passe, jetons, noms de réseau Wi-Fi, adresses IP et MAC en sont retirés.">Télécharger le diagnostic</button></div>
+        <details class="help"><summary class="ic" title="Contenu de la sauvegarde" aria-label="Contenu de la sauvegarde"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le fichier contient les sources en marche, les zones et le mixage (sources, niveaux, correcteurs, volumes), la matrice de sortie, les égaliseurs, le filtre et les effets, le Wi-Fi (point d'accès de secours, pays, réseaux connus) et les plugins installés avec leurs réglages. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, sa carte son (DAC, voies), son identité Sendspin et le jeton des mises à jour ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiRx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
       </div>
     </section>
 
@@ -959,7 +956,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <section class="zone" id="zPlAdd" style="--z:var(--zpl);margin-top:16px">
       <div class="zhead">
         <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
-        <div class="ztit"><h2>Ajouter un <em>plugin</em></h2><p>Plugins fournis avec AudioPiRx, ou archive ZIP d'un plugin</p></div>
+        <div class="ztit"><h2>Ajouter un <em>plugin</em></h2></div>
         <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
       <div class="zbody">
@@ -1383,7 +1380,7 @@ function renderMatrix() {
   const dl = ST?.engine?.dacl || [];
   for (let i = 0; i < n; i++) {
     const o = out(i);
-    h += `<tr data-row="${i}" class="${SEL === i ? "sel" : ""}"><td class="lab"><b><i class="dot" style="background:${OCOL[i]}"></i> ${esc(o.name || chanLabel(i))}</b><small>${esc(chanLabel(i))}</small></td>`;
+    h += `<tr data-row="${i}" class="${SEL === i ? "sel" : ""}"><td class="lab"><b><i class="dot" style="background:${OCOL[i]}"></i> ${esc(o.name || chanLabel(i))}</b>${o.name && o.name !== chanLabel(i) ? `<small>${esc(chanLabel(i))}</small>` : ""}</td>`;
     for (let z = 1; z <= nz; z++) for (const s of ["L", "R", "M"]) {
       const on = o.src === s && o.zone === z;
       h += `<td><button class="cell ${on ? "on" : ""}" style="${on ? `background:${ZCOL[z - 1]}` : ""}" data-o="${i}" data-z="${z}" data-s="${s}" title="Zone ${z} ${s === "M" ? "G+D" : s === "L" ? "G" : "D"} → ${esc(chanLabel(i))}"></button></td>`;
@@ -1561,7 +1558,7 @@ function dacExtras() {
       : l.ok ? `<span class="b bok">joue</span> ${esc(l.fmt)} · réserve ${nf(l.fill_ms, 1)} ms (visée ${nf(l.reserve_ms, 1)}) · ${l.corr} rattrapage(s)${l.xrun ? ` · <span class="b bwarn">${l.xrun} manque(s)</span>` : ""}`
       : `<span class="b bbad">${esc(l.why || "arrêtée")}</span>`;
     return [`${esc(e.name)} <span class="b bmut">${vs(e)} de la matrice</span>`, `${st} <button class="btn sm" type="button" data-xdel="${i}">Retirer</button>`];
-  }))}</table>` : '<p class="hint">Aucune : le DAC joue seul.</p>');
+  }))}</table>` : '');
   $("#dacX").querySelectorAll("[data-xdel]").forEach(b => b.onclick = () =>
     dacXSave(ex.filter((_, i) => i !== +b.dataset.xdel), "Carte retirée"));
   const used = new Set([DAC.card, ...ex.map(e => e.card)]), i2s = k => k === "i2s" || k === "spdif";
@@ -1577,7 +1574,7 @@ function dacExtras() {
   }
   $("#dacXAdd").hidden = !cand.length || free < 1 || ex.length >= 3;
   $("#dacXHint").textContent = ex.length >= 3 ? "Trois cartes supplémentaires au plus."
-    : free < 1 ? "Les 8 voies de la matrice sont prises." : !cand.length ? "Aucune autre carte branchée." : `${free} voie(s) libre(s) dans la matrice.`;
+    : free < 1 ? "Les 8 voies de la matrice sont prises." : !cand.length ? "Aucune autre carte branchée." : "";
 }
 function dacXCh() {
   const c = DAC.cards.find(x => x.id === $("#dacXCard").value), free = (DAC.max_channels || 8) - (DAC.total_channels || 2);
@@ -1623,8 +1620,6 @@ function dacI2s() {
   } else box.hidden = true;
   $("#dacScan").textContent = DAC.i2c === null ? "Rechercher une carte I2S sur le connecteur (bus I2C allumé)" : `Bus I2C : ${chips || "aucune puce audio"} — rechercher de nouveau`;
 }
-const RATE_TXT = { 44100: "Musique en qualité CD (AirPlay, Spotify) : jouée sans conversion", 48000: "Convient à la plupart des sources",
-  96000: "Haute résolution ; les sources en 44,1 ou 48 kHz sont converties sur le Pi ou par Music Assistant" };
 const khz = r => nf(r / 1000, r % 1000 ? 1 : 0) + " kHz";
 let rateBusy = false;
 function dacRate() {                                  // fréquence du moteur et du DAC : moteur et sources relancés, retour si la carte refuse
@@ -1633,7 +1628,7 @@ function dacRate() {                                  // fréquence du moteur et
   if (!r || rateBusy) return;
   setHtml(seg, r.choices.map(c => `<button type="button" data-hz="${c.hz}" class="${c.hz === r.now ? "on" : ""}" aria-pressed="${c.hz === r.now}"${c.why ? ` disabled title="${esc(c.why)}"` : ""}>${khz(c.hz)}</button>`).join(""));
   const no = r.choices.filter(c => c.why);
-  $("#dacRateSt").textContent = (RATE_TXT[r.now] || "") + (no.length ? ` · ${no.map(c => khz(c.hz)).join(", ")} : ${no[0].why}` : "");
+  $("#dacRateSt").textContent = (no.length ? `${no.map(c => khz(c.hz)).join(", ")} : ${no[0].why}` : "");
   seg.querySelectorAll("button").forEach(b => b.onclick = async () => {
     const hz = +b.dataset.hz;
     if (hz === DAC.rate.now || rateBusy) return;
@@ -1667,8 +1662,8 @@ function dacForm() {
   $("#dacCh").innerHTML = Array.from({ length: max }, (_, i) => i + 1).filter(n => n === 1 || n % 2 === 0)
     .map(n => `<option value="${n}">${n} voie${n > 1 ? "s" : ""}</option>`).join("");
   $("#dacCh").value = String(Math.min(max, +DAC.channels || 2));
-  $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay && !DAC.cards.some(c => c.id === p.card) ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "Prise en compte tout de suite (moteur relancé).")
-    + (p.kind === "usb" && !cards.length ? " Aucune carte USB branchée." : "");
+  $("#dacPH").textContent = (p.note ? p.note + ". " : "") + (p.overlay && !DAC.cards.some(c => c.id === p.card) ? `Overlay ${p.overlay} : chargé au prochain démarrage du Pi.` : "")
+    + (p.kind === "usb" && !cards.length ? "Aucune carte USB branchée." : "");
   $("#dacGo").disabled = (["usb", "hdmi", "jack"].includes(p.kind) && !cards.length) || !!p.unfit;
   if (p.unfit) $("#dacPH").textContent = "Ne convient pas à la carte branchée (puces lues sur le bus I2C) : " + p.unfit + ".";
 }
@@ -1861,7 +1856,6 @@ function mixOrder() {                     // cartes dans l'ordre retenu ; une ca
   });
   o.forEach(id => { const c = document.getElementById(id); if (c) MIXP.append(c); });
   MIXP.prepend($("#mixBar"));
-  MIXP.append($("#mixHint"));
 }
 /* zones affichées : une pastille par zone ; masquer une zone ne change rien au son */
 function zoneShow() {
@@ -1969,6 +1963,19 @@ const DECKS = [{ s: "a", src: "source", title: "Source", none: null }, { s: "b",
   { s: "c", src: "mix2_source", on: "mix_c_on", title: "Source 3" }];
 const TONEK = [["bass", "Graves"], ["mid", "Médiums"], ["treble", "Aigus"]];
 const ZW = {};                           // widgets de chaque zone
+const SAT_TIP = "Rouge : le son de la zone a dépassé la pleine échelle (mélange des sources, traitements ou voies de sortie). Orange : le limiteur a retenu des crêtes qui auraient saturé. Baisser le niveau des sources, les gains ou les effets.";
+const SAT_MS = 1500, SATV = {};          // LED tenue 1,5 s ; derniers compteurs du moteur, par zone
+function satRender(z, zi, pid) {         // compteurs depuis le démarrage du moteur : allumée quand ils avancent
+  const el = $(`#mz${z} [data-sat]`), t = performance.now(), n = [...(zi.sat || [0, 0]), zi.held || 0];
+  const s = SATV[z]?.pid === pid ? SATV[z] : SATV[z] = { pid, n, t: [-1e9, -1e9, -1e9] };
+  n.forEach((v, i) => { if (v > s.n[i]) s.t[i] = t; });
+  s.n = n;
+  const on = s.t.map(x => t - x < SAT_MS), st = on[0] || on[1] ? "sat" : on[2] ? "lim" : "";
+  el.querySelectorAll("i").forEach((l, i) => { l.className = on[i] ? "on" : on[2] ? "hold" : ""; });
+  if (el.dataset.s === st) return;
+  el.dataset.s = st;
+  el.setAttribute("aria-label", "Saturation : " + (st === "sat" ? "le son dépasse la pleine échelle" : st === "lim" ? "crêtes retenues par le limiteur" : "aucune"));
+}
 let mixSig = "";
 function zoneCard(z, ids) {
   const k = `zone${z}_`, opt = (list, lab) => list.map(p => `<option value="${p}">${esc(lab(p))}</option>`).join("");
@@ -1984,7 +1991,8 @@ function zoneCard(z, ids) {
         <button class="sw go" type="button" role="switch" aria-checked="false" data-eqz="${z}" title="Traitements de la zone : égaliseurs, filtres, sirène, délai, écho et réverbération (plugins), limiteur. Éteint : son inchangé"><i></i>Traitements</button></div></div>
     <div class="mixer">${DECKS.map(deck).join("")}
       <div class="master"><h3>Master</h3>
-        <div class="mrow"><div data-w="vol"></div><div><div class="vus">${vuHtml(2)}</div><div class="vlab"><span>G</span><span>D</span></div></div></div>
+        <div><div class="satl" data-sat role="img" aria-label="Saturation : aucune" title="${SAT_TIP}"><i></i><i></i></div>
+        <div class="mrow"><div data-w="vol"></div><div><div class="vus">${vuHtml(2)}</div><div class="vlab"><span>G</span><span>D</span></div></div></div></div>
         <button class="kill" type="button" data-mute="${z}" aria-pressed="false" title="Coupe la zone ; un second appui remet le volume">Mute</button></div>
     </div></div>`;
 }
@@ -2060,6 +2068,7 @@ function mixMeters() {
     const v = c.querySelectorAll(".vu");
     vuSet(v[0], pk(zi.source)); vuSet(v[1], pk(zi.mix)); vuSet(v[2], pk(zi.mix2));
     vuSet(v[3], zi.in ? zi.in[0][0] : -120); vuSet(v[4], zi.in ? zi.in[1][0] : -120);
+    satRender(z, zi, e?.pid);
   }
   $("#fxLive").classList.toggle("on", zs.some(zi => zi.fx) && !!EQV?.fx_bypass);   // bypass, traîne qui s'éteint
   $("#dlyLive").classList.toggle("on", zs.some(zi => zi.dly) && !!EQV?.dly_bypass);
@@ -2074,18 +2083,18 @@ async function pollLevel() {              // vumètres de la console, 8 fois par
 /* ---------- égaliseurs (plugins Égaliseur paramétrique et 10 bandes), appliqués aux zones choisies */
 let limGr = 0, limT = 0, clipN = null, clipT = -1e9;
 $("#limBtn").onclick = () => EQV && setEq({ lim_on: EQV.lim_on ? 0 : 1 });
-function limRender() {                    // réduction du limiteur (crête tenue 1 s) ; éteint : « SATURE » quand la sortie écrête
+function limRender() {                    // réduction du limiteur (crête tenue 1 s), protection d'un son traité comprise ; « SATURE » quand la sortie écrête
   const zs = LV?.zones || [], on = !!EQV?.lim_on, t = performance.now(), b = $("#limGr"), gr = Math.max(0, ...zs.map(z => z.lim || 0));
   $("#limBtn").setAttribute("aria-checked", on);
   if (LV?.clips !== undefined) { if (clipN !== null && LV.clips > clipN) clipT = t; clipN = LV.clips; }
   if (gr >= limGr || t - limT > 1000) { limGr = gr; limT = t; }
   const sat = t - clipT < 3000;
-  b.hidden = !on && !sat;
+  b.hidden = !on && !sat && limGr < .1;
   b.textContent = sat ? "SATURE" : limGr >= .1 ? `−${nf(limGr, 1)} dB` : "0 dB";
-  b.classList.toggle("act", on && !sat && limGr >= .1); b.classList.toggle("sat", sat);
+  b.classList.toggle("act", !sat && limGr >= .1); b.classList.toggle("sat", sat);
   for (let z = 1; z <= (DSP?.zones || 0); z++) {
     const el = $(`#mz${z} [data-lim]`), g = zs[z - 1]?.lim || 0;
-    if (el) { el.hidden = !on || g < .1; el.textContent = `limiteur −${nf(g, 1)} dB`; }
+    if (el) { el.hidden = g < .1; el.textContent = `limiteur −${nf(g, 1)} dB`; }
   }
 }
 const PBANDS = [{ i: 1, name: "Graves", lo: 20, hi: 2000, side: true, color: "#fbbf24" }, { i: 2, name: "Bas-médium", lo: 40, hi: 8000, side: false, color: "#fb923c" },
@@ -2260,10 +2269,8 @@ function drawFlt() {
   const fs = outRate();
   if (!fresh("flt", [fs, keysOf("flt_", "flt2_")])) return;
   const N = 200, D = FU.map(u => fuDb(u, fs)), sum = [], one = [[], []];
-  let peak = -99;
   for (let i = 0; i <= N; i++) {
     const f = FL * Math.pow(FR / FL, i / N), a = D[0](f), b = D[1](f), x = fx2(f).toFixed(1);
-    peak = Math.max(peak, a + b);
     sum.push(x + " " + fy(a + b).toFixed(1)); one[0].push(x + " " + fy(a).toFixed(1)); one[1].push(x + " " + fy(b).toFixed(1));
   }
   $("#fltCurve").setAttribute("d", "M" + sum.join("L"));
@@ -2277,8 +2284,6 @@ function drawFlt() {
     for (const [k, v] of [["x1", x], ["x2", x], ["y1", yc], ["y2", y]]) l.setAttribute(k, v);
     g.classList.toggle("off", !!EQV[u.p + "bypass"]); g.classList.toggle("kill", !!EQV[u.p + "kill"] && !EQV[u.p + "bypass"]);
   });
-  $("#fltInfo").hidden = !(peak > 6);
-  $("#fltInfo").textContent = `Gain maximal ${peak > 0 ? "+" : ""}${nf(peak, 1)} dB : baisser le gain, ou allumer le limiteur, si la sortie sature`;
 }
 /* interrupteur de direct : appui bref = enclenché jusqu'au prochain appui ; appui long (0,3 s ou plus) = le temps de l'appui */
 function momentary(btn, key) {
@@ -2421,7 +2426,7 @@ function drawDly() {
   }
   $("#dlyTaps").innerHTML = taps;
   // en direct : le tempo (pour le caler sur la musique) et les alertes ; le reste se lit sur le graphique
-  const bw = 819.2 / T, bpm = Math.round(60000 / E.dly_time), parts = bpm >= 30 && bpm <= 300 ? [`${bpm} BPM à la noire`] : [];   // BBD : 4096 étages
+  const bw = 819.2 / T, bpm = Math.round(60000 / E.dly_time), parts = bpm >= 30 && bpm <= 300 ? [`${bpm} BPM`] : [];   // BBD : 4096 étages
   if (E.dly_mode && bw < E.dly_tone) parts.push(`aigus limités à ${fmtHz(snapHz(bw)).join(" ")} par le temps`);
   const osc = held && E.dly_mix > 0;
   if (osc) parts.push("auto-oscillation : les répétitions ne s'éteignent plus");
@@ -2494,10 +2499,8 @@ function renderFx() {
   if (!$("#dlyCard").hidden) drawDly();
   if ($("#fxCard").hidden || !fresh("fx", [XW, fxSpan && 1, keysOf("fx_", "echo_", "rev_")])) return;
   drawFx();
-  const bpm = Math.round(60000 / EQV.echo_time), n = EQV.echo_fb > 0 ? Math.min(99, Math.ceil(Math.log(0.001 / Math.max(EQV.echo_level / 100, 1e-6)) / Math.log(EQV.echo_fb / 100)) + 1) : 1;
-  $("#fxInfo").textContent = (EQV.echo_level > 0 ? `Écho ${fmtMs(EQV.echo_time).join(" ")} (${bpm} BPM à la noire), ${Math.max(1, n)} répétition${n > 1 ? "s" : ""} au-dessus de −60 dB${EQV.echo_ping ? ", ping-pong" : ""}` : "Écho éteint (niveau 0 %)")
-    + " ; " + (EQV.rev_level > 0 ? `réverbération ${fmtS(EQV.rev_time).join(" ")}, taille ${Math.round(EQV.rev_size)} %, pré-délai ${Math.round(EQV.rev_pre)} ms` : "réverbération éteinte (niveau 0 %)")
-    + (EQV.fx_bypass ? " — en bypass." : ".");
+  const bpm = Math.round(60000 / EQV.echo_time);
+  $("#fxInfo").textContent = EQV.echo_level > 0 && bpm >= 30 && bpm <= 300 ? `${bpm} BPM` : "";
 }
 
 /* ---------- plugins (même API qu'AudioPiTx) */
@@ -2510,6 +2513,7 @@ const plImg = p => p.image ? `<img class="plimg" src="/api/plugins/image?id=${en
   : `<span class="zi">${PL_ICON}</span>`;                         // illustration du plugin (image.svg), sinon une icône
 const plRights = p => [(p.dsp || []).length && "Ajoute à la console : " + p.dsp.map(x => DSP_TXT[x] || x).join(", "),
   (p.api || []).length && "Peut " + p.api.map(x => API_TXT[x] || x).join(", "), (p.apt || []).length && "Installe aussi : " + p.apt.join(", ")].filter(Boolean);
+const plShort = t => /^Ajoute à la console/.test(t || "") ? "" : String(t || "").replace(/ \([^)]*\)/g, "").split(/ : |\. | ; |, (?:après|avec|chacun|sans|joue) /)[0].replace(/\.$/, "");   // début de la description ; rien si elle répète le nom
 const plGroups = (L, list) => (L.categories || [["", ""]]).map(([id, label]) => [label, list.filter(p => !id || p.category === id)]).filter(g => g[1].length);
 function verCmp(a, b) {                   // « 1.10.0 » > « 1.9.2 » ; null si l'une des deux ne se lit pas
   const n = v => { const m = /^\s*v?(\d+(?:\.\d+)*)/i.exec(String(v)); return m && m[1].split(".").map(Number); }, x = n(a), y = n(b);
@@ -2575,7 +2579,7 @@ async function loadPlugins() {
     const page = p.web_port ? `<a href="http://${location.hostname}:${p.web_port}/" target="_blank" rel="noopener">Ouvrir sa page ›</a>` : "";
     return `<section class="zone${on ? "" : " zoff"}" id="pl-${esc(p.id)}" data-id="${esc(p.id)}" style="--z:var(--zpl)">
       <div class="zhead">${plImg(p)}
-        <div class="ztit"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2><p>${esc(p.description || "")}</p></div>
+        <div class="ztit" title="${esc(p.description || "")}"><h2>${esc(p.name)}<small>${esc(p.version || "")}</small></h2></div>
         <span class="b ${bc}">${bt}</span>
         <button class="sw go" type="button" role="switch" aria-checked="${on}" data-a="${on ? "disable" : "enable"}" title="${on ? "Désactiver" : "Activer"} le plugin"><i></i>${on ? "Marche" : "Arrêt"}</button>
         ${FOLDB}</div>
@@ -2590,7 +2594,7 @@ async function loadPlugins() {
         <div class="plfoot"><small>${esc([p.author && "par " + p.author, p.id, ...plRights(p)].filter(Boolean).join(" · "))}</small><button class="btn sm danger" type="button" data-a="uninstall">Désinstaller</button></div>
       </div></section>`;
   };
-  $("#plugList").innerHTML = L.plugins.length ? plGroups(L, L.plugins).map(([label, items]) => (label ? `<h3 class="plgrp">${esc(label)}</h3>` : "") + items.map(card).join("")).join("") : '<div class="card"><p class="hint" style="margin:0">Aucun plugin installé : ajoutez-en ci-dessous.</p></div>';
+  $("#plugList").innerHTML = L.plugins.length ? plGroups(L, L.plugins).map(([label, items]) => (label ? `<h3 class="plgrp">${esc(label)}</h3>` : "") + items.map(card).join("")).join("") : '<div class="card"><p class="hint" style="margin:0">Aucun plugin installé</p></div>';
   $$("#plugList .zone").forEach(el => {
     const id = el.dataset.id;
     zFold(el, FOLDED.has(el.id));
@@ -2612,8 +2616,8 @@ async function loadPlugins() {
   const offer = c => {                    // un plugin venu d'une archive peut être plus récent que le catalogue : le dire
     const v = inst[c.id], cmp = v === undefined ? null : verCmp(c.version, v), older = cmp !== null && cmp < 0, same = v === c.version || cmp === 0;
     const lab = v === undefined ? "Installer" : same ? "Réinstaller" : older ? `Revenir à ${c.version}` : `Mettre à jour (${v} → ${c.version})`;
-    const notes = [v !== undefined && (older ? `Installé : ${v}, plus récent que le catalogue` : same && "Déjà installé"), ...plRights(c)].filter(Boolean);
-    return `<div class="cat">${plImg(c)}<div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(c.description)}</span>${notes.map(t => `<em>${esc(t)}</em>`).join("")}</div>
+    const notes = [v !== undefined && (older ? `Installé : ${v}, plus récent que le catalogue` : same && "Déjà installé"), (c.apt || []).length && "Installe aussi : " + c.apt.join(", ")].filter(Boolean);
+    return `<div class="cat" title="${esc([c.description, ...plRights(c)].join("\n"))}">${plImg(c)}<div class="cinfo"><b>${esc(c.name)}<small>${esc(c.version)}</small></b><span>${esc(plShort(c.description))}</span>${notes.map(t => `<em>${esc(t)}</em>`).join("")}</div>
       <button class="btn sm${v === undefined || (!same && !older) ? " primary" : ""}" type="button" data-inst="${esc(c.id)}"${older ? ` data-down="${esc(v)}"` : ""}>${esc(lab)}</button></div>`;
   };
   $("#plugCat").innerHTML = plGroups(L, L.catalog).map(([label, items]) => (label ? `<h3 class="plgrp">${esc(label)}</h3>` : "") + items.map(offer).join("")).join("")
@@ -2651,7 +2655,6 @@ const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"]
 async function pollEq() {
   try {
     const C = await api("/api/console");
-    $("#eqNone").hidden = CARDS.some(([pid]) => C[pid]);
     for (const [pid, id] of CARDS) {
       $(id).hidden = !C[pid];
       const st = PRE[pid] || (PRE[pid] = { arm: false, t: 0, d: null, on: false }), dd = C[pid]?.status?.data;
@@ -3040,7 +3043,7 @@ async function bkRestore() {
   setTimeout(poll, 800); setTimeout(pollEq, 1000); setTimeout(wfPoll, 2000);
 }
 $("#bkFactory").onclick = async () => {
-  if (!confirm("Revenir aux réglages d'usine ? Sources, zones, matrice, égaliseurs et effets sont remis à zéro et les plugins retirés (carte son, Wi-Fi et accès à la page gardés). Les sources changées redémarrent.")) return;
+  if (!confirm("Revenir aux réglages d'usine ? Sources, zones, matrice, égaliseurs et effets sont remis à zéro et les plugins retirés (carte son, Wi-Fi et accès à la page gardés). Les sources changées redémarrent. Pour pouvoir y revenir, exporter d'abord la configuration.")) return;
   let current;
   try { ACC = await api("/api/session"); } catch (_) {}
   if (ACC?.mode === "password") {
