@@ -65,7 +65,8 @@ SINK = os.path.join(TMP, "sink.py")
 with open(SINK, "w") as f:
     f.write(f"""import sys, time
 out = open({OUT!r}, "ab", buffering=0)
-src = sys.stdin.buffer
+src = open(0, "rb", buffering=0)       # sans tampon : celui des Python récents (128 Kio) viderait le tube d'un coup,
+                                       # et le moteur avancerait par à-coups de 170 ms, ce qu'aucun DAC ne fait
 t0, n, step = time.monotonic(), 0, {RATE // 100 * FB}
 while True:
     b = src.read(step)
@@ -123,8 +124,6 @@ def got(msg, since=0.0):
 
 # ------------------------------------------------ sources : anneaux VBAN et Sendspin, écrits en temps réel
 A0, B_CONST, C_CONST = 0x100000, 3000, 5000           # A : compteur ; B, C : constantes (en 24 bits)
-PI = os.path.exists("/proc/device-tree/model")         # sur le Pi : horloges de l'essai régulières, aucune excuse
-TRIES = 1 if PI else 3
 LAP = 0x600000                                        # tour du compteur : 131 s, plus long que l'essai
 
 
@@ -334,10 +333,7 @@ try:
     calm = settle()                                     # réserve centrée : le son passe intact, sans un seul glissement
     fr, _ = tail(1.5)
     run = longest_count_run(fr)
-    if calm or PI:
-        check(calm and run >= len(fr) - 2, f"régime établi : {run} trames d'affilée au bit près sur {len(fr)}, aucun rattrapage")
-    else:                                               # DAC et source simulés en Python, sur une machine partagée
-        print("info  régime établi non vérifié : horloges de l'essai trop irrégulières sur cette machine", flush=True)
+    check(calm and run >= len(fr) - 2, f"régime établi : {run} trames d'affilée au bit près sur {len(fr)}, aucun rattrapage")
 
     # Cartes supplémentaires : voies 3 et 4 de la matrice sur la seconde carte (horloge différente : une trame de plus
     # ou de moins de loin en loin) ; la troisième, absente, ne gêne rien
@@ -385,28 +381,19 @@ try:
         print(f"info  trames inattendues : {len(odd)}, par exemple {odd[:6]}", flush=True)
     check(not odd and same >= len(fr) * 0.25,
           f"changement de source : Sendspin seul en sortie ({same} trames sur {len(fr)} au niveau plein, le reste en fondu)")
-    for go in range(TRIES):                            # une machine partagée peut prendre du retard à cet instant
-        if go:
-            settings(zone1_source="sendspin")
-            time.sleep(0.6)
-        settings(zone1_source="vban")
-        time.sleep(1.5)
-        fr, _ = tail(2.0)                              # le changement de source est dans ces 2 s
-        k = next((i for i, (l, _) in enumerate(fr) if l > 2 * B_CONST), None)   # la nouvelle source apparaît
-        if k:
-            d = [abs(b[0] - a[0]) for a, b in zip(fr[k - 1:k + 480], fr[k:k + 481])]
-            print(f"info  entrée de VBAN à la trame {k} : {[l for l, _ in fr[k - 3:k + 6]]}, plus grand pas sur 10 ms "
-                  f"{max(d)}", flush=True)
-        step = fr[k][0] - fr[k - 1][0] if k else None
-        full = fr[k + 480][0] if k else 0
-        hole = next((n for n in range(k) if fr[k - 1 - n] != (0, 0)), k) if k else 0
-        good = (k is not None and any(l == B_CONST for l, _ in fr[:k]) and step <= full / (RATE * 0.002) * 1.1   # Sendspin avant
-                and hole <= RATE // 200)
-        if good:
-            break
-        print(f"info  changement de source, essai {go + 1} sur {TRIES} manqué : premier pas {step} sur {full}, "
-              f"{hole * 1000 / RATE:.1f} ms de silence", flush=True)
-    check(good, f"changement de source en jouant : la nouvelle entre par un fondu de 2 ms (premier pas {step} sur "
+    settings(zone1_source="vban")
+    time.sleep(1.5)
+    fr, _ = tail(2.0)                                  # le changement de source est dans ces 2 s
+    k = next((i for i, (l, _) in enumerate(fr) if l > 2 * B_CONST), None)   # la nouvelle source apparaît
+    if k:
+        d = [abs(b[0] - a[0]) for a, b in zip(fr[k - 1:k + 480], fr[k:k + 481])]
+        print(f"info  entrée de VBAN à la trame {k} : {[l for l, _ in fr[k - 3:k + 6]]}, plus grand pas sur 10 ms "
+              f"{max(d)}", flush=True)
+    step = fr[k][0] - fr[k - 1][0] if k else None
+    full = fr[k + 480][0] if k else 0
+    hole = next((n for n in range(k) if fr[k - 1 - n] != (0, 0)), k) if k else 0
+    check(k is not None and any(l == B_CONST for l, _ in fr[:k]) and step <= full / (RATE * 0.002) * 1.1   # Sendspin avant
+          and hole <= RATE // 200, f"changement de source en jouant : la nouvelle entre par un fondu de 2 ms (premier pas {step} sur "
           f"{full}), après {hole * 1000 / RATE:.1f} ms de silence")
     count_ok(fr[-RATE // 2:], "retour à VBAN", 500)
 
@@ -435,20 +422,15 @@ try:
     # Source qui reprend après un silence : rien de perdu au début (2 ms de fondu), que le moteur l'ait gardée ouverte
     # (moins de 1,5 s) ou fermée puis rouverte
     for hush, what in ((1.2, "source gardée"), (2.0, "source rouverte")):
-        for go in range(TRIES):
-            fa.pause = True
-            time.sleep(hush)
-            fa.pause = False
-            time.sleep(0.6)
-            fr, _ = tail(1.2)
-            i0 = next((i for i in range(1, len(fr)) if fr[i] != (0, 0) and fr[i - 1] == (0, 0) and i > 480), None)
-            i1 = next((i for i in range(i0 or 0, len(fr) - 1) if fr[i][0] >= A0 and fr[i + 1][0] == fr[i][0] + 1), None) if i0 else None
-            lost = fr[i1][0] - (i1 - i0) - fa.first if i1 else None
-            good = lost is not None and abs(lost) <= RATE // 1000 and i1 - i0 <= RATE // 200
-            if good:
-                break
-            print(f"info  reprise après {hush} s, essai {go + 1} sur {TRIES} manqué : {lost} trame(s) perdue(s)", flush=True)
-        check(good, f"reprise après {hush} s de silence, {what} : "
+        fa.pause = True
+        time.sleep(hush)
+        fa.pause = False
+        time.sleep(0.6)
+        fr, _ = tail(1.2)
+        i0 = next((i for i in range(1, len(fr)) if fr[i] != (0, 0) and fr[i - 1] == (0, 0) and i > 480), None)
+        i1 = next((i for i in range(i0 or 0, len(fr) - 1) if fr[i][0] >= A0 and fr[i + 1][0] == fr[i][0] + 1), None) if i0 else None
+        lost = fr[i1][0] - (i1 - i0) - fa.first if i1 else None
+        check(lost is not None and abs(lost) <= RATE // 1000 and i1 - i0 <= RATE // 200, f"reprise après {hush} s de silence, {what} : "
               + ("début non trouvé" if lost is None else
                  f"{lost * 1000 / RATE:.1f} ms perdues, pleine valeur après {(i1 - i0) * 1000 / RATE:.1f} ms"))
 
