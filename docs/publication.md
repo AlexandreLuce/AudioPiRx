@@ -4,7 +4,7 @@ Procédure pour une version `X.Y.Z` (étiquette `vX.Y.Z`). Les versions 0.x sont
 
 ## 1. Avant
 
-- La CI de `main` est verte (deux jobs : « Compilation et tests », « Analyse statique et sanitizers »).
+- La CI de `main` est verte (trois jobs : « Compilation et tests », « Analyse statique et sanitizers », « Page web dans un navigateur »).
 - Les essais sur un Pi de test sont passés : `install.sh` sur le Pi, puis
   `python3 tests/test_engine.py /tmp/audiopirx-engine /tmp/audiopirx-vban` (moteur de production arrêté pendant
   l'essai), et un tour de la page.

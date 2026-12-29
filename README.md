@@ -14,11 +14,11 @@ avec un caisson, ou en plusieurs **zones** : Music Assistant dans le salon sur u
 Bluetooth sur la terrasse sur une autre, en même temps.
 
 <p align="center">
-  <img src="docs/img/interface-console.png" width="780" alt="AudioPiRx, onglet Console : zone 1 avec ses sources A, B et C (niveau, graves, médiums, aigus), master et vumètres, égaliseur paramétrique, filtre résonant, écho et réverbération">
+  <img src="docs/img/interface-console.png" width="780" alt="AudioPiRx, onglet Console : zone 1 avec ses sources A, B et C (niveau, graves, médiums, aigus), master et vumètres, égaliseur paramétrique, deux filtres résonants avec leur courbe, sirène dub">
 </p>
 <p align="center">
   <img src="docs/img/interface-statut.png" width="385" alt="AudioPiRx, onglet Statut : zones, sources, voies du DAC et mesures du Raspberry Pi">
-  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie et zones : chaîne audio, zones activées, matrice de sortie et réponse des filtres Linkwitz-Riley">
+  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie et zones : chaîne audio, carte son et fréquence de sortie, zones activées, matrice de sortie et réponse des filtres Linkwitz-Riley">
 </p>
 
 > **Version 0.2.3 (préversion), essais sur deux Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits et sur
@@ -26,7 +26,13 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 > passe, Sendspin (Music Assistant), AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
 > traitement du son et la latence sont vérifiés par des tests automatiques
 > ([CI](https://github.com/AlexandreLuce/AudioPiRx/actions)). Restent à valider : rattrapage d'horloge sur de longues
-> écoutes, Bluetooth, Spotify, encodeur AC-3 (voir la [feuille de route](TODO.md)). [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
+> écoutes, Bluetooth, Spotify, encodeur AC-3 (voir la [feuille de route](TODO.md)).
+>
+> **La branche `main` est en avance sur la 0.2.3** : moteur et page 0.3.0, avec la sirène, le délai, le second filtre,
+> l'égaliseur automatique, le limiteur et le choix de la fréquence de sortie décrits ici (voir le
+> [journal](CHANGELOG.md), « Non publié »).
+>
+> [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
 
 ## Points forts
 
@@ -164,6 +170,8 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   (les cartes PCM2704 s'arrêtent à 48 kHz, l'AC-3 aussi). 96 kHz sert aux morceaux haute résolution ; les autres sources
   sont converties (résidu sous -119 dB, un tiers d'un cœur de Pi 3 pour DLNA ou Snapcast), sans gain à en attendre.
   VBAN n'est lu en direct qu'à la fréquence de sortie.
+  Les traitements coûtent deux fois plus de calcul à 96 kHz qu'à 48. Sur un Pi 3, tous allumés : 28 % d'un cœur pour une
+  zone à 96 kHz, 48 % pour quatre zones à 48 kHz, 98 % pour quatre zones à 96 kHz (trop : le son décrocherait).
 
   **Sorties séparées** : sur la carte PCM5122 + WM8804, la page propose « analogique + optique », « analogique seule »
   ou « optique seule » (`DAC_OUTPUTS`). La sortie coupée se tait sans arrêter le son : sourdine douce du PCM5122, ou
