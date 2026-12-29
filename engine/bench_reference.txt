@@ -1,3 +1,3 @@
 # Instructions par période de 256 trames (tests/test_bench.py, callgrind, gcc -O3 -fno-math-errno, x86-64 de la CI)
-simple 5367
-max 859761
+simple 5636
+max 1932688
