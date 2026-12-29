@@ -6,6 +6,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+## 0.3.0 — 29 décembre 2026
+
 ### Nouveautés
 
 - **Traitements repris d'AudioPiTx**, calculés par le moteur et réglés dans la Console : **sirène dub** jouable en
