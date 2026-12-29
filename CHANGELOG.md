@@ -45,6 +45,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Corrections
 
+- **Changement de source en jouant** : la nouvelle source entre dès la fin du fondu de l'ancienne, sans une période de
+  silence en plus (jusqu'à 5 ms à 96 kHz).
 - **Début d'un morceau** : sur VBAN direct et Sendspin, une source qui repartait après plus de 1,5 s d'arrêt perdait
   jusqu'à 40 ms ; elle joue maintenant depuis sa première trame.
 - **Moteur** : une source bien trop en avance (après un retard du moteur) était ramenée à sa réserve d'un saut franc,

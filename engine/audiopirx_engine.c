@@ -1597,9 +1597,9 @@ int main(int argc, char **argv)
                 }
                 tg[j + 1] = S.mixpref[z][j] == S.mixact[z][j] ? mix_lin(oc.lvl[z][j + 1]) : 0.0;   /* sinon : fondu de sortie */
             }
-            if (afade[z] && mg[z].g[0] <= 0.0)                   /* ancienne source éteinte : place à la nouvelle */
-                kick = 1;
             bp &= mix_run(&mg[z], zbuf[z], mx[0], mx[1], (long)period, tg, (const double (*)[TONE_NB])oc.tone[z], mixk);
+            if (afade[z] && mg[z].g[0] <= 0.0)                   /* ancienne source éteinte : la nouvelle dès la période suivante */
+                kick = 1;
             meter(&st.in[z], zbuf[z], period, 2, 0, 2);
             eqp[z].sir.gate = gate;
             j = eq_process(&eqp[z], zbuf[z], period);
