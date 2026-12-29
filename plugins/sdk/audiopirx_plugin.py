@@ -16,14 +16,15 @@ Un plugin tourne comme service systemd « audiopirx-plugin-ID », sous un utilis
             ...                            # ap.Audio(bits=16) : 16 bits ; bits=32 : flux commun tel quel
     ap.stopping                            # threading.Event, levé à l'arrêt du service (SIGTERM)
     ap.web_guard(handler)                  # page du plugin : mêmes noms et même mot de passe que la page web
+    ap.Presets(…)  /  ap.effect(…)         # plugin d'effet : préréglages gardés dans un fichier, boucle de ses actions
     ap.usb()                               # clé ou disque USB (manifeste : "storage": ["usb"]) : dossier, place
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import json, os, signal, threading, time, urllib.error, urllib.request
+import _thread, http.client, json, os, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.6.0"
+__version__ = "1.7.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -41,11 +42,30 @@ CMD = os.path.join(RUN_DIR, "cmd")
 USB_MOUNT = os.environ.get("AUDIOPIRX_USB_MOUNT", "/media/audiopirx/usb")
 USB_STATE = os.environ.get("AUDIOPIRX_USB_STATE", "/run/audiopirx/usb.json")
 
-stopping = threading.Event()
+
+class _Stopping(threading.Event):
+    """Arrêt demandé. « asked » est posé par le signal, sans verrou : il peut couper le programme au milieu de wait(),
+    qui tient le verrou que set() demande ; le plugin restait alors bloqué, et systemd le tuait 90 s plus tard."""
+    asked = False
+
+    def is_set(self):
+        return self.asked or super().is_set()
+
+    def wait(self, timeout=None):
+        try:
+            return self.asked or super().wait(timeout) or self.asked
+        except RuntimeError:                # verrou rendu à moitié quand le signal est arrivé : arrêt demandé, rien d'autre
+            if self.asked:
+                raise SystemExit(0) from None
+            raise
+
+
+stopping = _Stopping()
 
 
 def _on_term(*_):
-    stopping.set()
+    stopping.asked = True
+    _thread.start_new_thread(stopping.set, ())          # réveille les autres fils qui attendent
     raise SystemExit(0)
 
 
@@ -104,10 +124,12 @@ def status(text="", ok=True, data=None, **items):
 
 def command():
     """Action demandée depuis la page web (identifiant déclaré dans plugin.json « actions »), ou None."""
+    mine = CMD + ".lu"
     try:
-        with open(CMD) as f:
+        os.replace(CMD, mine)               # prise d'un coup : une action qui arrive pendant la lecture n'est pas effacée
+        with open(mine, encoding="utf-8", errors="replace") as f:
             act = f.read().strip()
-        os.unlink(CMD)
+        os.unlink(mine)
         return act or None
     except OSError:
         return None
@@ -119,8 +141,8 @@ class ApiError(Exception):
 
 def api(method, path, body=None, timeout=3.0):
     """Appel de l'API de la page web d'AudioPiRx (JSON). Les droits viennent du champ "api" de plugin.json :
-    "eq" (GET et POST /api/eq), "plugins" (GET /api/plugins, POST /api/plugins action « command »), "zones" (GET et
-    POST /api/zones : source, volume et mixage des zones). Sans mot de
+    "eq" (GET et POST /api/eq, /api/siren), "plugins" (GET /api/plugins, POST /api/plugins action « command »),
+    "zones" (GET et POST /api/zones : source, volume et mixage des zones). Sans mot de
     passe sur la page web, tout est ouvert ; avec, seul ce qui est déclaré passe."""
     hdr = {"X-AudioPiRx": "1", "Content-Type": "application/json"}
     if API_TOKEN:
@@ -136,13 +158,39 @@ def api(method, path, body=None, timeout=3.0):
         except Exception:
             msg = None
         raise ApiError(msg or f"HTTP {e.code}") from None
-    except (OSError, ValueError) as e:
-        raise ApiError(str(e)) from None
+    except (OSError, ValueError, http.client.HTTPException) as e:     # HTTPException : page web qui redémarre
+        raise ApiError(str(e) or e.__class__.__name__) from None
 
 
 _GUARD = {}                                 # (Authorization, nom) -> (code, instant) : 30 s
 SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
+
+
+def web_server(port, handler, max_conn=48):
+    """Serveur HTTP de la page d'un plugin (toutes les interfaces) : au plus max_conn connexions à la fois, la nouvelle
+    est fermée au-delà. À lancer par .serve_forever() dans un fil. OSError si le port est pris."""
+    from http.server import ThreadingHTTPServer     # ici : inutile en mémoire aux plugins sans page
+    slots = threading.BoundedSemaphore(max_conn)
+
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def process_request(self, request, client_address):
+            if not slots.acquire(blocking=False):
+                return self.shutdown_request(request)
+            try:
+                super().process_request(request, client_address)
+            except RuntimeError:                    # plus de fil possible
+                slots.release()
+                self.shutdown_request(request)
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                slots.release()
+    return Server(("0.0.0.0", port), handler)
 
 
 def web_guard(handler):
@@ -169,7 +217,7 @@ def web_guard(handler):
                 code = r.status
         except urllib.error.HTTPError as e:
             code = e.code
-        except OSError:
+        except (OSError, http.client.HTTPException, ValueError):
             code = 503                      # page web arrêtée : rien n'est servi sans elle
         if code != 503:
             if len(_GUARD) > 200:
@@ -224,6 +272,113 @@ def set_zones(**patch):
     return api("POST", "/api/zones", patch)
 
 
+class Presets:
+    """Préréglages d'un plugin d'effet (égaliseurs, filtre, délai, écho, sirène), gardés dans presets.json :
+    [{"name", "values"}]. Actions « presetN » (rappel), « saveN » (enregistrement), « factory » (retour à ceux d'usine).
+
+    keys : réglages gardés ; factory : [(nom, {réglage: valeur})], leur nombre est celui des préréglages ;
+    default : valeur d'un réglage que la page ne donne pas ; describe(valeurs) : résumé affiché ;
+    ints : réglages entiers ; same(réglage, a, b) : même valeur, à l'arrondi du moteur près ;
+    migrate(valeurs) : valeurs d'une version précédente du plugin, complétées."""
+
+    def __init__(self, keys, factory, default, describe, ints=(), same=lambda k, a, b: abs(a - b) <= 0.06,
+                 migrate=lambda v: v):
+        self.keys, self.factory, self.default, self.describe = keys, factory, default, describe
+        self.ints, self.same, self.migrate = ints, same, migrate
+        self.file = os.path.join(STATE_DIR, "presets.json")
+        self.list = self.load()
+
+    def stock(self):
+        return [{"name": n, "values": dict(v)} for n, v in self.factory]
+
+    def load(self):
+        """Ceux du fichier ; d'usine s'il manque ou s'il est abîmé, en entier ou pour un seul préréglage."""
+        out = self.stock()
+        try:
+            with open(self.file, encoding="utf-8") as f:
+                saved = json.load(f)
+            if not isinstance(saved, list):
+                raise ValueError("fichier abîmé")
+            for i, p in enumerate(saved[:len(out)]):
+                if isinstance(p, dict) and isinstance(p.get("values"), dict):
+                    src = self.migrate(p["values"])
+                    vals = {k: float(src[k]) for k in self.keys if isinstance(src.get(k), (int, float))}
+                    if len(vals) == len(self.keys):
+                        out[i] = {"name": str(p.get("name") or f"Préréglage {i + 1}")[:40], "values": vals}
+        except (OSError, ValueError, TypeError):
+            pass
+        return out
+
+    def save(self):
+        tmp = self.file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.list, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, self.file)
+
+    def current(self, eq):
+        """Numéro (à partir de 1) du préréglage identique au réglage en cours, ou 0."""
+        for i, p in enumerate(self.list, 1):
+            if all(self.same(k, float(eq.get(k, self.default[k])), float(p["values"][k])) for k in self.keys):
+                return i
+        return 0
+
+    def data(self, eq):
+        """Pour le statut du plugin, qui n'admet que des valeurs simples : numéro en cours, noms et résumés."""
+        out = {"preset": self.current(eq)}
+        for i, p in enumerate(self.list, 1):
+            out[f"p{i}"], out[f"p{i}d"] = p["name"], self.describe(p["values"])
+        return out
+
+    def label(self, eq):
+        cur = self.current(eq)
+        return f"{cur} ({self.list[cur - 1]['name']})" if cur else "aucun (réglage modifié)"
+
+    def command(self, act):
+        """Fait l'action si c'en est une des préréglages ; dit si c'était le cas."""
+        n = next((int(act[len(w):]) for w in ("preset", "save") if act.startswith(w) and act[len(w):].isdecimal()), 0)
+        if act == "factory":
+            self.list = self.stock()
+            self.save()
+            log("Préréglages d'usine remis")
+        elif not 1 <= n <= len(self.list):
+            return False
+        elif act.startswith("preset"):
+            p = self.list[n - 1]
+            v = {k: int(x) if k in self.ints else x for k, x in p["values"].items()}
+            set_eq(**v)
+            log(f"Préréglage {n} rappelé : {p['name']} ({self.describe(v)})")
+        else:
+            now = eq()
+            self.list[n - 1] = {"name": f"Préréglage {n}", "values": {k: float(now.get(k, self.default[k])) for k in self.keys}}
+            self.save()
+            log(f"Préréglage {n} enregistré : {self.describe(self.list[n - 1]['values'])}")
+        return True
+
+
+def effect(presets, actions, show, every=2.0):
+    """Boucle d'un plugin d'effet, jusqu'à l'arrêt du service : ses actions ({nom: fonction}, appelée avec le nom),
+    celles des préréglages, et show(réglage du son) toutes les « every » secondes et après chaque action."""
+    last = 0.0
+    while not stopping.is_set():
+        act = command()
+        try:
+            if act in actions:
+                actions[act](act)
+                last = 0.0
+            elif act and presets.command(act):
+                last = 0.0
+            if time.monotonic() - last >= every:
+                show(eq())
+                last = time.monotonic()
+        except ApiError as e:
+            status(f"Page web injoignable : {e}", False)
+            last = time.monotonic()
+        except OSError as e:
+            status(f"Préréglage non enregistré : {e}", False)
+            last = time.monotonic()
+        stopping.wait(0.2)
+
+
 def plugins():
     """Plugins installés : liste de dictionnaires id, name, version, active (bool), actions (identifiants),
     status (text, ok, items, data : l'état publié par le plugin, ou None)."""
@@ -241,11 +396,9 @@ def level():
     try:
         with open(LEVEL) as f:
             d = json.load(f)
-    except (OSError, ValueError):
+        return d if time.time() - d["t"] <= 2.5 else None
+    except (OSError, ValueError, KeyError, TypeError):
         return None
-    if not isinstance(d, dict) or time.time() - d.get("t", 0) > 2.5:
-        return None
-    return d
 
 
 def peak_db(lv=None, which="out"):

@@ -8,6 +8,25 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Nouveautés
 
+- **Traitements repris d'AudioPiTx**, calculés par le moteur et réglés dans la Console : **sirène dub** jouable en
+  direct (plugin `siren`), **délai analogique** à bande ou BBD (plugin `delay`), **second filtre résonant** en série avec
+  kill d'isolateur sur chacun (plugin `filter` 2.0), **égaliseur automatique** qui écoute la zone 1 et règle les 10 bandes
+  (plugin `autoeq`), **limiteur** par zone à -1 dBFS (bouton de la console). Éteints, ils ne coûtent rien et le son reste
+  au bit près. L'interrupteur « Égaliseurs » d'une zone devient « Traitements ».
+- **Console** : cartes des deux filtres, de la sirène et du délai, avec courbes en direct ; remise à zéro d'une carte en
+  deux appuis ; réduction du limiteur et saturation affichées. Onglet Plugins rangé par rôle, avec illustrations et
+  droits de chaque plugin. Charge du moteur dans l'onglet Statut.
+- **Fréquence de sortie** au choix dans l'onglet Sortie (44,1, 48 ou 96 kHz) : tampon adapté, sources relancées, choix
+  grisé si une carte ne la joue pas, retour à l'ancienne si la carte la refuse. Essayé à 96 kHz / 24 bits sur la sortie
+  optique d'une carte PCM5122 + WM8804, au bit près.
+- **Surface MIDI** 2.3 : second filtre, kills, délai, sirène, limiteur ; premier geste envoyé sans attendre.
+- **Moteur plus réactif** (Pi 3 B) : un réglage s'entend 6 ms après son écriture au lieu de 50 ; un morceau qui commence
+  perd 10 à 15 ms au lieu de 161 sur une source imposée, 20 à 50 ms au lieu de 469 quand la zone change de source. La page envoie
+  le premier geste tout de suite, puis un réglage toutes les 40 ms au plus.
+- **Qualité du son** : horloges rattrapées par des glissements d'une trame à sinus cardinal (écart sous -90 dB, au lieu
+  d'une interpolation linéaire), sur VBAN direct, Sendspin et les cartes supplémentaires ; égaliseurs justes jusqu'en
+  haut du spectre (écart maximal 0,4 dB au lieu de 6 à 44,1 kHz) ; tramage des sorties 16 et 24 bits seulement quand le
+  son le demande ; conversions de fréquence ALSA par libsamplerate sur les Pi à 4 cœurs.
 - **Rapport de diagnostic** (onglet Système) : un fichier texte à joindre à une demande d'aide (versions, Pi,
   réglages, cartes son, services, journaux), sans mots de passe, jetons, adresses IP ou MAC.
 - **Mises à jour vérifiées** : chaque version publie son archive et son empreinte SHA-256, vérifiées par le Pi avant
@@ -26,6 +45,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Corrections
 
+- **Début d'un morceau** : sur VBAN direct et Sendspin, une source qui repartait après plus de 1,5 s d'arrêt perdait
+  jusqu'à 40 ms ; elle joue maintenant depuis sa première trame.
 - **Moteur** : une source bien trop en avance (après un retard du moteur) était ramenée à sa réserve d'un saut franc,
   un clic ; elle l'est maintenant par un fondu enchaîné de 2 ms. De même pour une période sautée sur une carte
   supplémentaire.
@@ -38,6 +59,10 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Développement
 
+- `tests/test_plugins.py` (préréglages, surface MIDI, égaliseur automatique), console essayée par de vrais gestes dans
+  `tests/test_browser.py` ; `tests/test_engine.py` vérifie que le son passe au bit près une fois la réserve centrée, que
+  les rattrapages d'horloge se font sans saut, la reprise après un silence et la sirène.
+- `tools/reactivite.py` : délai des réglages, son perdu au départ d'un morceau et charge, sur le Pi en service.
 - CI : shellcheck, cppcheck, ruff, moteur et tests du son sous AddressSanitizer et UBSan, JavaScript des pages,
   mises à jour (faux GitHub), mise à niveau des réglages depuis chaque version publiée, page dans un navigateur sans
   écran (ordinateur et téléphone).

@@ -1,0 +1,206 @@
+"""Plugins de traitement et surface MIDI, sans Pi ni service : la page web est remplacée par ses propres règles de
+bornage (audiopirx_web.eq_clean) en mémoire.
+
+Vérifie : manifestes (catégorie, illustration, exécutable) ; préréglages d'usine et réglages par défaut dans les bornes
+de la page, rappelés et reconnus, enregistrés, relus après un redémarrage ; fichier abîmé ; préréglages du filtre d'une
+version 1.x repris ; réglages par défaut identiques dans la console (page) et dans le plugin ; surface MIDI : filtre 2,
+kills, délai, sirène tenue, renouvelée puis relâchée dans l'ordre ; égaliseur automatique (si numpy est là).
+
+    python3 tests/test_plugins.py
+"""
+import glob, importlib.util, json, os, re, sys, tempfile, threading, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TMP = tempfile.mkdtemp(prefix="audiopirx-plugins-")
+os.environ.update(AUDIOPIRX_PLUGIN_DIR=TMP, STATE_DIRECTORY=TMP, RUNTIME_DIRECTORY=TMP, AUDIOPIRX_SHM=TMP,
+                  AUDIOPIRX_WEB_RUN=os.path.join(TMP, "run"), AUDIOPIRX_EQ_SAVED=os.path.join(TMP, "eq"),
+                  AUDIOPIRX_DSP_SAVED=os.path.join(TMP, "dsp"), AUDIOPIRX_CONF=os.path.join(TMP, "conf"))
+sys.path[:0] = [os.path.join(ROOT, "web"), os.path.join(ROOT, "plugins", "sdk"), os.path.join(ROOT, "engine"),
+                os.path.join(ROOT, "plugins", "midi")]
+import audiopirx_plugin as ap  # noqa: E402
+import audiopirx_plugins as plugins  # noqa: E402
+import audiopirx_web as w  # noqa: E402
+
+fails = 0
+
+
+def check(ok, what):
+    global fails
+    print(("ok    " if ok else "ÉCHEC ") + what, flush=True)
+    fails += not ok
+
+
+EQ = w.eq_clean({})
+CALLS = []                                               # (instant, chemin, corps) des demandes à la page
+
+
+def api(method, path, body=None, timeout=5):
+    if method == "POST":
+        CALLS.append((time.monotonic(), path, body))
+    if path == "/api/eq":
+        if body:
+            bad = [k for k in body if k not in w.EQ or k in w.EQ_SERVER]
+            if bad:
+                raise ap.ApiError(f"réglages inconnus : {bad}")
+            EQ.update(w.eq_clean({**EQ, **body}))
+        return dict(EQ)
+    if path == "/api/siren":
+        on = bool((body or {}).get("gate") or (body or {}).get("toggle"))
+        return {"gate": on, "mode": (body or {}).get("mode") if on else None, "left": 2.0}
+    raise ap.ApiError(f"pas d'essai pour {path}")
+
+
+ap.api = api
+
+
+def load(pid):
+    spec = importlib.util.spec_from_file_location(f"plugin_{pid}", os.path.join(ROOT, "plugins", pid, "main.py"))
+    m = importlib.util.module_from_spec(spec)
+    for f in ("presets.json", "mapping.json"):
+        if os.path.exists(os.path.join(TMP, f)):
+            os.remove(os.path.join(TMP, f))
+    spec.loader.exec_module(m)
+    return m
+
+
+# ------------------------------------------------------------------ manifestes
+ids = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(ROOT, "plugins", "*", "plugin.json")))
+bad, noimg = [], []
+for pid in ids:
+    with open(os.path.join(ROOT, "plugins", pid, "plugin.json"), encoding="utf-8") as f:
+        raw = json.load(f)
+    if raw["id"] != pid or raw.get("category") not in plugins.CATEGORIES or raw.get("category") == plugins.OTHER:
+        bad.append(pid)
+    img = os.path.join(ROOT, "plugins", pid, "image.svg")
+    svg = open(img, encoding="utf-8").read() if os.path.isfile(img) else ""
+    if not svg.startswith("<svg") or len(svg) > plugins.MAX_IMAGE or re.search(r"<script|\son\w+=|https?://(?!www\.w3\.org)", svg):
+        noimg.append(pid)
+check(not bad and not noimg, f"{len(ids)} plugins : catégorie connue, illustration sans script ni lien"
+      + (f" (à revoir : {bad + noimg})" if bad or noimg else ""))
+
+# ------------------------------------------------------------------ préréglages et réglages par défaut
+page = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+RST = {}
+for pid, body in re.findall(r"^  (filter|delay|siren|echo): \(\) => \(\{ (.*?) \}\),$", page, re.M):
+    RST[pid] = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", body)}
+for pid, dsp in (("filter", "filter"), ("delay", "delay"), ("siren", "siren"), ("echo", "echo"), ("eq10", "geq10"), ("peq", "peq")):
+    m = load(pid)
+    P, keys = m.PRESETS, set(w.DSP_KEYS[dsp][1])
+    out = [n for n, v in P.factory if any(abs(float(w.eq_clean({**EQ, k: x})[k]) - float(x)) > 1e-6 for k, x in v.items())]
+    back = []
+    for n in range(1, len(P.factory) + 1):               # rappel : la page l'applique, le plugin le reconnaît
+        P.command(f"preset{n}")
+        back.append(P.current(ap.eq()))
+    first = next(k for k in P.keys if k.endswith(("_freq", "_time", "_pitch")) or k in ("geq_1",))
+    api("POST", "/api/eq", {first: EQ[first] * 1.31 + 1})
+    changed = P.current(ap.eq())
+    P.command("save2")
+    again = ap.Presets(P.keys, P.factory, P.default, P.describe, P.ints, P.same, P.migrate)   # plugin redémarré
+    check(not out and set(P.keys) <= keys and back == list(range(1, len(back) + 1)) and changed == 0 and again.current(ap.eq()) == 2
+          and all(isinstance(x, (str, int, float, bool)) for x in P.data(ap.eq()).values()),
+          f"{pid} : {len(back)} préréglages d'usine dans les bornes, rappelés, reconnus ; enregistré, relu"
+          + (f" (hors bornes : {out}, reconnus : {back}, modifié : {changed}, relu : {again.current(ap.eq())})"
+             if out or changed or again.current(ap.eq()) != 2 else ""))
+    with open(P.file, "w", encoding="utf-8") as f:
+        f.write('[{"name": 3}, 12, {"values": {"x": "y"}}]')
+    check([p["name"] for p in P.load()] == [n for n, _ in P.factory], f"{pid} : fichier de préréglages abîmé, ceux d'usine")
+    if pid in RST:
+        d = {k: float(v) for k, v in m.DEFAULT.items() if not k.endswith("_bypass")}
+        web = {k: float(v) for k, v in w.eq_clean({}).items() if k in d}
+        check(RST[pid] == d == web, f"{pid} : mêmes réglages par défaut dans le plugin, la console et la page web"
+              + ("" if RST[pid] == d == web else f" (console {RST[pid]}, plugin {d}, web {web})"))
+
+m = load("filter")
+old = {"flt_type": 1, "flt_slope": 1, "flt_freq": 220.0, "flt_res": 40.0, "flt_gain": -1.0}      # version 1.x
+with open(m.PRESETS.file, "w", encoding="utf-8") as f:
+    json.dump([{"name": "Ancien", "values": old}], f)
+v = m.PRESETS.load()[0]
+check(v["name"] == "Ancien" and v["values"]["flt_freq"] == 220 and v["values"]["flt_bypass"] == 0 and v["values"]["flt2_bypass"] == 1,
+      "filtre : préréglage d'une version 1.x repris (filtre 1 en service, filtre 2 en bypass)")
+
+# ------------------------------------------------------------------ surface MIDI
+M = load("midi")
+M.load_map()
+miss = [f for f, d in M.FUNCS.items() if d.get("key") and not M.is_zone(d["key"]) and d["key"] not in w.EQ]
+lim = [f for f, d in M.FUNCS.items() if d.get("key") in w.EQ and d["kind"] == "knob"
+       and (d["lo"], d["hi"]) != tuple(float(x) for x in w.EQ[d["key"]][1:3])]
+check(not miss and not lim and all(f in M.SHORT for f in M.FUNCS), f"MIDI : {len(M.FUNCS)} fonctions, réglages connus de la page, mêmes bornes"
+      + (f" (inconnus : {miss} ; bornes : {lim})" if miss or lim else ""))
+slow = [M.to_value(M.FUNCS["sir_rate"], x / 100) for x in range(101)]
+check(slow[0] == 0.05 and slow[-1] == 40 and slow == sorted(slow) and len(set(slow)) > 85,
+      f"MIDI : vitesse de la sirène progressive de 0,05 à 40 Hz ({len(set(slow))} valeurs sur 101 positions)")
+for t in (M.eq_flusher, M.siren_keeper):
+    threading.Thread(target=t, daemon=True).start()
+time.sleep(0.1)
+EQ.update(w.eq_clean({}))
+CALLS.clear()
+t0 = time.monotonic()
+M.press("flt2_kill")
+M.press("lim_on")
+time.sleep(0.3)
+sent = [c for c in CALLS if c[1] == "/api/eq"]
+check(EQ["flt2_kill"] == 1 and EQ["lim_on"] == 1 and sent and sent[0][0] - t0 < 0.1,
+      f"MIDI : kill du filtre 2 et limiteur, envoyés en {(sent[0][0] - t0) * 1000 if sent else -1:.0f} ms")
+for _ in range(3):
+    M.press("dly_tap")
+    time.sleep(0.25)
+time.sleep(0.2)
+check(abs(EQ["dly_time"] - 250) < 30 and EQ["echo_time"] == 350, f"MIDI : tap tempo du délai ({EQ['dly_time']:g} ms), écho inchangé")
+CALLS.clear()
+pad = {"type": "note", "ch": 9, "num": 40, "fn": "sir_play"}
+M.button(pad, "sir_play", True)
+time.sleep(2.2)
+M.button(pad, "sir_play", False)
+time.sleep(0.15)
+g = [c[2].get("gate") for c in CALLS if c[1] == "/api/siren"]
+time.sleep(1.2)
+g2 = [c[2].get("gate") for c in CALLS if c[1] == "/api/siren"]
+check(g[0] == 1 and g.count(1) >= 2 and g[-1] == 0 and g2 == g, f"MIDI : sirène tenue ({g.count(1)} demandes), relâchée, plus rien ensuite")
+CALLS.clear()
+M.button({"type": "pc", "ch": 0, "num": 3, "fn": "sir_play"}, "sir_play", True)
+time.sleep(0.15)
+check([c[2] for c in CALLS] == [{"toggle": 1}] and not M.SIREN["held"], "MIDI : sirène sur un changement de programme : maintenue, pas tenue sans fin")
+
+# ------------------------------------------------------------------ égaliseur automatique
+try:
+    import numpy as np
+except ImportError:
+    np = None
+    print("info  numpy absent : égaliseur automatique non essayé")
+if np is not None:
+    A = load("autoeq")
+    rate, n = 48000, 48000 * 12
+    f = np.fft.rfftfreq(n, 1 / rate)
+    f[0] = 1
+    shape = np.interp(np.log2(f), np.log2(A.F), A.NEUTRAL)                       # bruit à l'équilibre visé…
+    tilt = np.interp(np.log2(f), np.log2([125, 500]), [6, 0])                     # … avec 6 dB de grave en trop
+    rng = np.random.default_rng(3)
+
+    def noise(db):
+        x = np.fft.irfft(10 ** ((db - 10 * np.log10(f)) / 20) * np.exp(2j * np.pi * rng.random(len(f))), n)
+        return x / np.abs(x).max() * 0.25
+
+    def run(x, eq):
+        """(gains proposés, écart à la courbe visée de chaque octave avant puis après réglage, en dB)."""
+        sp = A.Spectrum(rate, -60)
+        pcm = (np.repeat(x[:, None], 2, 1) * 2 ** 31).astype("<i4")
+        for i in range(0, n, 2400):
+            sp.feed(pcm[i:i + 2400].tobytes(), 2)
+        g = A.compute(sp, eq, A.NEUTRAL, 1.0, 9.0)[0]
+        src = sp.source(eq)
+        dev = [A.levels(sp, p) - A.NEUTRAL for p in (src, src * np.abs(A.geq_h(sp.f, g, rate)) ** 2)]
+        return g, *(np.abs(d - np.median(d)).max() for d in dev)
+
+    base = {**w.eq_clean({}), "eq_on": 0, "geq_on": 1}
+    g, before, after = run(noise(shape), base)
+    check(max(abs(x) for x in g) < 2.5 and after < 0.5, f"égaliseur automatique : son déjà équilibré, peu retouché ({max(abs(x) for x in g):.1f} dB au plus)")
+    x = noise(shape + tilt)
+    one, before, after = run(x, base)
+    check(before > 4 and after < 0.5, f"égaliseur automatique : 6 dB de grave en trop, écart à la courbe visée {before:.1f} dB avant, {after:.1f} dB après")
+    y = np.fft.irfft(np.fft.rfft(x) * A.geq_h(f, one, rate), n)                  # le plugin entend le son déjà corrigé
+    two = run(y, {**base, **dict(zip(A.KEYS, one))})[0]
+    check(max(abs(a - b) for a, b in zip(one, two)) <= 0.5, "égaliseur automatique : recommencer sur le même son donne le même réglage "
+          f"({max(abs(a - b) for a, b in zip(one, two)):.1f} dB d'écart au plus)")
+
+print("\nTout est bon : 0 échec(s)" if not fails else f"\nÀ corriger : {fails} échec(s)")
+sys.exit(1 if fails else 0)

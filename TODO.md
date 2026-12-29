@@ -32,15 +32,14 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 
 - [ ] **1. Solidité pour la production** (sécurité, fiabilité, tests) — *priorité, avant la 1.0*
 - [ ] **2. Essais sur le matériel** (DAC I2S, Pi 4, 5 et Zero 2 W, chaque source, plusieurs zones)
-- [ ] **3. Réglage du rattrapage d'horloge et de la latence** (à mesurer : dans `test_engine.py`, une trame
-  retirée par période sur le Pi 3, une toutes les 8 en CI ; sortie cadencée par un tube Python, à refaire avec un
-  vrai DAC et une vraie source VBAN)
+- [ ] **3. Réglage du rattrapage d'horloge et de la latence** (fait : glissements d'une trame à sinus cardinal, départ
+  d'une source et réglages plus rapides, `tools/reactivite.py` ; reste : vraie source VBAN sur de longues écoutes)
 - [ ] **4. Sortie optique multicanal AC-3 5.1**
 - [x] **5. Lecteur Sendspin pour Music Assistant** (reste : synchronisation avec d'autres lecteurs)
 - [ ] **6. Spotify Connect (librespot)**
-- [ ] **7. Rééchantillonneur fin pour VBAN direct**
+- [ ] **7. Rééchantillonneur fin pour VBAN direct** (fait : glissements d'une trame ; reste : flux à une autre fréquence)
 - [ ] **8. DAC 8 voies et cartes USB multicanal** (fait : cartes courantes et détection, onglet Sortie)
-- [ ] **9. Relecture des plugins repris d'AudioPiTx**
+- [ ] **9. Relecture des plugins repris d'AudioPiTx** (fait : sirène, délai, filtre double, égaliseur automatique, MIDI)
 - [ ] **10. Plugins propres au récepteur** (relais d'ampli, enregistreur ; MIDI fait)
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
 - [ ] **12. Wiki de documentation**
@@ -100,7 +99,8 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   arrêté en route réinstalle la version d'avant (`tests/test_update.py`).
 - **P2 — Écoute longue** : script fait (`tools/soak.py`, sur le Pi, moteur en service : VBAN réel en UDP, sous-voie
   « test » du Loopback, les deux, silence, une phase par minute ; xruns, relances, mémoire, charge, température, bilan
-  et code de sortie). Essai de 24 h lancé sur le Pi 3 du 24/12/2026 (I2S PCM5122 + WM8804 et DAC USB en plus).
+  et code de sortie). Essai de 24 h fini le 25/12/2026 sur le Pi 3 B (I2S PCM5122 + WM8804 et DAC USB en plus) :
+  0 xrun, 0 relance, mémoire stable, 59,6 °C au plus (moteur 0.2.3 ; à refaire avec le 0.3.0).
   Reste : 7 jours sans arrêt, avec Sendspin et AirPlay réels.
 - ~~**P3 — Retour aux réglages d'usine**~~ Fait : onglet Système (sources, zones, matrice, égaliseurs, plugins retirés ;
   carte son, Wi-Fi, accès, mises à jour et Sendspin gardés ; mot de passe redemandé ; `tests/test_api.py`) et
@@ -126,7 +126,9 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   même pour une période jetée sur une carte supplémentaire.
 - ~~**P3 — Mesure de charge en CI**~~ Fait : `engine/bench_dsp.c` (mélange, égaliseurs, filtre, effets, matrice ;
   cas simple et cas le plus lourd), instructions par période comptées sous callgrind et comparées à
-  `engine/bench_reference.txt` (`tests/test_bench.py`, +10 % au plus). Reste : la part du temps réel sur le Pi 3.
+  `engine/bench_reference.txt` (`tests/test_bench.py`, +10 % au plus). Sur le Pi 3 B : cas le plus lourd 50 % d'un cœur, cas simple moins de 0,1 %.
+  Reste : la référence à refaire sur un PC Linux avec valgrind (`python3 tests/test_bench.py --reference`), les cas
+  mesurés ayant gagné la sirène, le délai, le second filtre et le limiteur.
 
 ### Exploitation et publication
 
@@ -160,6 +162,10 @@ Fait : Pi 3 B, DAC USB 16 bits, une zone, Wi-Fi (voir « Où en est le projet »
 
 ## 3. Réglage du rattrapage d'horloge et de la latence
 
+Mesuré sur le Pi 3 B le 29/12/2026 (carte I2S et DAC USB) : tampon de 8 ms (384 / 128) sans xrun sous charge, période la
+plus longue à 63 % ; 256 / 64 à 110 % et 192 / 64 à 112 % sous charge, donc 384 / 128 reste le minimum conseillé. Au
+départ d'une source en direct, la réserve se centre en 5 s environ (glissements inaudibles), puis le son passe au bit
+près entre deux rattrapages. À faire :
 - sens et pas du réglage « PCM Rate Shift 100000 » de snd-aloop, numéro du périphérique du réglage (0 ou 1) ;
 - coefficients du régulateur PI : temps de calage, stabilité de la réserve sur 24 h ;
 - `snd-aloop timer_source` sur la carte du DAC : réserve du Loopback plus petite (le minuteur suit le DAC, plus de
@@ -187,16 +193,15 @@ Sous-voie 5 du Loopback ; paquet ou compilation de librespot, volume logiciel, n
 
 ## 7. Rééchantillonneur fin pour VBAN direct
 
-Aujourd'hui, l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé en retirant ou doublant une trame, répartie
-sur la période par interpolation linéaire (fait : plus de marche sur un sinus pur ; reste une infime perte d'aigus
-pendant ces 5 ms). À faire : rééchantillonneur polyphasé à rapport variable, piloté
-par la réserve ; même chose pour VBAN à une autre fréquence que le moteur, sans passer par le Loopback.
+Fait : l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé par des glissements d'une trame à sinus cardinal
+(`engine/glide.h`, écart sous -90 dB), au bit près entre deux ; même chose pour Sendspin et les cartes supplémentaires.
+À faire : VBAN à une autre fréquence que le moteur, sans passer par le Loopback.
 
 ## 8. DAC 8 voies et cartes USB multicanal
 
 Fait : plusieurs cartes en même temps (DAC + trois cartes supplémentaires, 8 voies de matrice en tout), horloge
 rattrapée et latence alignée ; essayé sur le second Pi (carte I2S + carte USB PCM2704, environ 45 ppm d'écart, aucun
-manque). Reste : rééchantillonneur fin plutôt que trame interpolée (chantier 7), compensation de la latence interne
+manque). Reste : compensation de la latence interne
 des cartes USB (1 à 2 ms) mesurée plutôt que réglée à la main, pré-écoute sur une carte supplémentaire (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
 se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 

@@ -8,6 +8,8 @@
  * - 2.1 (G, D, Sub) et 2 × 4 voies sur 8 sorties : voies à leur place dans les trames ;
  * - retard, polarité, gain, subsonique, écrêtage compté, fondu sans saut lors d'un changement de branchement ;
  * - égaliseurs : hors service sans effet (bit près), bande paramétrique et bande du 10 bandes à +6 dB ;
+ * - égaliseurs fidèles à leur courbe jusqu'à 20 kHz ; filtre double et kills ; sirène dub ; délai analogique ;
+ *   limiteur ; valeur non finie rattrapée ; au bit près dès que rien n'agit ;
  * - mélange des sources A, B, C d'une zone et correcteur graves / médiums / aigus de chacune ;
  * - latence (reserve.h) : VBAN direct simulé (paquets de 256 trames, gigue, horloges à ±300 ppm) : réserve tenue à
  *   10 ms sans manque ; à-coups du réseau : la réserve grandit, puis redescend au minimum.
@@ -467,6 +469,370 @@ static void test_fx(void)
     check(g < -20.0 && g > -40.0, "réverbération : décroissance proche de la RT60 (dB)", g);
 }
 
+/* ------------------------------------------------------------------ Égaliseurs fidèles, filtre double, sirène,
+ * délai, limiteur, filet (eq.h, fx.h, siren.h, delay.h, limiter.h) */
+
+#define FULL 2147483648.0
+
+static int32_t rnd24(void) { return (int32_t)(((uint32_t)rand() << 17) ^ ((uint32_t)rand() << 8)) & (int32_t)0xFFFFFF00; }
+
+/* Passe n trames par périodes de 128, comme le moteur ; nombre de périodes où le son a été modifié. */
+static int run_eq(eqp_t *p, int32_t *b, int n)
+{
+    int i, mod = 0;
+    for (i = 0; i < n; i += 128)
+        mod += eq_process(p, b + 2 * i, n - i < 128 ? n - i : 128);
+    return mod;
+}
+
+static double coef_db(const dsp_coef_t *c, double f, double fs)
+{
+    const double w = 2 * M_PI * f / fs, c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w);
+    const double nr = c->b0 + c->b1 * c1 + c->b2 * c2, ni = c->b1 * s1 + c->b2 * s2;
+    const double dr = 1 + c->a1 * c1 + c->a2 * c2, di = c->a1 * s1 + c->a2 * s2;
+    return 10 * log10((nr * nr + ni * ni) / (dr * dr + di * di));
+}
+
+static void test_eq_match(void)
+{
+    static const double RATES[3] = { 44100, 48000, 96000 };
+    double worst[3] = { 0 }, old = 0, inv = 0, f;
+    int r, t, i, g;
+    printf("\nÉgaliseurs fidèles jusqu'à 20 kHz\n");
+    for (r = 0; r < 3; r++)
+        for (t = 0; t < 3; t++)                       /* plateau grave, cloche, plateau aigu */
+            for (i = 0; i < 12; i++)
+                for (g = -12; g <= 12; g += 6) {
+                    const double f0 = fmin(20.0 * pow(1000.0, i / 11.0), 0.45 * RATES[r]), q = t == EQ_PEAK ? 1.41 : 0.71;
+                    const dsp_coef_t c = eq_design_m(t, RATES[r], f0, g, q), d = eq_design_m(t, RATES[r], f0, -g, q);
+                    const dsp_coef_t o = eq_design(t, RATES[r], f0, g, q);
+                    for (f = 20; f <= 20000; f *= 1.12) {
+                        const double ref = 10 * log10(eq_h2(t, pow(10, g / 40.0), q, f / f0)), y = coef_db(&c, f, RATES[r]);
+                        worst[r] = fmax(worst[r], fabs(y - ref));
+                        inv = fmax(inv, fabs(y + coef_db(&d, f, RATES[r])));
+                        if (r == 1)
+                            old = fmax(old, fabs(coef_db(&o, f, RATES[r]) - ref));
+                    }
+                }
+    check(worst[0] < 0.5, "44,1 kHz : écart au plus à la courbe analogique (dB)", worst[0]);
+    check(worst[1] < 0.5, "48 kHz : écart au plus (dB)", worst[1]);
+    check(worst[2] < 0.05, "96 kHz : écart au plus (dB)", worst[2]);
+    check(old > 3.0, "  (avant : filtres bilinéaires, 48 kHz)", old);
+    check(inv < 1e-6, "+G puis -G : s'annulent (dB)", inv);
+}
+
+static void test_flt2(void)
+{
+    enum { L = 48000 };
+    static int32_t b[2 * L];
+    eq_t e;
+    eqp_t p;
+    double g, jump = 0, prev = 0;
+    int i, r;
+    printf("\nFiltre résonant double et kills\n");
+    eq_default(&e);
+    e.flt_on = 1;
+    e.flt_bypass = 0;
+    e.flt_slope = 1;                                  /* passe-bas 1 kHz, 24 dB */
+    e.flt_kill = 1;
+    g = chain_sine_db(&e, 125.0);
+    check(g < -65.0, "kill du passe-bas : 125 Hz retiré (dB)", g);
+    g = chain_sine_db(&e, 8000.0);
+    check(fabs(g) < 0.1, "  8 kHz passe (dB)", g);
+    e.flt_type = FLT_HP;
+    g = chain_sine_db(&e, 8000.0);
+    check(g < -65.0, "kill du passe-haut : 8 kHz retiré (dB)", g);
+    e.flt_type = FLT_BP;
+    g = chain_sine_db(&e, 1000.0);
+    check(g < -50.0, "kill du passe-bande : 1 kHz retiré (dB)", g);
+    g = chain_sine_db(&e, 60.0);
+    check(fabs(g) < 0.5, "  60 Hz passe (dB)", g);
+    eq_default(&e);                                   /* deux filtres : passe-bas 4 kHz et passe-haut 200 Hz */
+    e.flt_on = 1;
+    e.flt_bypass = e.flt2_bypass = 0;
+    e.flt_slope = e.flt2_slope = 1;
+    e.flt_res = e.flt2_res = 0;
+    e.flt_freq = 4000;
+    e.flt2_freq = 200;
+    g = chain_sine_db(&e, 25.0);
+    check(g < -65.0, "deux filtres : 25 Hz retiré par le second (dB)", g);
+    g = chain_sine_db(&e, 900.0);
+    check(fabs(g) < 0.1, "  900 Hz passe (dB)", g);
+    e.flt_bypass = 1;
+    g = chain_sine_db(&e, 16000.0);
+    check(fabs(g) < 0.1, "  premier en bypass : 16 kHz passe (dB)", g);
+
+    /* kill enclenché, relâché, type changé, sur un sinus de 100 Hz : pas de saut (pas du sinus : 0,0033) */
+    eq_default(&e);
+    e.flt_on = 1;
+    e.flt_bypass = 0;
+    for (i = 0; i < L; i++)
+        b[2 * i] = b[2 * i + 1] = (int32_t)lrint(0.25 * FULL * sin(2 * M_PI * 100.0 * i / FS));
+    eq_init(&p, FS, &e);
+    for (i = 0; i < L; i += 128) {
+        if (i == 128 * 75) e.flt_kill = 1;
+        if (i == 128 * 150) e.flt_kill = 0;
+        if (i == 128 * 225) e.flt_type = FLT_HP;
+        if (i == 128 * 300) e.flt_bypass = 1;
+        eq_set(&p, &e);
+        r = eq_process(&p, b + 2 * i, 128);
+    }
+    eq_free(&p);
+    for (i = 1; i < L; prev = b[2 * i] / FULL, i++)
+        jump = fmax(jump, fabs(b[2 * i] / FULL - prev) * (i > 1));
+    check(jump < 0.0066, "kill, type et bypass changés en jouant : aucun saut", jump);
+    check(r == 0, "  puis bypass : au bit près", r);
+}
+
+static void test_siren(void)
+{
+    enum { L = 48000 };
+    static int32_t b[2 * L], ref[2 * L];
+    eq_t e;
+    eqp_t p;
+    double pk = 0, jump = 0;
+    int i, r, cross = 0;
+    printf("\nSirène dub\n");
+    eq_default(&e);
+    e.sir_on = 1;
+    e.sir_depth = 0;
+    for (i = 0; i < 2 * L; i++)
+        b[i] = ref[i] = rnd24();
+    eq_init(&p, FS, &e);
+    r = run_eq(&p, b, L);
+    check(r == 0 && !memcmp(b, ref, sizeof b), "en service, muette : au bit près", r);
+    memset(b, 0, sizeof b);
+    p.sir.gate = 1;
+    r = run_eq(&p, b, L);
+    for (i = 1; i < L; i++) {
+        cross += i > L / 2 && (b[2 * i] >= 0) != (b[2 * i - 2] >= 0);
+        pk = fmax(pk, fabs(b[2 * i] / FULL));
+    }
+    check(r == 375 && abs(cross - 600) <= 2, "sans source, déclenchée : 600 Hz (passages par zéro en 0,5 s)", cross);
+    check(pk > 0.12 && pk < 0.15, "  crête proche de -18 dBFS", pk);
+    p.sir.gate = 0;                                   /* relâchement 600 ms, puis plus rien */
+    memset(b, 0, sizeof b);
+    run_eq(&p, b, L);
+    memcpy(b, ref, sizeof b);
+    r = run_eq(&p, b, L);
+    check(!p.sir.act && r == 0 && !memcmp(b, ref, sizeof b), "relâchée, éteinte : de nouveau au bit près", r);
+    eq_free(&p);
+    /* sinus lent, départ et relâchement : pas de clic */
+    e.sir_wave = SIR_SINE;
+    e.sir_pitch = 100;
+    eq_init(&p, FS, &e);
+    memset(b, 0, sizeof b);
+    for (i = 0; i < L; i += 128) {
+        p.sir.gate = i > 4800 && i < 24000;
+        eq_process(&p, b + 2 * i, 128);
+    }
+    eq_free(&p);
+    for (i = 1; i < L; i++)
+        jump = fmax(jump, fabs((double)b[2 * i] - b[2 * i - 2]) / FULL);
+    check(jump < 0.0025, "départ et relâchement sans clic (plus grand pas)", jump);
+    /* zone sans traitement : la sirène n'y sonne pas */
+    e.sir_on = 1;
+    eq_all_off(&e);
+    eq_init(&p, FS, &e);
+    p.sir.gate = 1;
+    memset(b, 0, sizeof b);
+    r = run_eq(&p, b, L);
+    eq_free(&p);
+    check(r == 0, "zone sans traitement : muette", r);
+}
+
+static void test_delay(void)
+{
+    enum { L = 2 * 48000 };
+    static int32_t b[2 * L], ref[2 * 4800];
+    eq_t e;
+    eqp_t p;
+    double pk = 0, late = 0, first = 0, y;
+    int i, j, r = 0, at = 0;
+    printf("\nDélai analogique\n");
+    eq_default(&e);
+    e.dly_on = 1;
+    e.dly_bypass = 0;
+    e.dly_time = 200;
+    e.dly_fb = 50;
+    e.dly_mix = 50;
+    e.dly_mod = 0;
+    e.dly_drive = 0;
+    e.dly_tone = 20000;
+    eq_init(&p, FS, &e);
+    memset(b, 0, sizeof b);
+    r = run_eq(&p, b, L);
+    check(r == 0, "en service, sans son : aucun calcul", r);
+    b[2 * 1000] = b[2 * 1000 + 1] = 1 << 28;
+    run_eq(&p, b, L);
+    check(fabs(b[2 * 1000] / 268435456.0 - M_SQRT1_2) < 1e-6, "premier son après un silence : mélange en place, sans fondu",
+          b[2 * 1000] / 268435456.0);
+    for (i = 1001; i < L; i++) {
+        y = fabs(b[2 * i] / 268435456.0);
+        if (i < 1000 + 14000 && y > first) {
+            first = y;
+            at = i - 1000;
+        }
+        if (i > 1000 + 14000 && i < 1000 + 24000)
+            late = fmax(late, y);
+    }
+    check(at >= 9600 && at <= 9604, "première répétition à 200 ms (trames)", at);
+    check(late / first > 0.3 && late / first < 0.55, "deuxième : la moitié environ", late / first);
+    for (j = 0; j < 3; j++) {
+        memset(b, 0, sizeof b);
+        r = run_eq(&p, b, L);
+    }
+    check(r == 0 && !p.dly.act, "répétitions éteintes : plus aucun calcul, hors bypass", r);
+    e.dly_bypass = 1;
+    eq_set(&p, &e);
+    for (i = 0; i < 2 * 4800; i++)
+        b[i] = ref[i] = rnd24();
+    r = run_eq(&p, b, 4800);
+    check(r == 0 && !memcmp(b, ref, sizeof ref), "bypass : au bit près", r);
+    /* auto-oscillation : 110 %, tenue par la saturation ; rien ne naît du silence */
+    e.dly_bypass = 0;
+    e.dly_fb = 110;
+    e.dly_drive = 50;
+    e.dly_mode = DLY_BBD;
+    e.dly_time = 20;
+    eq_set(&p, &e);
+    for (j = 0; j < 4; j++) {
+        memset(b, 0, sizeof b);
+        r = run_eq(&p, b, L);
+    }
+    check(r == 0, "110 % sans son : rien ne naît du silence", r);
+    for (i = 0; i < 2 * 4800; i++)
+        b[i] = rnd24() / 4;
+    for (j = 0; j < 4; j++) {
+        run_eq(&p, b, L);
+        if (j == 3)
+            for (i = 0; i < 2 * L; i++)
+                pk = fmax(pk, fabs(b[i] / FULL));
+        memset(b, 0, sizeof b);
+    }
+    check(pk > 0.05 && pk < 1.0, "110 % : auto-oscillation bornée (crête)", pk);
+    e.dly_on = 0;                                     /* plugin désactivé : coupé en 20 ms */
+    eq_set(&p, &e);
+    memset(b, 0, sizeof b);
+    run_eq(&p, b, 4800);
+    r = run_eq(&p, b + 2 * 4800, 4800);
+    check(r == 0 && !p.dly.act, "plugin désactivé : retour coupé aussitôt", r);
+    eq_free(&p);
+    /* écho de 1,5 s suivi d'une réverbération courte : chaque répétition est réverbérée, même la source muette */
+    eq_default(&e);
+    e.fx_on = 1;
+    e.fx_bypass = 0;
+    e.echo_level = 100;
+    e.echo_time = 1500;
+    e.echo_fb = 0;
+    e.rev_level = 100;
+    e.rev_size = 0;
+    e.rev_time = 0.2;
+    e.rev_pre = 0;
+    eq_init(&p, FS, &e);
+    memset(b, 0, sizeof b);
+    b[2 * 1000] = b[2 * 1000 + 1] = 1 << 28;
+    run_eq(&p, b, L);
+    eq_free(&p);
+    for (i = 1000 + 72000 + 500, pk = 0; i < 1000 + 72000 + 4000; i++)
+        pk += pow(b[2 * i] / 268435456.0, 2);
+    check(pk > 1e-3, "écho puis silence : sa répétition est encore réverbérée (énergie)", pk);
+}
+
+static void test_limiter(void)
+{
+    enum { L = 48000 };
+    static int32_t b[2 * L], ref[2 * L];
+    eq_t e;
+    eqp_t p;
+    double pk = 0, dev = 0, lo = 9, hi = 0;
+    int i, r, same;
+    printf("\nLimiteur\n");
+    eq_default(&e);
+    e.lim_on = 1;
+    for (i = 0; i < 2 * L; i++)                       /* sous le plafond : retardé, sinon identique */
+        b[i] = ref[i] = rnd24() / 4 & (int32_t)0xFFFFFF00;
+    eq_init(&p, FS, &e);
+    run_eq(&p, b, L);
+    for (i = 62, same = 1; i < L; i++)
+        same &= b[2 * i] == ref[2 * (i - 62)] && b[2 * i + 1] == ref[2 * (i - 62) + 1];
+    check(same && p.lim_gr == 0.0, "rien à retenir : son retardé de 62 trames, sinon identique", same);
+    e.eq_on = 1;                                      /* +12 dB sur un bruit fort */
+    e.gain = 12;
+    eq_set(&p, &e);
+    for (i = 0; i < 2 * L; i++)
+        b[i] = rnd24();
+    run_eq(&p, b, L);
+    for (i = 0; i < 2 * L; i++)
+        pk = fmax(pk, fabs(b[i] / FULL));
+    check(pk <= LIM_CEIL + 1e-9 && pk > 0.6, "bruit à pleine échelle, +12 dB : plafond de -1 dBFS tenu", pk);
+    check(p.lim_gr > 0.7, "  réduction relevée (dB)", -20 * log10(1 - p.lim_gr));
+    for (i = 0; i < L; i++)                           /* sinus tenu à +12 dB : gain fixe, donc pas de distorsion */
+        b[2 * i] = b[2 * i + 1] = (int32_t)lrint(0.5 * FULL * sin(2 * M_PI * 1000.0 * i / FS));
+    run_eq(&p, b, L);
+    for (i = L / 2; i < L; i += 48) {
+        double m = 0;
+        int k;
+        for (k = 0; k < 48; k++)
+            m = fmax(m, fabs(b[2 * (i + k)] / FULL));
+        lo = fmin(lo, m);
+        hi = fmax(hi, m);
+    }
+    dev = 20 * log10(hi / lo);
+    check(dev < 0.02 && hi > 0.88, "sinus tenu trop fort : gain constant (variation, dB)", dev);
+    for (i = 0; i < 4; i++) {                         /* 13 dB à relâcher : environ 2 s */
+        memset(b, 0, sizeof b);
+        r = run_eq(&p, b, L);
+    }
+    check(r == 0, "silence, gain relâché : plus aucun calcul", r);
+    e.lim_on = e.eq_on = 0;
+    eq_set(&p, &e);
+    memcpy(b, ref, sizeof b);
+    run_eq(&p, b, L);
+    memcpy(b, ref, sizeof b);
+    r = run_eq(&p, b, L);
+    check(r == 0 && !memcmp(b, ref, sizeof b), "éteint : au bit près", r);
+    memset(b, 0, sizeof b);
+    eq_free(&p);
+}
+
+/* Valeur non finie dans l'état d'un filtre : silence d'un bloc, traitements remis à zéro, le son revient. */
+static void test_blown(void)
+{
+    static int32_t b[2 * 4800];
+    static char js[3800];
+    eq_t e;
+    eqp_t p;
+    double g = 0;
+    int i, r;
+    printf("\nFilet de sécurité\n");
+    eq_default(&e);
+    e.eq_on = e.fx_on = e.dly_on = e.flt_on = 1;
+    e.fx_bypass = e.dly_bypass = e.flt_bypass = 0;
+    e.b[1].gain = 6;
+    e.flt_freq = 20000;
+    eq_init(&p, FS, &e);
+    for (i = 0; i < 4800; i++)
+        b[2 * i] = b[2 * i + 1] = (int32_t)lrint(0.1 * FULL * sin(2 * M_PI * 440.0 * i / FS));
+    p.st[0][1].z1 = NAN;
+    run_eq(&p, b, 4800);
+    for (i = 4000; i < 4800; i++)
+        g = fmax(g, fabs(b[2 * i] / FULL));
+    check(p.blown == 1 && b[0] == 0 && g > 0.05 && g < 0.5, "état non fini : une seule remise à zéro, le son revient", g);
+    eq_free(&p);
+    eq_default(&e);                                   /* réglages extrêmes : le relevé tient dans le tampon du moteur */
+    for (i = 0; i < EQ_NB; i++)
+        e.b[i] = (eq_band_t){ 1, 1, 1, -12, 19999.9, 0.333 };
+    for (i = 0; i < EQ_NG; i++)
+        e.geq[i] = -12;
+    r = eq_json(&e, 1, 1, js, sizeof js);
+    check(r > 0 && r < 3300 && js[r - 1] == '}', "relevé des réglages : tient avec de la marge (octets)", r);
+    e.flt2_gain = NAN;                                /* réglage illisible : borné, jamais un NaN */
+    eq_parse_kv(&e, "DLY_TIME", "nan");
+    eq_sanitize(&e, FS);
+    check(e.flt2_gain == -24.0 && e.dly_time == DLY_MIN_MS, "réglage « nan » : ramené dans les bornes", e.dly_time);
+}
+
 /* ------------------------------------------------------------------ Latence (reserve.h) */
 
 typedef struct { long under; unsigned long corr; double avg_ms, max_dev_ms; long res_max, res_end; } simres_t;
@@ -477,7 +843,7 @@ typedef struct { long under; unsigned long corr; double avg_ms, max_dev_ms; long
 static simres_t sim_vban(double ppm, double jit_ms, double spike_ms, double spike_s, double secs)
 {
     const long P = 128, PK = 256, band = (long)(FS / 1000);
-    const double alpha = P / (0.25 * FS);
+    const double alpha = P / (SKEW_AVG * FS);
     reserve_t r;
     skew_t k = { 0 };
     simres_t o = { 0 };
@@ -518,8 +884,13 @@ static simres_t sim_vban(double ppm, double jit_ms, double spike_ms, double spik
             av = target + P;
         }
         if (primed) {
-            int c = skew_step(&k, av - P, target, band, alpha, tms);
-            long want = P + c;
+            long want = P;
+            skew_step(&k, av - P, target, band, alpha);
+            if (k.g.dir && (k.g.k += P) >= k.g.len) {      /* fin du glissement : une trame de plus ou de moins */
+                want += k.g.dir;
+                k.g.dir = 0;
+                skew_moved(&k, want - P);
+            }
             if (av < want) {
                 rp += (unsigned long long)av;
                 primed = 0;
@@ -547,38 +918,113 @@ static simres_t sim_vban(double ppm, double jit_ms, double spike_ms, double spik
     return o;
 }
 
+/* Glissement d'une trame (glide.h) : à la bonne place entre les trames, à -90 dB près, puis de nouveau au bit près. */
+static void test_glide(void)
+{
+    enum { P = 128, GN = 64 * P, MG = GL_PRE + GL_POST };
+    static int32_t src[2 * (GN + 2 * MG)], dst[2 * (GN + 64)], in[2 * (MG + P)];
+    static const double F[3] = { 1000.0, 10000.0, 18000.0 };
+    glide_t g = { 0, 0, 0 };
+    char what[96];
+    long i, j, o, used, moved;
+    int32_t last = 0;
+    int c, ok;
+    printf("\nRattrapage d'horloge, une trame à la fois\n");
+    glide_init();
+    for (j = 0; j < 3; j++)
+        for (c = -1; c <= 1; c += 2) {
+            double e = 0, m = 0;
+            long pos = 0;
+            for (i = 0; i < GN + 2 * MG; i++) {
+                src[2 * i] = (int32_t)lrint(sin(2 * M_PI * F[j] * (i - MG) / FS) * 0.5 * 8388607.0) * 256;
+                src[2 * i + 1] = -src[2 * i];
+            }
+            glide_start(&g, c, GL_LEN);
+            for (o = 0; o < 16 * P; o += P, pos += used)           /* source : une période écrite, lue à la demande */
+                glide_run(&g, dst + 2 * o, P, src + 2 * (MG + pos), P + 2, 2, &used);
+            for (i = 0; i < 16 * P; i++) {
+                const double x = i >= GL_LEN ? 1.0 : 0.5 - 0.5 * cos(M_PI * (i + 1) / (GL_LEN + 1.0));
+                const double y = sin(2 * M_PI * F[j] * (i + c * x) / FS) * 0.5, d = dst[2 * i] / 2147483648.0 - y;
+                e += d * d;
+                m += y * y;
+            }
+            snprintf(what, sizeof what, "%+d trame, sinus de %.0f Hz : écart au son idéal (dB)", c, F[j]);
+            check(10 * log10(e / m) < -90.0 && pos == 16 * P + c && !g.dir, what, 10 * log10(e / m));
+        }
+    /* carte supplémentaire : périodes reçues, trames écrites en nombre variable ; compteur retrouvé intact */
+    for (c = -1; c <= 1; c += 2) {
+        memset(in, 0, sizeof in);
+        moved = 0;
+        for (o = i = 0; i < GN; i += P) {
+            for (j = 0; j < P; j++)
+                in[2 * (MG + j)] = in[2 * (MG + j) + 1] = (int32_t)(i + j) * 131072;
+            if (i == 4 * P || i == 20 * P + 0)
+                glide_start(&g, c, i == 4 * P ? GL_LEN : GL_FAST);
+            j = glide_run(&g, dst + 2 * o, P + 1, in + 2 * GL_PRE, P, 2, &used);
+            moved += P - j;
+            o += j;
+            memmove(in, in + 2 * P, 2 * MG * sizeof in[0]);
+        }
+        for (i = GL_POST + 1, ok = 1; i < o; i++) {                /* rampe : jamais un pas de travers */
+            const double d = (dst[2 * i] - dst[2 * i - 2]) / 131072.0;
+            ok &= d > 0.98 && d < 1.02 && dst[2 * i] == dst[2 * i + 1];
+            last = dst[2 * i];
+        }
+        snprintf(what, sizeof what, "carte supplémentaire, deux fois %+d trame : rampe sans marche, compte juste", c);
+        check(ok && moved == 2 * c && o == GN - 2 * c && last == (int32_t)(GN - 1 - GL_POST) * 131072, what, (double)moved);
+    }
+}
+
+/* Sorties 16 et 24 bits (dsp.h) : au bit près si le son y tient, sinon tramé (moyenne juste, sans distorsion). */
+static void test_quant(void)
+{
+    enum { GN = 48000 };
+    static int32_t in[GN], o24[GN];
+    static int16_t o16[GN];
+    uint32_t rng = 1;
+    double a = 0, b = 0, h3 = 0, h3i = 0;
+    int i, ok = 1, ok2 = 1;
+    printf("\nSorties 16 et 24 bits\n");
+    for (i = 0; i < GN; i++)
+        in[i] = (int32_t)((uint32_t)rand() << 17);
+    dsp_to16(in, o16, GN, &rng);
+    dsp_to24(in, o24, GN, &rng);
+    for (i = 0; i < GN; i++) {
+        ok &= (int32_t)((uint32_t)(int32_t)o16[i] << 16) == in[i];
+        ok2 &= (int32_t)((uint32_t)o24[i] << 8) == in[i];
+    }
+    check(ok && ok2, "son en 16 bits : au bit près sur les deux", ok);
+    for (i = 0; i < GN; i++)                                         /* sinus d'un pas de haut, sous le tramage */
+        in[i] = (int32_t)lrint(65536.0 * sin(2 * M_PI * 1000.0 * i / FS));
+    dsp_to16(in, o16, GN, &rng);
+    for (i = 0; i < GN; i++) {
+        a += o16[i] * sin(2 * M_PI * 1000.0 * i / FS) * 2 / GN;
+        h3 += o16[i] * sin(2 * M_PI * 3000.0 * i / FS) * 2 / GN;
+        h3i += o16[i] * cos(2 * M_PI * 3000.0 * i / FS) * 2 / GN;
+    }
+    check(fabs(a - 1.0) < 0.03 && hypot(h3, h3i) < 0.03, "16 bits, son d'un seul pas : rendu, sans harmonique 3", a);
+    for (i = 0; i < GN; i++)
+        in[i] = 1000 * 256 + 64;
+    dsp_to24(in, o24, GN, &rng);
+    for (i = 0; i < GN; i++)
+        b += (double)o24[i] / GN;
+    check(fabs(b - 1000.25) < 0.02, "24 bits : moyenne juste, au quart de pas", b);
+    in[0] = INT32_MAX;
+    in[1] = INT32_MIN + 1;
+    for (i = 0, ok = 1; i < 100; i++) {
+        dsp_to16(in, o16, 2, &rng);
+        dsp_to24(in, o24, 2, &rng);
+        ok &= o16[0] >= 32766 && o16[1] <= -32767 && o24[0] >= 8388606 && o24[1] <= -8388607;
+    }
+    check(ok, "pleine échelle : jamais de repli", ok);
+}
+
 static void test_latency(void)
 {
-    static int32_t src[2 * 257], dst[2 * 256];
     double drift[3] = { 300.0, -300.0, 0.0 };
     simres_t o;
-    int i, ok, c, jumps;
-    double dmax_in, dmax_out;
+    int i, ok;
     char what[96];
-
-    for (c = -1; c <= 1; c += 2) {                        /* compteur : une seule marche de 0 ou 2, bouts gardés */
-        for (i = 0; i < 257; i++)
-            src[2 * i] = i * 256, src[2 * i + 1] = -i * 256;
-        skew_copy(dst, src, 256, c);
-        for (i = 1, jumps = 0, ok = dst[0] == 0 && dst[510] == (255 + c) * 256; i < 256; i++) {
-            int d = (dst[2 * i] - dst[2 * i - 2]) / 256;
-            jumps += d != 1;
-            ok &= (d == 1 || d == 1 + c) && dst[2 * i + 1] == -dst[2 * i] && dst[2 * i] % 256 == 0;
-        }
-        snprintf(what, sizeof what, "rattrapage d'horloge (%+d) : réparti, une seule marche, grille 24 bits", c);
-        check(ok && jumps == 1, what, jumps);
-    }
-    for (c = -1; c <= 1; c += 2) {                        /* sinus 10 kHz : pas de pas plus grand que ceux du son */
-        for (i = 0; i < 257; i++)
-            src[2 * i] = src[2 * i + 1] = (int32_t)lrint(sin(2 * M_PI * 10000.0 * i / FS) * 0.5 * 2147483647.0 / 256) * 256;
-        skew_copy(dst, src, 256, c);
-        for (i = 1, dmax_in = dmax_out = 0.0; i < 256; i++) {
-            dmax_in = fmax(dmax_in, fabs((double)src[2 * i] - src[2 * i - 2]));
-            dmax_out = fmax(dmax_out, fabs((double)dst[2 * i] - dst[2 * i - 2]));
-        }
-        snprintf(what, sizeof what, "rattrapage d'horloge (%+d) sur un sinus 10 kHz : pas de marche (rapport)", c);
-        check(dmax_out <= dmax_in * 1.01, what, dmax_out / dmax_in);
-    }
 
     for (i = 0; i < 3; i++) {
         double want = fabs(drift[i]) * 1e-6 * FS * 115.0;  /* trames d'écart sur 115 s */
@@ -688,6 +1134,9 @@ static void test_mix(void)
     tg[1] = 0.0;
     for (p = 0; p < 60; p++)
         mix_run(&g, a, b, NULL, MN, tg, NULL, k);
+    for (p = 0, prev = 1.0; prev != 0.0 && p < 60; p++)
+        prev = mix_step(prev, 0.0, k);
+    check(p * MN < 0.030 * FS && fabs(mix_coef(MN, FS) - k) < 1e-9, "gain arrivé à sa valeur en moins de 30 ms (ms)", p * MN / 48.0);
     check(g.g[1] == 0.0 && g.g[2] == 0.0, "fondu de sortie de B, C partie : gains exactement nuls", g.g[1] + g.g[2]);
     /* correcteur de tonalité de la source A */
     t6[0][0] = 6.0;
@@ -700,7 +1149,10 @@ static void test_mix(void)
     check(fabs(tone_gain(t6, 30.0)) < 0.3, "  graves à peine touchés (30 Hz)", tone_gain(t6, 30.0));
     t6[0][1] = 0.0;
     t6[0][2] = 9.0;
-    check(fabs(tone_gain(t6, 20000.0) - 9.0) < 0.6, "aigus +9 dB : près de +9 dB à 20 kHz", tone_gain(t6, 20000.0));
+    prev = 10 * log10(eq_h2(EQ_HIGHSHELF, pow(10, 9.0 / 40), 0.70710678, 2.0));
+    check(fabs(tone_gain(t6, 20000.0) - prev) < 0.3, "aigus +9 dB : +8,3 dB à 20 kHz, comme la courbe analogique", tone_gain(t6, 20000.0));
+    prev = 10 * log10(eq_h2(EQ_HIGHSHELF, pow(10, 9.0 / 40), 0.70710678, 1.4));
+    check(fabs(tone_gain(t6, 14000.0) - prev) < 0.1, "  à 14 kHz aussi", tone_gain(t6, 14000.0));
     check(fabs(tone_gain(t6, 200.0)) < 0.1, "  graves intacts (200 Hz)", tone_gain(t6, 200.0));
     t6[0][2] = 40.0;
     check(tone_gain(t6, 20000.0) < 12.5, "correcteur borné à +12 dB", tone_gain(t6, 20000.0));
@@ -738,6 +1190,14 @@ int main(void)
     test_clip_and_fade();
     test_eq();
     test_fx();
+    test_eq_match();
+    test_flt2();
+    test_siren();
+    test_delay();
+    test_limiter();
+    test_blown();
+    test_glide();
+    test_quant();
     test_latency();
     test_mix();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);

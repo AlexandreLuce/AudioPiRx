@@ -17,7 +17,7 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hashlib, hmac, io, json, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, \
+import hashlib, hmac, io, json, math, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, \
     zipfile
 
 import audiopirx_hardware as hardware
@@ -30,11 +30,11 @@ CONF_DIR = os.environ.get("AUDIOPIRX_PLUGIN_CONF_DIR", "/etc/default")
 UNIT_DIR = os.environ.get("AUDIOPIRX_UNIT_DIR", "/etc/systemd/system")
 PREFIX = "audiopirx-plugin-"
 
-ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}$")
-KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")
-ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}$")
-CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
-PKG_RX = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,62}$")             # nom de paquet Debian
+ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}\Z")
+KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}\Z")
+ACT_RX = re.compile(r"^[a-z0-9_-]{1,32}\Z")
+CMD_RX = re.compile(r"^[A-Za-z0-9._+-]{1,40}\Z")
+PKG_RX = re.compile(r"^[a-z0-9][a-z0-9+.-]{1,62}\Z")             # nom de paquet Debian
 CTRL_RX = re.compile(r"[\x00-\x1f\x7f]")
 RESERVED = {"lib", "catalog"}
 ENV_RESERVED = {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "PWD", "TERM", "TMPDIR",
@@ -50,7 +50,13 @@ USB_GROUP = "audiopirx-usb"
 USB_PARENT = "/media/audiopirx"
 # Traitements du moteur audio qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
-       "echo": "écho et réverbération"}
+       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub"}
+# Catégorie d'un plugin (champ « category » de plugin.json), dans l'ordre de l'onglet Plugins : ce à quoi il sert, une seule
+# par plugin. Absente ou inconnue (plugin écrit pour une autre version de la page) : OTHER, jamais un refus
+CATEGORIES = {"tone": "Correction et égalisation", "effects": "Effets pour le direct", "capture": "Enregistrement et mesure",
+              "stream": "Diffusion du son", "control": "Pilotage et domotique", "network": "Réseau et accès à distance",
+              "other": "Autres plugins"}
+OTHER = "other"
 # Matériel du connecteur GPIO qu'un plugin met en service tant qu'il est activé (champ « hardware » de plugin.json) :
 # overlays du noyau choisis par audiopirx_hardware.py, jamais par le plugin
 HARDWARE = hardware.HARDWARE
@@ -69,6 +75,7 @@ APT_ALLOWED = frozenset((
 PENDING_S = 900                     # archive examinée : installable pendant 15 min
 MAX_UNZIPPED = 64 << 20             # contenu décompressé
 MAX_FILES = 2000
+MAX_IMAGE = 256 << 10               # illustration d'un plugin (image.svg)
 STATUS_MAX_AGE = 30                 # s : au-delà, l'état publié par le plugin est périmé
 
 LOCK = threading.RLock()            # une seule opération d'installation ou de modification à la fois
@@ -361,6 +368,8 @@ def load_manifest(d):
     out = {"id": pid, "name": _txt(m, "name", 64, True), "version": _txt(m, "version", 32) or "0",
            "description": _txt(m, "description", 500), "author": _txt(m, "author", 100),
            "homepage": _txt(m, "homepage", 300)}
+    cat = m.get("category")
+    out["category"] = cat if isinstance(cat, str) and cat in CATEGORIES else OTHER
     if out["homepage"] and not re.match(r"^https?://\S+$", out["homepage"]):
         raise ValueError("plugin.json : « homepage » doit commencer par http:// ou https://")
 
@@ -680,22 +689,64 @@ def cached_apt_missing(pkgs):
     return val
 
 
+def state_age(st):
+    """Âge en secondes d'un état publié (clé « t », heure du Pi) ; infini s'il n'est pas daté, ou daté du futur."""
+    t = st.get("t")
+    if isinstance(t, bool) or not isinstance(t, (int, float)):
+        return math.inf
+    try:
+        age = time.time() - t
+    except OverflowError:                    # entier démesuré
+        return math.inf
+    return age if age > -60 else math.inf    # NaN : comparaison fausse, infini aussi
+
+
 def read_status(pid):
     raw = read_from_plugin(f"/run/{PREFIX}{pid}/status.json")
     try:
         st = json.loads(raw.decode("utf-8")) if raw else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(st, dict):
         return None
-    age = time.time() - (st.get("t") or 0)
+    age = state_age(st)                      # écrit par le plugin
     items = st.get("items") if isinstance(st.get("items"), list) else []
     data = st.get("data") if isinstance(st.get("data"), dict) else {}
     data = {str(k)[:40]: (v[:200] if isinstance(v, str) else v) for k, v in list(data.items())[:20]
-            if v is None or isinstance(v, (bool, int, float, str))}
+            if v is None or isinstance(v, (bool, int, str)) or isinstance(v, float) and math.isfinite(v)}
     return {"text": str(st.get("text", ""))[:300], "ok": st.get("ok") if st.get("ok") in (True, False, None) else None,
             "items": [[str(i[0])[:60], str(i[1])[:300]] for i in items[:20] if isinstance(i, list) and len(i) == 2],
             "data": data, "stale": age > STATUS_MAX_AGE}
+
+
+def _image(pid):
+    """Illustration du plugin (image.svg à côté de plugin.json) : (chemin, stat), ou None. Celle du plugin installé, sinon
+    celle du catalogue (plugin installé avant que le sien n'en ait une)."""
+    if not isinstance(pid, str) or not ID_RX.match(pid) or pid in RESERVED:
+        return None
+    for d in (ROOT, CATALOG):
+        p = os.path.join(d, pid, "image.svg")
+        try:
+            st = os.lstat(p)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= MAX_IMAGE:
+            return p, st
+    return None
+
+
+def image_path(pid):
+    """Fichier de l'illustration ; KeyError si le plugin n'en a pas."""
+    hit = _image(pid)
+    if not hit:
+        raise KeyError(pid)
+    return hit[0]
+
+
+def image_tag(pid):
+    """Version de l'illustration, mise dans son adresse : elle change avec le fichier (mise à jour) ; None sans image."""
+    hit = _image(pid)
+    return hit and f"{hit[1].st_mtime_ns:x}-{hit[1].st_size:x}"
 
 
 def catalog():
@@ -710,8 +761,8 @@ def catalog():
             m = manifest_cached(d)
         except ValueError:
             continue
-        out.append({k: m[k] for k in ("id", "name", "version", "description", "author", "apt", "api", "dsp",
-                                         "storage", "hardware")})
+        out.append(dict({k: m[k] for k in ("id", "name", "version", "category", "description", "author", "apt", "api",
+                                           "dsp", "storage", "hardware")}, image=image_tag(m["id"])))
     return out
 
 
@@ -747,24 +798,28 @@ def running(pid):
 def listing():
     ids = installed_ids()
     states = unit_states(ids)
+    cat = catalog()
+    known = {c["id"]: c["category"] for c in cat}       # plugin installé avant les catégories : celle du catalogue
     plugins = []
     for pid in ids:
         d = os.path.join(ROOT, pid)
         try:
             m = manifest_cached(d)
         except ValueError as e:
-            plugins.append({"id": pid, "name": pid, "error": str(e), "service": states.get(pid, {})})
+            plugins.append({"id": pid, "name": pid, "category": known.get(pid, OTHER), "error": str(e),
+                            "service": states.get(pid, {})})
             continue
         conf = merged_conf(m)
         wp = web_port(m, conf)
         plugins.append(dict(m, conf=conf, web_port=wp, service=states.get(pid, {}),
-                            status=read_status(pid),
+                            category=known.get(pid, OTHER) if m["category"] == OTHER else m["category"],
+                            status=read_status(pid), image=image_tag(pid),
                             missing=[c for c in m["requires"] if not shutil.which(c)],
                             missing_apt=cached_apt_missing(m["apt"]),
                             venv=os.path.isdir(os.path.join(d, ".venv"))))
     with LOCK:
         job = dict(JOB)
-    return {"plugins": plugins, "catalog": catalog(), "job": job or None}
+    return {"plugins": plugins, "catalog": cat, "categories": [list(c) for c in CATEGORIES.items()], "job": job or None}
 
 
 def listing_for_plugins():

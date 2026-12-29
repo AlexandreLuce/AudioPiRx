@@ -13,7 +13,7 @@ jobs:
         with:
           fetch-depth: 0                 # étiquettes des versions publiées (essai de mise à niveau)
       - name: Paquets
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev alsa-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev alsa-utils python3-numpy
       - name: Carte son virtuelle (snd-aloop, pour la 3e source du mixage ; facultative)
         continue-on-error: true
         run: sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" && sudo modprobe snd-aloop && cat /proc/asound/cards
@@ -39,6 +39,8 @@ jobs:
         run: python3 tests/test_bus.py
       - name: Lecteur Sendspin (transitions sans clic, volume en rampe)
         run: python3 tests/test_sendspin.py
+      - name: Plugins de traitement, surface MIDI, égaliseur automatique
+        run: python3 tests/test_plugins.py
       - name: Mises à jour (archive vérifiée par empreinte et signature, faux GitHub)
         run: python3 tests/test_update.py
       - name: Mise à niveau des réglages (chaque version publiée → celle-ci)

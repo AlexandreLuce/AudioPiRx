@@ -3,13 +3,14 @@
 Le serveur de la page tourne sur un port libre avec des réglages temporaires ; le relevé du moteur est un relevé
 réel (tests/data/level.json, pris sur le Pi de test), rafraîchi chaque seconde. Vérifie, pour chaque onglet (Console,
 Statut, Sortie & zones, Plugins, Système) : aucune erreur JavaScript ni message d'erreur de la console, onglet
-affiché et rempli, ni « NaN » ni « undefined » à l'écran ; puis la même chose à 360 px de large (téléphone).
+affiché et rempli, ni « NaN » ni « undefined » à l'écran ; la console avec tous les plugins de traitement en marche
+(cartes, gestes, envois) ; puis la même chose à 360 px de large (téléphone).
 Captures dans $AUDIOPIRX_SHOTS si la variable est donnée.
 
     pip install playwright && python3 -m playwright install chromium
-    python3 tests/test_browser.py
+    python3 tests/test_browser.py            # ou une seule largeur : 1280, 360 (deux essais en parallèle)
 """
-import http.client, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import http.client, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 
 try:
     from playwright.sync_api import sync_playwright
@@ -20,6 +21,7 @@ except ImportError:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="audiopirx-browser-")
 SHOTS = os.environ.get("AUDIOPIRX_SHOTS")
+SIZES = [x for x in ((1280, "ordinateur"), (360, "téléphone")) if not sys.argv[1:] or str(x[0]) in sys.argv[1:]]
 fails = 0
 
 
@@ -38,7 +40,8 @@ for d in ("run", "plugins", "pconf", "units", "upd", "updrun", "wifirun", "etc")
 shutil.copy(os.path.join(ROOT, "conf", "audiopirx.conf"), P("conf"))
 ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127.0.0.1",
        "AUDIOPIRX_WEB_RUN": P("run"), "AUDIOPIRX_CONF": P("conf"), "AUDIOPIRX_DSP_SAVED": P("dsp"),
-       "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
+       "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_ALSA_CONF": P("alsa"),
+       "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
        "AUDIOPIRX_PLUGINS": P("plugins"), "AUDIOPIRX_PLUGIN_CATALOG": os.path.join(ROOT, "plugins"),
        "AUDIOPIRX_PLUGIN_CONF_DIR": P("pconf"), "AUDIOPIRX_UNIT_DIR": P("units"),
        "AUDIOPIRX_UPDATE_CONF": P("update"), "AUDIOPIRX_UPDATE_LIB": P("upd"), "AUDIOPIRX_UPDATE_RUN": P("updrun"),
@@ -56,6 +59,11 @@ stop = threading.Event()
 def level_loop():                                       # relevé « frais » : la page le croit vivant
     while not stop.is_set():
         LEVEL["t"] = time.time()
+        try:                                             # le moteur joue à la fréquence réglée dans la page
+            with open(P("conf"), encoding="utf-8") as f:
+                LEVEL["rate"] = int(re.search(r"^RX_RATE=(\d+)", f.read(), re.M).group(1))
+        except (OSError, AttributeError):
+            pass
         with open(P("level.tmp"), "w", encoding="utf-8") as f:
             json.dump(LEVEL, f)
         os.replace(P("level.tmp"), P("level"))
@@ -160,12 +168,122 @@ KEYS = """() => {                              // élément qui a le focus clavi
     || [...el.querySelectorAll(".fcap")].some(shadow);
   return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
 }"""
+CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "delay": "dlyCard", "echo": "fxCard"}
+
+
+def console(page, errs, width):
+    """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
+    plugins et la sirène sont simulés : pas de systemd ici)."""
+    sent, siren = [], []
+    pre = {"preset": 1, **{f"p{i}": f"Essai {i}" for i in range(1, 6)}}
+    page.route("**/api/console", lambda r: r.fulfill(json={k: {"status": {"data": pre}} for k in CARDS}))
+
+    def on_siren(route):
+        b = route.request.post_data_json
+        siren.append((time.monotonic(), b.get("gate"), b.get("mode")))
+        route.fulfill(json={"gate": bool(b.get("gate")), "mode": b.get("mode") if b.get("gate") else None, "left": 2})
+    page.route("**/api/siren", on_siren)
+    page.on("request", lambda r: r.method == "POST" and r.url.endswith("/api/eq") and sent.append((time.monotonic(), r.post_data_json)))
+    eq = lambda: page.evaluate("() => fetch('/api/eq').then(r => r.json())")           # noqa: E731
+    errs.clear()
+    page.click('button[data-tab="mix"]')
+    page.wait_for_selector("#sirCard", state="visible", timeout=8000)
+    page.wait_for_timeout(600)
+    real = [e for e in errs if "Failed to load resource" not in e]
+    text = page.locator("#tab-mix").inner_text()
+    bad = [w for w in ("NaN", "undefined", "Infinity") if w in text]
+    shown = [c for c in CARDS.values() if page.locator("#" + c).is_visible()]
+    if SHOTS:
+        page.screenshot(path=os.path.join(SHOTS, f"{width}-console.png"), full_page=True)
+    check(len(shown) == len(CARDS) and not bad and not real, f"console complète ({width} px) : {len(shown)} cartes de traitement"
+          + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
+    over = page.evaluate(OVERFLOW)
+    check(not over, f"console complète ({width} px) : rien ne dépasse en largeur" + (f" ({'; '.join(over[:4])})" if over else ""))
+    if width != 1280:
+        return
+    a = page.evaluate(A11Y, "#tab-mix")
+    check(not any(a.values()), "accessibilité, console complète : noms, curseurs, contrastes"
+          + (f" ({ {k: v[:6] for k, v in a.items() if v} })" if any(a.values()) else ""))
+    curves = page.evaluate("""() => ["#fltCurve", "#fltArea"].map(x => $(x).getAttribute("d").length).concat(
+        $$("#dlyTaps line").length, $$("#fxTaps line").length)""")
+    check(min(curves) > 1, f"graphiques dessinés (filtre, délai, écho : {curves})")
+
+    # bouton tourné sans arrêt pendant une seconde : les réglages partent pendant le geste, la fin est exacte
+    k = page.locator('[data-ke="dly_time"] .knob')
+    k.scroll_into_view_if_needed()
+    b = k.bounding_box()
+    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    sent.clear()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    t0 = time.monotonic()
+    for i in range(50):
+        page.mouse.move(x, y - 1 - i)
+        page.wait_for_timeout(20)
+    during = len(sent)
+    first = (sent[0][0] - t0) * 1000 if sent else 1e9
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    seen, got = page.evaluate("() => EQV.dly_time"), eq()["dly_time"]
+    check(during >= 8 and first < 250 and seen == got and got != 350, f"bouton tourné : {during} envois pendant le geste, le premier "
+          f"après {first:.0f} ms, valeur finale {got:g} ms à l'écran comme sur le serveur")
+
+    kill = page.locator('[data-fkill="1"]')                       # kill : appui bref = enclenché, appui long = le temps de l'appui
+    kill.click()
+    page.wait_for_timeout(150)
+    on = eq()["flt_kill"]
+    kill.click()
+    page.wait_for_timeout(150)
+    off = eq()["flt_kill"]
+    kill.hover()
+    page.mouse.down()
+    page.wait_for_timeout(450)
+    held = eq()["flt_kill"]
+    page.mouse.up()
+    page.wait_for_timeout(150)
+    check((on, off, held, eq()["flt_kill"]) == (1, 0, 1, 0), "kill : appui bref enclenché, second appui relâché, appui long tenu")
+
+    pt = page.locator('.fdot[data-fd="2"] circle').bounding_box()  # point du second filtre glissé sur la courbe
+    page.mouse.move(pt["x"] + pt["width"] / 2, pt["y"] + pt["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(pt["x"] + 150, pt["y"] - 60, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    e = eq()
+    check(e["flt2_freq"] > 300 and e["flt2_res"] > 40 and e["flt_freq"] == 1000, f"point du filtre 2 glissé : {e['flt2_freq']:g} Hz, "
+          f"résonance {e['flt2_res']:g} % (filtre 1 inchangé)")
+
+    r = page.locator('[data-rst="filter"]')                        # réglages par défaut : deux appuis
+    r.click()
+    page.wait_for_timeout(200)
+    one = eq()["flt2_freq"]
+    r.click()
+    page.wait_for_timeout(300)
+    e = eq()
+    check(one > 300 and e["flt2_freq"] == 150 and e["flt2_res"] == 25, "réglages par défaut : rien au premier appui, remis au second")
+
+    pad = page.locator("#sirPad")                                  # sirène tenue : demande tout de suite, renouvelée, puis relâchée
+    pad.hover()
+    t0 = time.monotonic()
+    page.mouse.down()
+    page.wait_for_timeout(1300)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+    g = [(s, m) for _, s, m in siren]
+    check(g[0] == (1, "hold") and g.count((1, "hold")) == 2 and g[-1][0] == 0 and siren[0][0] - t0 < 0.25,
+          f"sirène : tenue, renouvelée, relâchée ({len(g)} demandes)")
+    page.click("#limBtn")
+    page.wait_for_timeout(200)
+    check(eq()["lim_on"] == 1 and page.locator("#limGr").is_visible(), "limiteur : allumé, réduction affichée")
+    page.click("#limBtn")
+
+
 TABS = [("mix", "Console"), ("statut", "Statut"), ("sortie", "Sortie & zones"), ("plugins", "Plugins"),
         ("systeme", "Système")]
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        for width, label in ((1280, "ordinateur"), (360, "téléphone")):
+        browser = pw.chromium.launch(channel=os.environ.get("AUDIOPIRX_BROWSER") or None)   # « msedge » : navigateur déjà installé
+        for width, label in SIZES:
             ctx = browser.new_context(viewport={"width": width, "height": 900})
             name, val = cookie.split("=", 1)
             ctx.add_cookies([{"name": name, "value": val, "domain": "127.0.0.1", "path": "/"}])
@@ -191,6 +309,21 @@ try:
                 check(shown and len(text) > 200 and not bad and not real,
                       f"{label} ({width} px), onglet {title} : affiché ({len(text)} caractères)"
                       + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
+                if tab == "sortie":                             # fréquence de sortie : 96 kHz, puis retour
+                    got = []
+                    for hz in (96000, 48000):
+                        page.click(f'#dacRateSeg button[data-hz="{hz}"]')
+                        page.wait_for_selector(f'#dacRateSeg button.on[data-hz="{hz}"][aria-pressed="true"]:not([disabled])', timeout=15000)
+                        got.append(re.search(r"^RX_RATE=(\d+)", open(P("conf"), encoding="utf-8").read(), re.M).group(1))
+                    check(got == ["96000", "48000"] and not [e for e in errs if "Failed to load resource" not in e],
+                          f"fréquence de sortie ({width} px) : choisie dans la page, réglage écrit ({got})")
+                if tab == "plugins":
+                    im = page.evaluate("""() => Promise.all($$("#plugCat .plimg").map(i => { i.scrollIntoView();
+                        return i.decode().then(() => i.naturalWidth, () => 0); }))""")
+                    groups = page.evaluate('() => $$("#plugCat .plgrp").map(x => x.textContent)')
+                    want = sum(os.path.isfile(os.path.join(ROOT, "plugins", d, "image.svg")) for d in os.listdir(os.path.join(ROOT, "plugins")))
+                    check(len(im) == want and all(im) and len(groups) >= 3, f"catalogue ({width} px) : {len(im)} illustrations affichées, "
+                          f"{len(groups)} catégories")
                 if width == 1280:
                     a = page.evaluate(A11Y, f"#tab-{tab}")
                     for k, what in (("noname", "éléments actifs nommés"), ("badslider", "curseurs avec bornes et valeur"),
@@ -222,6 +355,7 @@ try:
                 page.wait_for_timeout(400)
                 check(page.locator("#tab-statut").is_visible() and page.evaluate(
                       "() => document.activeElement.dataset.tab") == "statut", "clavier : flèche droite, onglet suivant")
+            console(page, errs, width)
             ctx.close()
         browser.close()
 finally:

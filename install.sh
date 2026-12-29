@@ -89,38 +89,10 @@ echo "options snd-aloop index=10 id=Loopback pcm_substreams=8" > /etc/modprobe.d
 echo "snd-aloop" > /etc/modules-load.d/audiopirx.conf
 modprobe snd-aloop 2>/dev/null || true
 
-# 5. Sorties ALSA des sources : une sous-voie du Loopback chacune, convertie à la fréquence du moteur (ordre des
-#    sous-voies : le même que dans audiopirx_engine.c)
-SOURCES="vban snapcast airplay dlna bluetooth spotify sendspin test"
-{
-    echo "# Généré par install.sh d'AudioPiRx (RX_RATE=$RX_RATE) : ne pas modifier, relancer install.sh"
-    i=0
-    for s in $SOURCES; do
-        cat <<EOF
-pcm.audiopirx_$s {
-    type plug
-    slave { pcm "hw:Loopback,0,$i"; rate $RX_RATE; format S32_LE; channels 2 }
-    rate_converter "speexrate_medium"
-    hint { show on; description "AudioPiRx : source $s" }
-}
-EOF
-        i=$((i + 1))
-    done
-    # Sortie optique multicanal : Dolby Digital 5.1 (AC-3) encodé par le plugin a52 (libasound2-plugins, avec
-    # FFmpeg) puis envoyé en S/PDIF ; voies AvG AvD ArG ArD Centre Sub (LFE)
-    if [ "$RX_OUTPUT" = ac3 ]; then
-        cat <<EOF
-pcm.audiopirx_ac3 {
-    type a52
-    card "$SPDIF_CARD"
-    rate $RX_RATE
-    channels 6
-    bitrate 640
-    hint { show on; description "AudioPiRx : S/PDIF en Dolby Digital 5.1" }
-}
-EOF
-    fi
-} > /etc/alsa/conf.d/60-audiopirx.conf
+# 5. Sorties ALSA des sources : une sous-voie du Loopback chacune, convertie à la fréquence du moteur ; en AC-3, sortie
+#    optique encodée (plugin a52). La page les réécrit de même quand la fréquence change (web/audiopirx_dac.py)
+python3 -B web/audiopirx_dac.py --alsa > /etc/alsa/conf.d/60-audiopirx.conf.new
+mv /etc/alsa/conf.d/60-audiopirx.conf.new /etc/alsa/conf.d/60-audiopirx.conf
 
 # 6. Bluetooth : bluez-alsa en récepteur A2DP seul, codecs SBC, aptX et aptX HD (s'il sait les décoder)
 if dpkg -s bluez-alsa-utils >/dev/null 2>&1; then

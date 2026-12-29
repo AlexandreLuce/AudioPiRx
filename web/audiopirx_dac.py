@@ -34,6 +34,10 @@ I2C_DEV = os.environ.get("AUDIOPIRX_I2C", "/dev/i2c-1")
 I2C_SYS = os.environ.get("AUDIOPIRX_I2C_SYS", "/sys/bus/i2c/devices")
 HAT = os.environ.get("AUDIOPIRX_HAT", "/proc/device-tree/hat")
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
+ALSA_CONF = os.environ.get("AUDIOPIRX_ALSA_CONF", "/etc/alsa/conf.d/60-audiopirx.conf")
+RATES = (44100, 48000, 96000)                    # fréquences de sortie proposées par la page (RX_RATE)
+# Sous-voies du Loopback, une par source : le même ordre que dans audiopirx_engine.c
+ALSA_SOURCES = ("vban", "snapcast", "airplay", "dlna", "bluetooth", "spotify", "sendspin", "test")
 I2C_ADDRS = {0x4c: "pcm512x", 0x4d: "pcm512x", 0x3a: "wm8804", 0x3b: "wm8804"}
 MAX_CH, MAX_EXTRA = 8, 3                         # voies de la matrice en tout ; cartes supplémentaires
 OUT_TXT = {"analog": "analogique", "optical": "optique", "coaxial": "coaxiale", "hdmi": "HDMI"}
@@ -103,7 +107,8 @@ def _usb_streams(n):
     rates = set()
     for r in re.findall(r"Rates:\s*([^\n]+)", play):
         rates.update(int(x) for x in re.findall(r"\d+", r) if int(x) >= 8000)
-    return {"formats": fmts, "channels": max(chans) if chans else 2, "rates": sorted(rates)}
+    return {"formats": fmts, "channels": max(chans) if chans else 2, "rates": sorted(rates),
+            "span": "continuous" in play}         # « 8000 - 48000 (continuous) » : toutes celles entre les deux
 
 
 _IEC = {}                                        # (index, id, nom long) -> commandes IEC958 présentes
@@ -327,6 +332,87 @@ def outputs_on(conf):
     return on or list(split)
 
 
+def rate_txt(hz):
+    return f"{hz / 1000:g} kHz".replace(".", ",")
+
+
+def _tier(hz):
+    """Tampon et période en trames : doublés au-dessus de 48 kHz, encore au-dessus de 96, pour garder la même durée."""
+    return 1 if hz <= 48000 else 2 if hz <= 96000 else 4
+
+
+def current_rate(conf):
+    try:
+        return int(conf.get("RX_RATE") or 48000)
+    except ValueError:
+        return 48000
+
+
+def rate_refusal(conf, hz, extra=True):
+    """Pourquoi cette fréquence ne convient pas aux cartes choisies, d'après ce qu'elles annoncent ; vide : elle convient
+    (une carte I2S n'annonce rien : le moteur le dira en l'ouvrant)."""
+    if conf.get("RX_OUTPUT") == "ac3" and hz > 48000:
+        return "le Dolby Digital 5.1 s'arrête à 48 kHz"
+    cards = {c["id"]: c for c in detect(conf)}
+    ids = [(card_of(conf.get("DAC_DEVICE", "")), "la carte")]
+    if extra:
+        ids += [(e["card"], "la carte supplémentaire") for e in extras_of(conf)]
+    for cid, what in ids:
+        c = cards.get(cid)
+        r = c["rates"] if c else []
+        if r and hz not in r and not (c.get("span") and r[0] <= hz <= r[-1]):
+            return (f"{what} « {c['name']} » ne joue pas à {rate_txt(hz)}"
+                    + (" ; retirez-la d'abord" if what != "la carte" else ""))
+    return ""
+
+
+def rate_state(conf):
+    """Fréquence réglée et choix possibles, chacun avec la raison d'un refus éventuel."""
+    now = current_rate(conf)
+    return {"now": now, "choices": [{"hz": hz, "why": rate_refusal(conf, hz)} for hz in sorted({*RATES, now})]}
+
+
+def plan_rate(conf, hz):
+    """Clés pour jouer à cette fréquence ; tampon et période gardent leur durée. ValueError si une carte ne la joue pas."""
+    if isinstance(hz, bool) or hz not in RATES:
+        raise ValueError("fréquence au choix : " + ", ".join(rate_txt(r) for r in RATES))
+    why = rate_refusal(conf, hz)
+    if why:
+        raise ValueError(why)
+    keys, a, b = {"RX_RATE": str(hz)}, _tier(current_rate(conf)), _tier(hz)
+    for k, low in (("RX_BUFSIZE", 64), ("RX_PERIOD", 32)):
+        if a != b and (conf.get(k) or "").isdigit():
+            keys[k] = str(max(low, int(conf[k]) * b // a))
+    return keys
+
+
+def alsa_conf(conf, cores=None):
+    """/etc/alsa/conf.d/60-audiopirx.conf : une sous-voie du Loopback par source, convertie à la fréquence du moteur.
+    Convertisseur : libsamplerate (résidu 35 à 55 dB plus bas que speexrate, aigus gardés jusqu'à 18 kHz) sur un Pi à
+    quatre cœurs, où il prend 18 % d'un cœur de Pi 3 vers 48 kHz, 33 % vers 96 ; speexrate sur un Pi à un cœur, ou s'il
+    manque. En AC-3, la sortie optique encodée sur le Pi (plugin a52)."""
+    hz, many = current_rate(conf), (cores or os.cpu_count() or 1) >= 4
+    conv = '[ "samplerate_medium" "speexrate_medium" ]' if many else '"speexrate_medium"'
+    out = [f"# Généré par AudioPiRx (RX_RATE={hz}) : ne pas modifier, réécrit par install.sh et par la page (onglet Sortie)"]
+    for i, s in enumerate(ALSA_SOURCES):
+        out.append(f"""pcm.audiopirx_{s} {{
+    type plug
+    slave {{ pcm "hw:Loopback,0,{i}"; rate {hz}; format S32_LE; channels 2 }}
+    rate_converter {conv}
+    hint {{ show on; description "AudioPiRx : source {s}" }}
+}}""")
+    if conf.get("RX_OUTPUT") == "ac3":            # voies : AvG AvD ArG ArD Centre Sub (LFE)
+        out.append(f"""pcm.audiopirx_ac3 {{
+    type a52
+    card "{conf.get("SPDIF_CARD", "")}"
+    rate {hz}
+    channels 6
+    bitrate 640
+    hint {{ show on; description "AudioPiRx : S/PDIF en Dolby Digital 5.1" }}
+}}""")
+    return "\n".join(out) + "\n"
+
+
 def set_outputs(conf):
     """Sorties séparées appliquées à la carte (root) : PCM5122 en sourdine douce ou non, émetteur S/PDIF du WM8804
     sur le flux I2S (AIF) ou sur son récepteur vide. Renvoie la liste des erreurs."""
@@ -384,7 +470,7 @@ def summary(conf):
     return {"extras": ex, "total_channels": first - 1, "max_channels": MAX_CH,
             "split": split, "profile": prof, "output": conf.get("RX_OUTPUT", "i2s"), "device": conf.get("DAC_DEVICE", ""),
             "overlay": conf.get("DAC_OVERLAY", ""), "channels": conf.get("RX_CHANNELS", "2"), "card": cur,
-            "present": bool(present), "current": present, "cards": cards,
+            "present": bool(present), "current": present, "cards": cards, "rate": rate_state(conf),
             "profiles": [{**p, "unfit": i2c_mismatch(p["id"], chips)} for p in PROFILES], "out_txt": OUT_TXT,
             **_i2s_hint(cards)}
 
@@ -449,8 +535,12 @@ def plan(conf, profile, card=None, channels=None):
             "DAC_DEVICE": f"hw:CARD={card},DEV=0", "RX_CHANNELS": str(ch)}
     if p["kind"] == "spdif":
         keys["SPDIF_CARD"] = card
-    if p["kind"] in ("usb", "hdmi") and conf.get("RX_BUFSIZE") == "384" and conf.get("RX_PERIOD") == "128":
-        keys.update(RX_BUFSIZE="1024", RX_PERIOD="256")     # USB, HDMI : 21 ms, sans craquement
+    if rate_refusal({**conf, **keys}, current_rate(conf), extra=False):   # 96 kHz réglé, nouvelle carte à 48 kHz au plus
+        keys.update(plan_rate({**conf, **keys, "DAC_EXTRA": ""}, 48000))
+    new = {**conf, **keys}
+    t = _tier(current_rate(new))
+    if p["kind"] in ("usb", "hdmi") and (new.get("RX_BUFSIZE"), new.get("RX_PERIOD")) == (str(384 * t), str(128 * t)):
+        keys.update(RX_BUFSIZE=str(1024 * t), RX_PERIOD=str(256 * t))     # USB, HDMI : 21 ms, sans craquement
     # redémarrage : seulement si la carte I2S choisie n'est pas encore chargée (overlay lu au démarrage) ; un overlay
     # retiré attend le prochain démarrage sans gêner (sa carte reste inutilisée)
     reboot = p["kind"] in ("i2s", "spdif") and p["card"] not in cards
@@ -496,6 +586,9 @@ def plan_extras(conf, extras):
             raise ValueError("nombre de voies invalide") from None
         if not 1 <= ch <= max(1, min(8, c["channels"])):
             raise ValueError(f"« {c['name']} » a {c['channels']} voie(s) au plus")
+        why = rate_refusal({**conf, "DAC_DEVICE": f"hw:CARD={cid},DEV=0"}, current_rate(conf), extra=False)
+        if why:
+            raise ValueError(f"{why} : choisissez d'abord une fréquence de sortie qu'elle accepte")
         if c["kind"] in ("i2s", "spdif"):
             if mkind in ("i2s", "spdif") or xprof:
                 raise ValueError("une seule carte I2S à la fois : le Pi n'a qu'un bus I2S")
@@ -577,6 +670,8 @@ if __name__ == "__main__":
         i2c_enable()
         ch = scan_i2c(force=True)
         print(ch, hat_eeprom(), suggest(ch))
+    elif sys.argv[1:] == ["--alsa"]:        # install.sh : sorties ALSA des sources, sur la sortie standard
+        sys.stdout.write(alsa_conf({k: _conf_value(k) for k in ("RX_RATE", "RX_OUTPUT", "SPDIF_CARD")}))
     else:
         print(__doc__)
         sys.exit(2)

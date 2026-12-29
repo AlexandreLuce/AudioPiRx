@@ -55,7 +55,7 @@ def settings(**kw):
     """Réglages lus par le moteur (copie en direct de la page web), à partir des valeurs par défaut."""
     d = w.dsp_clean({"zone1_eq": 0, **kw})
     w.DSPSTORE.set(d)
-    time.sleep(0.6)                                   # relus toutes les 100 ms ; fondu éventuel
+    time.sleep(0.6)                                   # relus toutes les 10 ms ; fondu éventuel
 
 
 # ------------------------------------------------ sortie : tube vers un lecteur cadencé en temps réel, comme un vrai DAC.
@@ -123,6 +123,7 @@ def got(msg, since=0.0):
 
 # ------------------------------------------------ sources : anneaux VBAN et Sendspin, écrits en temps réel
 A0, B_CONST, C_CONST = 0x100000, 3000, 5000           # A : compteur ; B, C : constantes (en 24 bits)
+LAP = 0x600000                                        # tour du compteur : 131 s, plus long que l'essai
 
 
 class Feeder(threading.Thread):
@@ -130,16 +131,25 @@ class Feeder(threading.Thread):
         super().__init__(daemon=True)
         self.wr, self.kind, self.n, self.stop = bus.Writer(path, RATE), kind, 0, False
         self.burst = 0                                # trames écrites d'un coup en plus (source bien trop en avance)
+        self.pause, self.first = False, 0             # source qui se tait ; première valeur à la reprise
 
     def frames(self, k):
         if self.kind == "count":
-            v = [(A0 + ((self.n + i) & 0xFFFFF)) << 8 for i in range(k)]
+            v = [(A0 + (self.n + i) % LAP) << 8 for i in range(k)]
             return struct.pack(f"<{2 * k}i", *[x for c in v for x in (c, -c)])
         return struct.pack("<2i", B_CONST << 8, -(B_CONST << 8)) * k
 
     def run(self):
         t0, step = time.monotonic(), RATE // 100
         while not self.stop:
+            if self.pause:
+                while self.pause and not self.stop:
+                    time.sleep(0.001)
+                self.first, t0 = A0 + self.n % LAP, time.monotonic() - self.n / RATE
+                self.wr.write(self.frames(step))       # reprise en rafale, comme un réseau : 10 ms, puis 30 d'un coup
+                self.n += step
+                time.sleep(0.004)
+                self.burst = 2 * step
             k, self.burst = step + self.burst, 0
             t0 -= (k - step) / RATE                    # la cadence reprend ensuite sans attendre
             self.wr.write(self.frames(k))
@@ -174,13 +184,27 @@ def longest_count_run(fr, cut=()):
 
 
 def jumps(fr, cut=()):
-    """Ruptures du compteur : [(indice, saut)] ; saut 2 = trame retirée, 0 = trame doublée (rattrapage d'horloge)."""
+    """Ruptures du compteur : [(indice, saut)]. Un rattrapage d'horloge est un glissement d'une trame étalé sur 384 trames
+    ou plus (glide.h) : en route, l'arrondi du compteur avance parfois de 0 ou de 2."""
     return [(i, fr[i][0] - fr[i - 1][0]) for i in range(1, len(fr))
             if i not in cut and (fr[i][0] != fr[i - 1][0] + 1 or fr[i][1] != -fr[i][0])]
 
 
+def slide(fr, cut=()):
+    """(plus grand décalage du compteur sur 1024 trames qui se suivent, décalage de bout en bout)."""
+    big, net, a = 0, 0, 0
+    for b in sorted(cut) + [len(fr)]:
+        c = [fr[i][0] - i for i in range(a, b)]
+        if c:
+            net += c[-1] - c[0]
+            big = max([big] + [abs(y - x) for x, y in zip(c, c[1024:])] + [abs(c[-1] - c[0]) if len(c) <= 1024 else 0])
+        a = b
+    return big, net
+
+
 def count_ok(fr, what, min_run):
-    """Compteur au bit près entre des rattrapages d'horloge d'une trame (au plus un toutes les 10 ms : reserve.h).
+    """Compteur au bit près entre des rattrapages d'horloge : glissements d'une trame, sans saut, trois au plus en
+    1024 trames (384 trames chacun quand la réserve est loin de sa cible, 1024 ensuite).
     Un silence exact (0, 0) est une source en retard (fil d'alimentation Python retardé sur une machine chargée) :
     compté à part, avec les fondus de 2 ms qui l'entourent (EDGE_MS du moteur) ; le compteur reprend ensuite. Un bond
     en avant est une source bien trop en avance (rattrapage du fil d'alimentation après un retard) ramenée à sa
@@ -198,8 +222,11 @@ def count_ok(fr, what, min_run):
     for i, (l, r) in enumerate(fr):                         # trame en fondu ou en silence : sous le compteur atteint
         if i < start:
             continue
-        if top is not None and l - top == -0xFFFFF:         # tour du compteur (A0 + 0xFFFFF -> A0)
-            top = None
+        if top is not None and l > 0 and l - top < -LAP // 2 and top > A0 + LAP - edge:   # tour du compteur : un saut
+            top = None                                      # de l'essai lui-même, retiré avec ses abords
+            for k in range(max(last_mark + 1, i - edge), min(n, i + edge + 1)):
+                near[k] = True
+            last_mark = min(n, i + edge + 1) - 1
         leap = top is not None and l > top + 3 and abs(r + l) <= 1
         if (l, r) == (0, 0) or (top is not None and l < top - 2) or leap:
             if leap:
@@ -225,15 +252,15 @@ def count_ok(fr, what, min_run):
         return
     j = jumps(fr, cut)
     run = longest_count_run(fr, cut)
-    print(f"info  {what} : {len(j)} rupture(s) sur {len(fr)} trames, sauts {sorted({d for _, d in j})}, "
-          f"écarts {[b[0] - a[0] for a, b in zip(j, j[1:])][:8]}", flush=True)
-    big = [i for i, d in j if d not in (0, 2)]
-    if big:
-        i = big[0]
+    big, net = slide(fr, cut)
+    print(f"info  {what} : {len(j)} arrondi(s) de glissement sur {len(fr)} trames, {big} trame(s) au plus en 1024, "
+          f"{net:+d} en tout", flush=True)
+    odd = [i for i, d in j if d not in (0, 2)]
+    if odd:
+        i = odd[0]
         print(f"info  autour de la trame {i} : {fr[max(0, i - 3):i + 4]}", flush=True)
-    clock = all(d in (0, 2) for _, d in j) and all(b[0] - a[0] >= RATE // 100 for a, b in zip(j, j[1:]))
-    check(run >= min_run and clock, f"{what} : compteur intact sur {run} trames d'affilée, "
-          f"{len(j)} rattrapage(s) d'horloge d'une trame")
+    check(run >= min_run and not odd and big <= 4, f"{what} : compteur intact sur {run} trames d'affilée, "
+          f"horloge rattrapée sans saut ({net:+d} trame(s))")
 
 
 def level():
@@ -247,6 +274,19 @@ def level():
             return d
         time.sleep(0.03)
     return {}
+
+
+def settle(name="vban", secs=20):
+    """Attend que la réserve de la source soit centrée (plus de rattrapage pendant 2 s) ; rend ces 2 s de compteur."""
+    end, last, since = time.monotonic() + secs, None, time.monotonic()
+    while time.monotonic() < end:
+        c = next((x.get("corr") for x in level().get("sources", []) if x.get("name") == name), None)
+        if c != last:
+            last, since = c, time.monotonic()
+        elif time.monotonic() - since >= 2:
+            return True
+        time.sleep(0.1)
+    return False
 
 
 fa = Feeder("/run/audiopirx-vban/audio", "count")
@@ -278,7 +318,7 @@ try:
 
     # Au bit près : le compteur de la source A ressort tel quel
     fr, raw = tail(1.5)
-    count_ok(fr, "sortie au bit près", 1000)
+    count_ok(fr, "sortie au bit près", 500)
     check(all(r[0] & 0xFF == 0 for r in raw[:1000]), "24 bits utiles, octet bas nul")
     bps = []                                           # après un manque de son, le fondu d'entrée (~100 ms) n'est
     for _ in range(10):                                # pas au bit près : un relevé juste sur une seconde suffit
@@ -289,14 +329,19 @@ try:
         time.sleep(0.1)
     check(bps[-1] == 1, f"relevé du moteur : bitperfect={bps[-1]} ({len(bps)} relevé(s))")
 
+    calm = settle()                                     # réserve centrée : le son passe intact, sans un seul glissement
+    fr, _ = tail(1.5)
+    run = longest_count_run(fr)
+    check(calm and run >= len(fr) - 2, f"régime établi : {run} trames d'affilée au bit près sur {len(fr)}, aucun rattrapage")
+
     # Cartes supplémentaires : voies 3 et 4 de la matrice sur la seconde carte (horloge différente : une trame de plus
     # ou de moins de loin en loin) ; la troisième, absente, ne gêne rien
     settings(zone1_source="vban", out3_zone=1, out3_src="L", out4_zone=1, out4_src="R")
     time.sleep(2)
     fr2, _ = tail(1.0, OUT2) if os.path.exists(OUT2) else ([], [])
-    count_ok(fr2, "carte supplémentaire (voies 3 et 4)", 1000)
+    count_ok(fr2, "carte supplémentaire (voies 3 et 4)", 500)
     fr, _ = tail(1.0)
-    count_ok(fr, "DAC principal pendant ce temps", 1000)
+    count_ok(fr, "DAC principal pendant ce temps", 500)
     ex = level().get("extra") or []
     check(len(ex) == 2 and ex[0].get("ok") == 1 and ex[0].get("first") == 3 and ex[1].get("ok") == 0
           and level().get("channels") == 6, f"relevé : carte supplémentaire en marche, l'absente signalée ({ex})")
@@ -319,7 +364,7 @@ try:
     fr, _ = tail(1.0)
     add = B_CONST + (C_CONST if aplay else 0)
     shifted = [(l - add, r + add) for l, r in fr]
-    count_ok(shifted, f"mixage A+B{'+C' if aplay else ''} (somme exacte)", 1000)
+    count_ok(shifted, f"mixage A+B{'+C' if aplay else ''} (somme exacte)", 500)
     if not aplay:
         print("info  source C (Loopback) non vérifiée : module snd-aloop absent", flush=True)
     else:
@@ -344,9 +389,12 @@ try:
         print(f"info  entrée de VBAN à la trame {k} : {[l for l, _ in fr[k - 3:k + 6]]}, plus grand pas sur 10 ms "
               f"{max(d)}", flush=True)
     step = fr[k][0] - fr[k - 1][0] if k else None
-    check(k is not None and any(l == B_CONST for l, _ in fr[:k]) and step < 0x2000,   # Sendspin jouait avant
-          f"changement de source en jouant : la nouvelle entre en fondu (premier pas {step}, coupure franche : ~{A0})")
-    count_ok(fr[-RATE // 2:], "retour à VBAN", 1000)
+    full = fr[k + 480][0] if k else 0
+    hole = next((n for n in range(k) if fr[k - 1 - n] != (0, 0)), k) if k else 0
+    check(k is not None and any(l == B_CONST for l, _ in fr[:k]) and step <= full / (RATE * 0.002) * 1.1   # Sendspin avant
+          and hole <= RATE // 200, f"changement de source en jouant : la nouvelle entre par un fondu de 2 ms (premier pas {step} sur "
+          f"{full}), après {hole * 1000 / RATE:.1f} ms de silence")
+    count_ok(fr[-RATE // 2:], "retour à VBAN", 500)
 
     # Source bien trop en avance (300 ms d'un coup) : ramenée à sa réserve par un fondu enchaîné, sans saut
     over0 = next((x.get("over", 0) for x in level().get("sources", []) if x.get("name") == "vban"), 0)
@@ -359,7 +407,7 @@ try:
     for i in bad:
         skip.update(range(i - 300, i + 301))
     d = [(i, fr[i][0] - fr[i - 1][0]) for i in range(1, len(fr)) if i not in skip and i - 1 not in skip
-         and fr[i][0] - fr[i - 1][0] != -0xFFFFF]                     # tour du compteur
+         and fr[i][0] - fr[i - 1][0] != 1 - LAP]                     # tour du compteur
     adv = sum(x for _, x in d) - len(d)                                # avance du compteur au-delà d'une par trame
     big = max((abs(x) for _, x in d), default=0)
     print(f"info  source rattrapée : {over1 - over0} retour(s) à la réserve, avance {adv} trames, plus grand pas {big}"
@@ -369,6 +417,39 @@ try:
               f"saut franc : ~{adv})")
     else:
         print("info  retour à la réserve non vu dans la fenêtre (machine trop lente ?) : non vérifié", flush=True)
+
+    # Source qui reprend après un silence : rien de perdu au début (2 ms de fondu), que le moteur l'ait gardée ouverte
+    # (moins de 1,5 s) ou fermée puis rouverte
+    for hush, what in ((1.2, "source gardée"), (2.0, "source rouverte")):
+        fa.pause = True
+        time.sleep(hush)
+        fa.pause = False
+        time.sleep(0.6)
+        fr, _ = tail(1.2)
+        i0 = next((i for i in range(1, len(fr)) if fr[i] != (0, 0) and fr[i - 1] == (0, 0) and i > 480), None)
+        i1 = next((i for i in range(i0 or 0, len(fr) - 1) if fr[i][0] >= A0 and fr[i + 1][0] == fr[i][0] + 1), None) if i0 else None
+        lost = fr[i1][0] - (i1 - i0) - fa.first if i1 else None
+        check(lost is not None and abs(lost) <= RATE // 1000 and i1 - i0 <= RATE // 200, f"reprise après {hush} s de silence, {what} : "
+              + ("début non trouvé" if lost is None else
+                 f"{lost * 1000 / RATE:.1f} ms perdues, pleine valeur après {(i1 - i0) * 1000 / RATE:.1f} ms"))
+
+    # Sirène dub : sonne dans une zone silencieuse tant qu'elle est tenue, se tait d'elle-même si on ne la renouvelle plus
+    fa.pause = True
+    w.EQSTORE.set(w.eq_clean({"sir_on": 1, "sir_attack": 1, "sir_release": 50, "sir_level": -12}))
+    w.DSPSTORE.set(w.dsp_clean({"zone1_eq": 1, "zone1_source": "vban"}))
+    time.sleep(1.2)
+    quiet, _ = tail(0.3)
+    w.SIREN.HOLD_S = 0.6
+    w.SIREN.set(1)
+    time.sleep(0.45)
+    loud, _ = tail(0.2)
+    time.sleep(1.2)
+    after, _ = tail(0.3)
+    peak = max(abs(l) for l, _ in loud) / 2 ** 23
+    check(all(f == (0, 0) for f in quiet) and 0.15 < peak < 0.4 and all(f == (0, 0) for f in after),
+          f"sirène : muette, sonne une fois tenue (crête {peak:.2f}), s'arrête sans renouvellement")
+    w.SIREN.set(0)
+    fa.pause = False
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)

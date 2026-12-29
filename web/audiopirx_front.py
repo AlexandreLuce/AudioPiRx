@@ -63,7 +63,7 @@ class Front(web.H):
         if path in LOCAL_GET:
             return super().do_GET()
         if path == "/api/level" and not self.headers.get("X-AudioPiRx-Token"):   # jeton : vérifié par la page
-            return self.send(200, web.read_json(web.LEVEL, max_age=2.5) or {})
+            return self.send(200, web.level_reply())
         return self.forward(None)
 
     def do_POST(self):
@@ -128,10 +128,13 @@ class Front(web.H):
             c.close()
         self.send_response(status)
         for k, v in headers:
+            if k.lower() == "content-security-policy":  # plus stricte pour les images des plugins
+                self.csp = v
             if k.lower() not in DROP_OUT:
                 self.send_header(k, v)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
+        self.csp = None
         if self.command != "HEAD":
             self.wfile.write(data)
 

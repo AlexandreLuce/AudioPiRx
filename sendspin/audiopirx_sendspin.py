@@ -11,8 +11,8 @@ Le service joue le rôle Sendspin « player » (player@v1) avec aiosendspin, la 
   « juste à temps » : à son heure de sortie moins le retard du moteur (sa réserve pour cette source + le tampon de
   la carte, lus dans /dev/shm/audiopirx-level). Le moteur lit l'anneau directement, sans Loopback : le son sort
   à l'heure voulue, synchronisé avec les autres lecteurs du groupe ;
-- la ligne du temps reste continue : un écart de plus de 250 µs est rattrapé d'une trame (retirée ou doublée) par
-  bloc, un écart de plus de 20 ms (saut, pause du serveur) remet la ligne à l'heure ;
+- la ligne du temps reste continue : un écart de plus de 250 µs est rattrapé d'une trame par bloc, par un
+  glissement fin (sans saut ni perte d'aigus), un écart de plus de 20 ms (saut, pause du serveur) remet la ligne à l'heure ;
 - le volume et la sourdine de Music Assistant sont appliqués ici, avec une rampe (son intact à 100 %) ;
 - il publie son état dans /dev/shm/audiopirx-sendspin.json et lit les demandes d'appairage de la page web dans
   /run/audiopirx-web/sendspin-cmd.
@@ -45,7 +45,7 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopirx-sendspin"))
 BUS_PATH = os.environ.get("AUDIOPIRX_SENDSPIN_BUS", "/run/audiopirx-sendspin/audio")
@@ -170,9 +170,42 @@ _FR = struct.Struct("<4i")
 _FR2 = struct.Struct("<2i")
 
 
+def _taps():
+    """Sinus cardinal fenêtré (Kaiser, 32 points), 257 positions entre deux trames : mêmes valeurs que engine/glide.h."""
+    t = np.arange(32)[None, :] - 15 - np.arange(257)[:, None] / 256
+    r = np.clip(1 - (t / 16) ** 2, 0, None)
+    c = np.sinc(t) * np.i0(9.0 * np.sqrt(r)) / np.i0(9.0) * (np.abs(t) < 16)
+    return c / c.sum(1, keepdims=True)
+
+
+TAPS = _taps() if np is not None else None
+
+
+def glide(pcm, add):
+    """Une trame de plus ou de moins, répartie en douceur sur tout le bloc (ses 17 premières et dernières trames ne
+    changent pas) : ni saut ni perte d'aigus. Grille 24 bits du flux commun."""
+    x = np.frombuffer(bytes(pcm), "<i4").reshape(-1, 2)
+    n, m = len(x), len(x) + (1 if add else -1)
+    k = np.arange(m, dtype=np.float64)
+    u = np.clip((k - 17) / (m - 35), 0.0, 1.0)
+    pos = k - (0.5 - 0.5 * np.cos(np.pi * u)) * (1 if add else -1)
+    i = np.floor(pos).astype(np.int64)
+    f = (pos - i) * 256
+    j = np.minimum(f.astype(np.int64), 255)
+    f = (f - j)[:, None]
+    c = TAPS[j] + (TAPS[j + 1] - TAPS[j]) * f
+    src = x[np.clip(i[:, None] + np.arange(-15, 17), 0, n - 1)]            # trames voisines de chaque position
+    y = np.clip(np.rint(np.einsum("ij,ijk->ik", c, src) / 256), -8388608, 8388607).astype(np.int64) * 256
+    y[:17], y[-17:] = x[:17], x[-17:]
+    return bytearray(y.astype("<i4").tobytes())                            # modifiable : fondus et volume sur place
+
+
 def nudge(pcm, add):
-    """Une trame de plus ou de moins au milieu du bloc, la plus discrète possible : la trame ajoutée est la moyenne
-    de ses deux voisines ; pour en retirer une, deux voisines sont remplacées par leur moyenne."""
+    """Une trame de plus ou de moins dans le bloc, la plus discrète possible : glissement fin si numpy est là et le bloc
+    assez long ; sinon, la trame ajoutée est la moyenne de ses deux voisines, et pour en retirer une, deux voisines
+    sont remplacées par leur moyenne."""
+    if np is not None and len(pcm) >= 256 * 8:
+        return glide(pcm, add)
     m = (len(pcm) // 8 // 2) * 8
     l0, r0, l1, r1 = _FR.unpack_from(pcm, m)
     mid = struct.pack("<2i", (l0 + l1) // 2, (r0 + r1) // 2)

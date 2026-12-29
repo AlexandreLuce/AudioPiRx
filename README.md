@@ -39,9 +39,11 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 - 🎚️ **Console de mixage** (onglet Console, comme celle d'AudioPiTx) : par zone, trois sources A, B et C (B et C
   mélangées à A, par exemple les annonces d'un téléphone sur la musique, et mises en service ou hors service d'un
   clic), chacune avec son niveau et son **correcteur graves / médiums / aigus** (100 Hz, 1 kHz, 10 kHz, ±12 dB), un
-  fader master gradué en dB, des vumètres et la sourdine ; égaliseurs en boutons rotatifs et faders, en service zone
-  par zone, avec trois préréglages (cinq pour l'écho) enregistrés d'un appui sur Rec. Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en
-  10 ms, source retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage. Transitions sans clic :
+  fader master gradué en dB, des vumètres et la sourdine ; égaliseurs, filtres, sirène, délai et écho en boutons
+  rotatifs et faders, en service zone par zone (« Traitements »), avec trois préréglages (cinq pour l'écho)
+  enregistrés d'un appui sur Rec. **Limiteur** par zone (plafond à -1 dBFS, 1,3 ms d'avance, bouton de la console).
+  Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en 10 ms, source
+  retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage quand le limiteur est éteint. Transitions sans clic :
   changement de source d'une zone en fondu (l'ancienne descend, la nouvelle entre quand sa réserve est prête), son
   qui manque ou qui reprend en fondus de 2 ms, arrêt du moteur en fondu de 5 ms.
 - 🎛️ **Matrice de sortie** : chaque voie du DAC (2 à 8) se branche d'un clic sur G, D ou G+D d'une zone, avec sa bande
@@ -56,11 +58,13 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   faiblit et redescendent ensuite, filtres sans retard (IIR), priorité temps réel, mémoire verrouillée. Retard réel
   affiché par zone.
 - 🎚️ **BitPerfect** : en stéréo, une zone, 0 dB et sans filtre, la sortie est identique au son reçu au bit près.
-- 🧩 **Plugins** (mêmes plugins et même kit qu'AudioPiTx) : égaliseur paramétrique 4 bandes, égaliseur 10 bandes,
-  filtre résonant (balayage DJ), écho et réverbération, analyse audio (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home
-  Assistant quand le son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un
-  service isolé. **Surface MIDI** : un contrôleur USB (MPK mini, APC mini, nanoKONTROL2, Launch Control XL,
-  X-Touch…) règle les volumes, les sources A, B et C et leurs niveaux, les égaliseurs, le filtre et les effets.
+- 🧩 **Plugins** (mêmes plugins et même kit qu'AudioPiTx), rangés par rôle : égaliseur paramétrique 4 bandes,
+  égaliseur 10 bandes et **égaliseur automatique**, **deux filtres résonants** avec kills d'isolateur (balayage DJ),
+  **sirène dub** jouable en direct, **délai analogique** (écho à bande ou BBD), écho et réverbération, analyse audio
+  (spectre, niveaux), télécommande infrarouge (l'ampli s'allume quand le son arrive), alerte Home Assistant quand le
+  son arrive ou se tait, rubans LED WLED au rythme de la musique… ou les vôtres, chacun dans un service isolé. **Surface MIDI** : un contrôleur USB (MPK mini, APC mini, nanoKONTROL2, Launch Control XL,
+  X-Touch…) règle les volumes, les sources A, B et C et leurs niveaux, les égaliseurs, les filtres et leurs kills, la
+  sirène et les effets.
 - 🖥️ **Interface d'AudioPiTx** : mêmes onglets (Console, Statut, Sortie & zones, Plugins, Système), pastilles d'état
   dans l'en-tête, sections repliables. Onglet **Système** : moteur audio (démarrer, arrêter), Raspberry Pi
   (redémarrer, éteindre), services, **Wi-Fi** avec point d'accès de secours, mises à jour, sauvegarde et
@@ -86,10 +90,14 @@ volontairement le son (environ 1 s et 2 s) pour jouer au même instant dans tout
 retard du récepteur (`SNAPCAST_LATENCY`) ; le Bluetooth A2DP ajoute 100 à 200 ms selon le téléphone.
 
 Le DAC est l'horloge maîtresse. L'écart d'horloge avec chaque source est rattrapé sans rééchantillonner : en
-accélérant ou ralentissant très légèrement sa sous-voie du Loopback (±0,2 % au plus) ou, pour VBAN direct, en retirant
-ou doublant une trame de loin en loin (environ 15 par seconde pour 300 ppm d'écart). Cette trame est répartie sur
-toute la période de 5 ms (interpolation) : pas de « tic », même sur un son tenu. Le lecteur Sendspin fait de même
-(trame ajoutée ou retirée : moyenne des voisines ; trou dans le flux : fondus de 2 ms).
+accélérant ou ralentissant très légèrement sa sous-voie du Loopback (±0,2 % au plus) ou, pour VBAN direct, en glissant
+d'une trame de loin en loin (environ 15 par seconde pour 300 ppm d'écart). La trame ajoutée ou retirée est répartie
+sur 1024 trames (21 ms) par une interpolation à sinus cardinal : l'écart au son idéal reste sous -90 dB, et entre deux
+glissements le son passe au bit près. Le lecteur Sendspin fait de même (trou dans le flux : fondus de 2 ms).
+
+Réactivité mesurée sur un Pi 3 B : un réglage de la page s'entend 6 ms après son écriture (plus le tampon du DAC) ;
+au départ d'un morceau, 10 à 15 ms sont perdues sur une source imposée passant par le Loopback, 20 à 50 ms quand la zone
+est en Auto ; rien sur VBAN direct et Sendspin. À mesurer chez vous : `sudo python3 tools/reactivite.py`.
 
 En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=1024` et `RX_PERIOD=256` dans
 `/etc/default/audiopirx` (21 ms de tampon).
@@ -112,7 +120,7 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
 - **Le moteur** lit les sources, applique les égaliseurs, puis la matrice de sortie (filtres en arbre : pour chaque
   groupe de voies d'une même entrée, chaque coupure est un passe-haut, un passe-bas ou un passe-tout, ce qui garde la
   somme plate et en phase), et écrit dans le DAC.
-- **La page web** (port 80) règle tout en direct ; le moteur relit ses réglages en moins de 100 ms.
+- **La page web** (port 80) règle tout en direct ; le moteur relit ses réglages toutes les 10 ms.
 
 ## Matériel
 
@@ -146,10 +154,16 @@ En cas de craquements (Pi Zero chargé, carte USB capricieuse) : `RX_BUFSIZE=102
   reçoivent les voies de la matrice qui suivent celles du DAC, 8 voies en tout (`DAC_EXTRA`, par exemple
   `hw:CARD=DAC,DEV=0:2`). Une zone, un caisson ou une autre pièce se branche alors sur une autre carte, depuis la
   matrice. Le DAC principal donne l'horloge ; chaque carte supplémentaire a son quartz, son écart est rattrapé en
-  douceur (une trame de plus ou de moins répartie sur 5 ms, environ deux par seconde entre une carte I2S et une carte
-  USB) et sa réserve est tenue à ±0,5 ms de celle du DAC : les sorties restent alignées (le retard de chaque voie de
+  douceur (glissement d'une trame réparti sur 21 ms, environ deux par seconde entre une carte I2S et une carte USB) et sa réserve est tenue à ±0,5 ms de celle du DAC : les sorties restent alignées (le retard de chaque voie de
   la matrice affine si besoin). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; le
   moteur la rouvre seul dès qu'elle revient.
+
+  **Fréquence de sortie** : 44,1, 48 ou 96 kHz, au choix dans l'onglet Sortie (`RX_RATE`), en 24 bits sur une carte I2S
+  ou S/PDIF. Moteur et sources sont relancés (quelques secondes de silence), le tampon garde sa durée, et si la carte
+  refuse la fréquence, l'ancienne revient seule. Une fréquence qu'une des cartes choisies ne sait pas jouer est grisée
+  (les cartes PCM2704 s'arrêtent à 48 kHz, l'AC-3 aussi). 96 kHz sert aux morceaux haute résolution ; les autres sources
+  sont converties (résidu sous -119 dB, un tiers d'un cœur de Pi 3 pour DLNA ou Snapcast), sans gain à en attendre.
+  VBAN n'est lu en direct qu'à la fréquence de sortie.
 
   **Sorties séparées** : sur la carte PCM5122 + WM8804, la page propose « analogique + optique », « analogique seule »
   ou « optique seule » (`DAC_OUTPUTS`). La sortie coupée se tait sans arrêter le son : sourdine douce du PCM5122, ou
@@ -237,8 +251,10 @@ Debian et dépendances Python, empreinte SHA-256 ; elle n'est installée (ces oc
 paquets Debian d'un plugin hors catalogue doivent figurer dans une liste connue (`APT_ALLOWED` de
 `web/audiopirx_plugins.py`, plus ceux des plugins fournis) : apt tourne en root. Une case de l'onglet interdit tout
 plugin hors catalogue (`PLUGIN_URL_INSTALL=0` dans `/etc/default/audiopirx`) ; la rouvrir demande le mot de passe.
-Égaliseurs, filtre et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Égaliseurs » est
-allumé (chaîne : paramétrique, 10 bandes, filtre, écho, réverbération), tant que leur plugin est activé.
+Égaliseurs, filtres et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Traitements » est
+allumé, tant que leur plugin est activé. Chaîne : paramétrique, 10 bandes, deux filtres, sirène, délai, écho,
+réverbération, puis le limiteur (bouton de la console, sans plugin). Un traitement éteint ne coûte rien et ne touche
+pas au son. La sirène ne sonne que sur un geste : elle se tait seule si la page ou la surface MIDI disparaît.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
 flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux
 d'AudioPiTx.
@@ -247,13 +263,16 @@ d'AudioPiTx.
 |---------------------------|---------------------------------------------------------------------------------|
 | Égaliseur paramétrique    | 4 bandes (plateaux grave et aigu), kill et bypass par bande, gain de sortie      |
 | Égaliseur 10 bandes       | 31 Hz à 16 kHz, ±12 dB                                                           |
-| Filtre résonant           | passe-bas, passe-haut, passe-bande, 12 ou 24 dB/oct, résonance, balayage DJ (MIDI) |
-| Écho et réverbération     | écho à bande (ping-pong, tap tempo), réverbération 8 lignes, 5 préréglages       |
+| Égaliseur automatique     | écoute la zone 1, compare à une courbe visée et règle l'égaliseur 10 bandes une fois |
+| Filtre résonant           | deux filtres en série : passe-bas, passe-haut, passe-bande, 12 ou 24 dB/oct, résonance, kill, balayage DJ (MIDI) |
+| Sirène dub                | sirène jouable en direct (oscillateur, modulation, glissé), envoyée dans le délai et l'écho |
+| Délai analogique          | écho à bande ou BBD : saturation, pleurage, auto-oscillation, tap tempo           |
+| Écho et réverbération     | écho (ping-pong, tap tempo), réverbération 8 lignes, 5 préréglages               |
 | Analyse audio             | spectre, niveaux crête et RMS, page de mesure                                    |
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
 | WLED Audio Sync           | rubans LED au rythme de la musique                                               |
-| Surface de contrôle MIDI  | volumes, sourdines, sources A, B et C et leurs niveaux, égaliseurs, filtre, effets, préréglages |
+| Surface de contrôle MIDI  | volumes, sourdines, sources A, B et C et leurs niveaux, égaliseurs, filtres et kills, sirène, délai, effets, limiteur, préréglages |
 
 ## Fichiers
 
@@ -261,12 +280,13 @@ d'AudioPiTx.
 |--------------------------------------|-------------------------------------------------------------------------|
 | `/etc/default/audiopirx`             | matériel, sources, latence (`conf/audiopirx.conf`)                      |
 | `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
-| `/etc/default/audiopirx-eq`          | égaliseurs, filtre résonant, écho et réverbération                      |
+| `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, limiteur     |
+| `/run/audiopirx-web/siren`           | déclenchement de la sirène (jamais enregistré)                          |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
 | `/var/lib/audiopirx-page/web-auth.json` | accès à la page : empreinte du mot de passe, sessions (frontal seul) |
 | `*.bak` à côté de chaque réglage     | copie de secours, reprise si le fichier est vide après une coupure      |
 | `/var/lib/audiopirx/src`             | sources installées et précédentes (retour à la version d'avant)         |
-| `/dev/shm/audiopirx-level`           | état et niveaux, 20 fois par seconde (JSON)                             |
+| `/dev/shm/audiopirx-level`           | état, niveaux et charge du moteur, 20 fois par seconde (JSON)           |
 | `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
 | `/run/audiopirx-vban/audio`          | VBAN direct                                                             |
 | `/run/audiopirx-sendspin/audio`      | Sendspin, déposé juste à temps par le lecteur                           |
@@ -326,9 +346,12 @@ cartes son, services, journaux ; mots de passe, jetons, adresses IP et MAC retir
 gcc -O2 -Wall -o test_dsp engine/test_dsp.c -lm && ./test_dsp     # filtres, matrice, zones, égaliseurs, latence
 python3 tests/test_web.py                                         # réglages de la page web
 python3 tests/test_api.py                                         # page de bout en bout : adresses, refus, accès
+python3 tests/test_plugins.py                                     # plugins : préréglages, surface MIDI, égaliseur automatique
 python3 tests/test_engine.py ./audiopirx-engine ./audiopirx-vban  # moteur de bout en bout (Linux)
 python3 tests/test_api.py --frontal                               # la même chose à travers le frontal (Linux)
+python3 tests/test_browser.py                                     # page dans un navigateur (Playwright) ; 1280 ou 360 : une seule largeur
 python3 tests/test_bench.py                                       # charge du son : temps, instructions (valgrind)
+sudo python3 tools/reactivite.py                                  # sur le Pi en service : délai des réglages, départ, charge
 ```
 
 La CI GitHub compile le moteur et la source VBAN avec `-Wall -Wextra -Werror` et lance ces tests à chaque envoi.
@@ -336,7 +359,7 @@ La CI GitHub compile le moteur et la source VBAN avec `-Wall -Wextra -Werror` et
 dans les anneaux VBAN et Sendspin : sortie au bit près, mixage A + B (+ C si `snd-aloop` est chargé), changement de
 source, DAC absent puis apparu, chien de garde.
 `test_bench.py` compte sous callgrind les instructions d'une période (256 trames) dans le cas simple et dans le plus
-lourd que la page permette (4 zones à 3 sources, égaliseurs, filtre, écho, réverbération, 8 voies LR8) : un nombre
+lourd que la page permette (4 zones à 3 sources, tous les traitements, 8 voies LR8) : un nombre
 indépendant de la machine, comparé à `engine/bench_reference.txt` (échec au-delà de +10 %). Sur le Pi lui-même,
 `gcc -O3 -fno-math-errno -mcpu=native -o bench_dsp engine/bench_dsp.c -lm && ./bench_dsp` donne la part du temps réel.
 
@@ -345,14 +368,15 @@ indépendant de la machine, comparé à `engine/bench_reference.txt` (échec au-
 ## English
 
 **AudioPiRx** turns a Raspberry Pi with a DAC into a multi-protocol network audio receiver, the counterpart of
-[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx). Sources: VBAN, Snapcast (Music Assistant), AirPlay, DLNA,
-Bluetooth. Up to **4 simultaneous zones** (each with its own source and volume) feed an **output matrix** of 2 to 8
+[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx). Sources: Sendspin (Music Assistant), VBAN, Snapcast, AirPlay,
+DLNA, Bluetooth. Up to **4 simultaneous zones** (each with its own source and volume) feed an **output matrix** of 2 to 8
 DAC channels: stereo, mono, 2/3/4-way active crossovers (Linkwitz-Riley 12/24/48 dB/oct, flat-sum tree topology),
 2.1, per-channel gain, delay, polarity and subsonic filter. Outputs: I2S DACs (incl. HiFiBerry DAC8x), USB, S/PDIF,
 or **Dolby Digital 5.1 over optical** (on-Pi AC-3 encoding). Built for **minimal latency**: 8 ms DAC buffer, direct
 shared-memory VBAN path (≈ 18 ms total on wired networks), self-adjusting jitter reserves, real-time priority, locked
-memory. Bit-perfect in plain stereo. Plugin system shared with AudioPiTx (EQs, analyzer, IR remote, Home Assistant
-webhook, WLED). Install: `sudo ./install.sh`, then open `http://<pi>/`. Pre-release 0.1, not yet tested on hardware.
+memory. Bit-perfect in plain stereo. Mixing console with per-zone limiter. Plugin system shared with AudioPiTx (parametric,
+10-band and automatic EQ, dual resonant filter with kills, dub siren, analog-style delay, echo and reverb, MIDI control
+surfaces, analyzer, IR remote, Home Assistant webhook, WLED). Install: `sudo ./install.sh`, then open `http://<pi>/`. Pre-release, tested on two Raspberry Pi 3 B.
 
 ## Licence
 

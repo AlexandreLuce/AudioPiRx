@@ -7,9 +7,9 @@
  * - reserve_t : réserve adaptative. Elle part du minimum réglé (RX_TARGET_MS, VBAN_LATENCY) ; à chaque manque de
  *   son (réseau Wi-Fi chargé, Pi occupé), elle grandit d'un pas, jusqu'à un plafond ; sans manque pendant
  *   RESERVE_RELAX_MS, elle redescend d'un demi-pas. Elle se cale ainsi seule au plus juste de chaque réseau.
- * - skew_t : tenue de la réserve d'une source lue sans Loopback (VBAN direct) : l'émetteur et le DAC n'ont pas la
- *   même horloge, la réserve moyenne dérive ; quand elle s'écarte de plus d'une bande, une trame est retirée ou
- *   doublée (au plus une toutes les SKEW_EVERY_MS, au milieu d'une période).
+ * - skew_t : tenue de la réserve d'une source lue sans Loopback (VBAN direct), ou d'une carte supplémentaire :
+ *   l'émetteur, le DAC et la carte n'ont pas la même horloge, la réserve moyenne dérive ; quand elle s'écarte de plus
+ *   d'une bande, la lecture glisse d'une trame (glide.h), un glissement à la fois.
  *
  * Fonctions pures (temps en ms, tailles en trames), testées par test_dsp.c.
  */
@@ -18,8 +18,10 @@
 
 #include <stdint.h>
 
+#include "glide.h"
+
 #define RESERVE_RELAX_MS 20000
-#define SKEW_EVERY_MS    10
+#define SKEW_AVG         1.0          /* s : moyenne de la réserve ; la gigue du réseau ne lance pas de glissement */
 
 typedef struct {
     long    min, max, cur, step;      /* trames */
@@ -59,60 +61,26 @@ static inline void reserve_relax(reserve_t *r, int64_t t)
 
 typedef struct {
     double  avg;                      /* réserve moyenne, trames */
-    int64_t t_corr;
     unsigned long corr;
+    glide_t g;                        /* glissement en cours */
 } skew_t;
 
-static inline void skew_reset(skew_t *k, long target) { k->avg = (double)target; k->t_corr = 0; }
+static inline void skew_reset(skew_t *k, long target) { k->avg = (double)target; k->g.dir = 0; }
 
-/* fill : réserve après la lecture d'une période ; alpha : poids de la moyenne (période / 0,25 s) ; band : écart
- * toléré. Renvoie +1 (trop de réserve : lire une trame de plus et la retirer), -1 (une de moins, doublée) ou 0. */
-static inline int skew_step(skew_t *k, long fill, long target, long band, double alpha, int64_t t)
+/* fill : réserve après la lecture d'une période ; alpha : poids de la moyenne (période / SKEW_AVG) ; band : écart
+ * toléré. Lance un glissement s'il le faut : +1 (trop de réserve : une trame retirée) ou -1 (une de plus). */
+static inline void skew_step(skew_t *k, long fill, long target, long band, double alpha)
 {
-    int c = 0;
+    double e;
     k->avg += ((double)fill - k->avg) * alpha;
-    if (t - k->t_corr < SKEW_EVERY_MS)
-        return 0;
-    if (k->avg > (double)(target + band))
-        c = 1;
-    else if (k->avg < (double)(target - band))
-        c = -1;
-    if (c) {
-        k->t_corr = t;
-        k->corr++;
-        k->avg -= c;                  /* la correction est déjà comptée dans la moyenne */
-    }
-    return c;
+    e = k->avg - (double)target;
+    if (k->g.dir || fabs(e) <= (double)band)
+        return;
+    k->corr++;
+    glide_start(&k->g, e > 0 ? 1 : -1, fabs(e) > 3.0 * (double)band ? GL_FAST : GL_LEN);
 }
 
-/* Une période (n trames stéréo) depuis src, qui en contient n + c : c = +1, la trame du milieu est retirée ;
- * c = -1, la trame du milieu est doublée ; c = 0, copie. */
-static inline void skew_copy(int32_t *dst, const int32_t *src, long n, int c)
-{
-    /* La trame de plus ou de moins est répartie sur toute la période (interpolation linéaire, grille 24 bits) au lieu
-       d'un saut d'une trame : pas de « tic » sur un son tenu. Première et dernière trames gardées telles quelles. */
-    long i, last = n + c - 1;
-    double step = n > 1 ? (double)last / (double)(n - 1) : 1.0;
-    for (i = 0; i < n; i++) {
-        double p = (double)i * step, f;
-        long j = (long)p;
-        if (j >= last) {
-            j = last;
-            f = 0.0;
-        } else {
-            f = p - (double)j;
-        }
-        if (f < 1e-9) {
-            dst[2 * i] = src[2 * j];
-            dst[2 * i + 1] = src[2 * j + 1];
-        } else {
-            int ch;
-            for (ch = 0; ch < 2; ch++) {
-                double v = (double)src[2 * j + ch] + ((double)src[2 * (j + 1) + ch] - (double)src[2 * j + ch]) * f;
-                dst[2 * i + ch] = (int32_t)(lrint(v / 256.0) * 256);
-            }
-        }
-    }
-}
+/* Trames lues en plus (ou en moins) par le glissement qui vient de finir : déjà comptées dans la moyenne. */
+static inline void skew_moved(skew_t *k, long d) { k->avg -= (double)d; }
 
 #endif

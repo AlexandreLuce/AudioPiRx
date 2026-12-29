@@ -9,7 +9,7 @@ sauvegarde puis sa restauration à l'identique.
     python3 tests/test_api.py --frontal     # la même chose à travers le frontal sans droits (audiopirx_front.py),
                                            # page sur son socket local, comme sur le Pi ; essais du frontal en plus
 """
-import base64, http.client, io, json, os, shutil, socket, subprocess, sys, tempfile, time, zipfile
+import base64, http.client, io, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="audiopirx-api-")
@@ -39,7 +39,8 @@ with open(P("update"), "w", encoding="utf-8") as f:
     f.write('UPDATE_CHECK="0"\nUPDATE_TOKEN="github_pat_jetonessai1234567890"\n')
 ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127.0.0.1",
        "AUDIOPIRX_WEB_RUN": P("run"), "AUDIOPIRX_CONF": P("conf"), "AUDIOPIRX_DSP_SAVED": P("dsp"),
-       "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
+       "AUDIOPIRX_EQ_SAVED": P("eq"), "AUDIOPIRX_LEVEL": P("level"), "AUDIOPIRX_ALSA_CONF": P("alsa"), "AUDIOPIRX_RATE_WAIT": "1.5",
+       "AUDIOPIRX_AUTH": P("etc", "web-auth.json"),
        "AUDIOPIRX_PLUGINS": P("plugins"), "AUDIOPIRX_PLUGIN_CATALOG": os.path.join(ROOT, "plugins"),
        "AUDIOPIRX_PLUGIN_CONF_DIR": P("pconf"), "AUDIOPIRX_UNIT_DIR": P("units"),
        "AUDIOPIRX_UPDATE_CONF": P("update"), "AUDIOPIRX_UPDATE_LIB": P("upd"), "AUDIOPIRX_UPDATE_RUN": P("updrun"),
@@ -191,7 +192,7 @@ def front_checks():
 
 
 GETS = ["/api/status", "/api/dsp", "/api/eq", "/api/update", "/api/level", "/api/zones", "/api/plugins",
-        "/api/console", "/api/plugins/log?id=peq", "/api/system", "/api/wifi", "/api/backup", "/api/backup/export",
+        "/api/console", "/api/siren", "/api/plugins/log?id=peq", "/api/system", "/api/wifi", "/api/backup", "/api/backup/export",
         "/api/diagnostic"]
 
 try:
@@ -231,6 +232,29 @@ try:
         check(code == (404 if "log?id=" in path else 200), f"GET {path} avec session ({code})")
         code, _, _ = req("GET", path)
         check(code == 401, f"GET {path} sans session : refusé ({code})")
+    _, b, _ = req("GET", "/api/plugins", cookie=ck)
+    cats = [c for c, _ in b.get("categories", [])]
+    img = {p["id"]: p.get("image") for p in b.get("catalog", [])}
+    check(len(cats) >= 5 and len(img) >= 12 and all(img.values()) and all(p["category"] in cats for p in b["catalog"]),
+          f"catalogue : {len(img)} plugins, chacun avec sa catégorie et son illustration")
+    code, svg, r = req("GET", "/api/plugins/image?id=siren&v=1", cookie=ck, page=False)
+    csp = r.getheader("Content-Security-Policy") or ""
+    check(code == 200 and r.getheader("Content-Type", "").startswith("image/svg+xml") and b"<svg" in svg
+          and "default-src 'none'" in csp and "sandbox" in csp and "script-src" not in csp,
+          f"illustration servie, ouverte seule elle ne peut rien exécuter ({code}, {csp[:60]})")
+    for q in ("nexistepas", "../web", "..%2f..%2fetc", ""):
+        code, _, _ = req("GET", f"/api/plugins/image?id={q}", cookie=ck)
+        check(code == 404, f"illustration de « {q} » : 404 ({code})")
+    code, _, _ = req("GET", "/api/plugins/image?id=siren")
+    check(code == 401, "illustration sans session : refusée")
+    code, b, r = req("GET", "/", cookie=ck)
+    check("sandbox" not in (r.getheader("Content-Security-Policy") or ""), "page : règle de sécurité propre, pas celle des illustrations")
+    code, b, _ = req("POST", "/api/siren", {"gate": 1}, cookie=ck)
+    check(code == 409 and "Sirène" in b.get("error", ""), "sirène sans son plugin : refusée, rien ne sonne")
+    _, b, _ = req("GET", "/api/level", cookie=ck)
+    check(b.get("siren") is False, "relevé rapide de la console : état de la sirène")
+    _, b, _ = req("POST", "/api/eq", {"sir_on": 1, "dly_on": 1, "lim_on": 1, "flt2_freq": 90}, cookie=ck)
+    check((b["sir_on"], b["dly_on"], b["lim_on"], b["flt2_freq"]) == (0, 0, 1, 90), "traitements en service : décidés par les plugins, pas par une requête")
     code, _, _ = req("GET", "/api/status", cookie="apx_session=" + "x" * 43)
     check(code == 401, "faux cookie refusé")
     code, _, _ = req("GET", "/api/wifi/scan", cookie=ck)
@@ -255,7 +279,7 @@ try:
 
     # ------------------------------------------------ POST : chaque adresse, refusée sans en-tête, sans session, jeton faux
     POSTS = [("/api/dsp", {"zone1_volume_db": -6}), ("/api/zones", {"zone1_volume_db": -6}),
-             ("/api/eq", {"geq_3": 2}), ("/api/source", {"id": "vban", "enabled": 0}),
+             ("/api/eq", {"geq_3": 2}), ("/api/siren", {"gate": 1}), ("/api/source", {"id": "vban", "enabled": 0}),
              ("/api/plugins", {"action": "nimporte"}), ("/api/update", {"action": "nimporte"}),
              ("/api/service", {"action": "nimporte"}), ("/api/power", {"action": "nimporte"}),
              ("/api/wifi", {"action": "nimporte"}), ("/api/sendspin", {"cmd": "nimporte"}),
@@ -277,6 +301,35 @@ try:
     check(code == 400, f"cartes supplémentaires : liste mal formée refusée ({code})")
     code, b, _ = req("POST", "/api/dac", {"action": "extra", "extras": [{"card": "absente", "channels": 2}]}, cookie=ck)
     check(code == 400 and "absente" in str(b.get("error")), f"cartes supplémentaires : carte absente refusée ({code})")
+    # Fréquence de sortie : sans moteur, aucun relevé à la nouvelle fréquence, l'ancienne revient ; avec lui, elle reste
+    rate_of = lambda: dict(x.split("=", 1) for x in open(P("conf"), encoding="utf-8").read().splitlines() if re.match(r"\w+=", x))   # noqa: E731
+    check("RX_RATE" not in rate_of(), "réglage de fréquence absent au départ : 48 kHz par défaut")
+    with open(P("conf"), "a", encoding="utf-8") as f:
+        f.write("\nRX_BUFSIZE=1024\nRX_PERIOD=256\n")
+    was = {"RX_RATE": "48000", "RX_BUFSIZE": "1024", "RX_PERIOD": "256"}
+    code, b, _ = req("POST", "/api/dac", {"action": "rate", "rate": 12345}, cookie=ck)
+    check(code == 400 and "kHz" in str(b.get("error")), f"fréquence hors liste : refusée ({code})")
+    code, b, _ = req("POST", "/api/dac", {"action": "rate", "rate": 96000}, cookie=ck)
+    check(code == 409 and "retour à 48 kHz" in str(b.get("error")) and {k: rate_of()[k] for k in was} == was
+          and "rate 48000" in open(P("alsa"), encoding="utf-8").read(), f"fréquence que la carte ne prend pas : l'ancienne remise ({code} {b.get('error')})")
+    halt = threading.Event()
+
+    def engine():                                  # moteur simulé : son relevé suit la fréquence réglée
+        while not halt.wait(0.2):
+            try:
+                with open(P("level.new"), "w") as f:
+                    json.dump({"t": time.time(), "rate": int(rate_of()["RX_RATE"])}, f)
+                os.replace(P("level.new"), P("level"))
+            except (OSError, KeyError):            # Windows : fichier lu par l'autre au même instant ; au tour suivant
+                pass
+    threading.Thread(target=engine, daemon=True).start()
+    code, b, _ = req("POST", "/api/dac", {"action": "rate", "rate": 96000}, cookie=ck)
+    now = rate_of()
+    check(code == 200 and b["rate"]["now"] == 96000 and now["RX_RATE"] == "96000" and int(now["RX_PERIOD"]) == 2 * int(was["RX_PERIOD"])
+          and open(P("alsa"), encoding="utf-8").read().count("rate 96000;") == 8, f"96 kHz : réglage, tampon et sorties ALSA ({code})")
+    code, b, _ = req("POST", "/api/dac", {"action": "rate", "rate": 48000}, cookie=ck)
+    check(code == 200 and {k: rate_of()[k] for k in was} == was, "retour à 48 kHz : réglages d'avant")
+    halt.set()
     code, _, _ = req("POST", "/api/dsp", raw=b"{" * 10, cookie=ck)
     check(code == 400, "JSON illisible : 400")
     code, _, _ = req("POST", "/api/dsp", raw=b" " * (1 << 17), cookie=ck)

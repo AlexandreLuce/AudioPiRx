@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Lecteur Sendspin : transitions sans clic (trou dans le flux : fondus de 2 ms ; trame ajoutée ou retirée : moyenne
-des voisines), volume en rampe. Sans réseau : aiohttp et aiosendspin sont remplacés par des modules vides.
+"""Lecteur Sendspin : transitions sans clic (trou dans le flux : fondus de 2 ms ; trame ajoutée ou retirée : glissement fin
+sur le bloc avec numpy, moyenne des voisines sinon), volume en rampe. Sans réseau : aiohttp et aiosendspin sont remplacés par des modules vides.
 
     python3 tests/test_sendspin.py
 """
@@ -74,6 +74,26 @@ rem = frames(ss.nudge(two, False))
 check(len(add) == 5 and len(rem) == 3
       and all(abs(b[0] - a[0]) <= 300 for a, b in zip(add, add[1:])) and all(abs(b[0] - a[0]) <= 300 for a, b in zip(rem, rem[1:])),
       "trame ajoutée ou retirée : moyenne des voisines, pas de marche")
+
+if ss.np is None:
+    print("info  numpy absent : glissement fin non essayé")
+else:                                                    # sinus de 10 kHz : le glissement ne lui ajoute presque rien
+    import math
+    n, w = 1200, 2 * math.pi * 10000 / 48000
+    sine = bytearray(struct.pack(f"<{2 * n}i", *(256 * round(4e6 * f(w * i)) for i in range(n) for f in (math.sin, math.cos))))
+    for plus in (True, False):
+        g = ss.nudge(bytearray(sine), plus)
+        out, src, m = frames(g), frames(sine), n + (1 if plus else -1)
+        err = 0.0
+        for k, (l, r) in enumerate(out):                 # amplitude (sinus et cosinus : module constant) et phase attendue
+            u = min(1.0, max(0.0, (k - 17) / (m - 35)))
+            pos = k - (0.5 - 0.5 * math.cos(math.pi * u)) * (1 if plus else -1)
+            err = max(err, abs(l / 256 / 4e6 - math.sin(w * pos)), abs(r / 256 / 4e6 - math.cos(w * pos)))
+        check(isinstance(g, bytearray) and len(out) == m and out[:17] == src[:17] and out[-17:] == src[-17:] and 20 * math.log10(err) < -80,
+              f"trame {'ajoutée' if plus else 'retirée'} par glissement : bords intacts, écart de {20 * math.log10(err):.0f} dB à 10 kHz")
+    p.fadein, p.bus = True, Bus()
+    p._put(ss.nudge(bytearray(sine), True))              # à la reprise après un trou : fondu et glissement ensemble
+    check(len(p.bus.data) == len(sine) + 8 and frames(p.bus.data)[0] == (0, 0), "glissement puis fondu d'entrée : bloc modifiable")
 
 p.volume, p.bus, p.gain = 50, Bus(), 1.0
 p._put(bytearray(blk))

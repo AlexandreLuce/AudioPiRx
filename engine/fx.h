@@ -2,13 +2,21 @@
  * fx.h : filtre résonant, écho et réverbération d'AudioPiRx, repris d'AudioPiTx (mêmes réglages, mêmes clés de
  * fichier, mêmes plugins « Filtre résonant » et « Écho et réverbération »). Inclus par eq.h, après eq_t.
  *
- * Chaîne d'une zone : égaliseur paramétrique -> 10 bandes -> filtre résonant -> écho -> réverbération.
+ * Chaîne d'une zone : égaliseur paramétrique -> 10 bandes -> filtre 1 -> filtre 2 -> sirène (siren.h) -> délai
+ * analogique (delay.h) -> écho -> réverbération -> limiteur (limiter.h).
  *
  * Filtre résonant : filtre à variables d'état à intégrateurs trapézoïdaux (A. Simper, « Linear trapezoidal
  * integrated SVF ») : même réponse que les passe-bas, passe-haut et passe-bande du « Audio EQ Cookbook », mais son
  * état reste juste quand les coefficients changent à chaque instant : balayer la fréquence ou la résonance ne fait ni
  * clic ni instabilité, même à Q 12. 24 dB par octave : deux étages, Q de Butterworth pour le premier, résonance sur
  * le second.
+ * Deux filtres en série, chacun avec type, pente, fréquence, résonance, gain, bypass et kill. Le kill retire la bande
+ * que le filtre laisse passer, façon isolateur de DJ : passe-bas -> passe-haut de même pente et de même fréquence,
+ * passe-haut -> passe-bas, passe-bande -> réjecteur de même largeur. Le filtre du kill est de Butterworth (sans la bosse
+ * de la résonance) : une coupure franche, sans sifflement. Il n'est calculé que le kill enclenché (et le temps du
+ * fondu) : il tourne d'abord FLT_KWARM s à blanc, puis un fondu de FLT_KFADE s passe du filtre au kill, sans clic. Kill
+ * tenu : le filtre lui-même n'est plus calculé (il ne s'entend pas) ; au relâchement, il tourne de même à blanc avant le
+ * fondu inverse. Un kill tenu ne coûte donc pas plus que le filtre.
  *
  * Écho et réverbération : le son direct passe toujours à 0 dB ; chaque effet y ajoute son « retour ».
  * - Niveaux : des envois. Bypass ou niveau ramené à zéro, plus rien n'entre dans l'effet mais ce qui y est déjà
@@ -29,9 +37,11 @@
 
 #include <stdint.h>
 
-enum { FLT_LP, FLT_HP, FLT_BP };
+enum { FLT_LP, FLT_HP, FLT_BP, FLT_NOTCH };             /* FLT_NOTCH : kill du passe-bande seulement */
 #define FLT_QMAX     12.0               /* Q à 100 % de résonance : bosse de +21,6 dB en passe-bas et passe-haut */
 #define FLT_SUB      32                 /* trames entre deux calculs des coefficients du filtre */
+#define FLT_KWARM    0.006              /* s de calcul à blanc avant un fondu du kill */
+#define FLT_KFADE    0.012              /* s : fondu entre le filtre et son kill */
 #define ECHO_MIN_MS  10.0
 #define ECHO_MAX_MS  2000.0
 #define REV_PRE_MAX  250.0              /* pré-délai de la réverbération, ms */
@@ -119,10 +129,151 @@ static inline void svf_block2(const svf_t *c, int type, svs_t *sl, svs_t *sr, do
         l2 = 2 * lv2 - l2; r2 = 2 * rv2 - r2;
         if (type == FLT_LP)      { xl[i] = lv2; xr[i] = rv2; }
         else if (type == FLT_HP) { xl[i] = u - k * lv1 - lv2; xr[i] = v - k * rv1 - rv2; }
-        else                     { xl[i] = k * lv1; xr[i] = k * rv1; }
+        else if (type == FLT_BP) { xl[i] = k * lv1; xr[i] = k * rv1; }
+        else                     { xl[i] = u - k * lv1; xr[i] = v - k * rv1; }
     }
     sl->s1 = l1; sl->s2 = l2;
     sr->s1 = r1; sr->s2 = r2;
+}
+
+typedef struct { int bypass, type, slope, kill; double freq, res, gain; } fset_t;
+typedef struct {
+    fset_t cur;                 /* réglage appliqué (fréquence, résonance, gain lissés) */
+    svs_t  st[2][2];            /* état [voie][étage] */
+    svs_t  kst[2][2];           /* état du filtre du kill */
+    svf_t  c[2], kc[2];         /* coefficients des deux étages, et du kill */
+    double mix;                 /* 0 = bypass (ou changement de type en cours), 1 = filtre */
+    double kmix;                /* 0 = filtre, 1 = kill */
+    double glin;                /* gain linéaire appliqué en fin de tranche précédente */
+    long   kwarm;               /* trames calculées à blanc par le filtre du kill */
+    long   mwarm;               /* trames calculées par le filtre lui-même depuis sa remise en route (kill relâché) */
+    int    dirty;               /* coefficients à recalculer */
+} fltu_t;
+
+/* Réglages du filtre i (0 ou 1). */
+static inline fset_t fset(const eq_t *e, int i)
+{
+    if (i == 0)
+        return (fset_t){ e->flt_bypass, e->flt_type, e->flt_slope, e->flt_kill, e->flt_freq, e->flt_res, e->flt_gain };
+    return (fset_t){ e->flt2_bypass, e->flt2_type, e->flt2_slope, e->flt2_kill, e->flt2_freq, e->flt2_res, e->flt2_gain };
+}
+
+/* Au repos : réglages pris tels quels, états à zéro (le filtre entrera en fondu). */
+static inline void fltu_rest(fltu_t *u, const fset_t *t)
+{
+    memset(u, 0, sizeof *u);
+    u->cur = *t;
+    u->mwarm = 1000000000L;
+    u->glin = pow(10.0, t->gain / 20.0);
+    u->dirty = 1;
+}
+
+static inline void fltu_design(fltu_t *u, double fs)
+{
+    double q[2];
+    flt_q(u->cur.type, u->cur.slope, u->cur.res, q);
+    u->c[0] = svf_coef(fs, u->cur.freq, q[0]);
+    u->c[1] = svf_coef(fs, u->cur.freq, q[1]);
+    if (u->cur.type == FLT_BP) {                     /* réjecteur : même largeur que le passe-bande */
+        u->kc[0] = u->kc[1] = u->c[0];
+    } else {
+        flt_q(u->cur.type, u->cur.slope, 0.0, q);
+        u->kc[0] = svf_coef(fs, u->cur.freq, q[0]);
+        u->kc[1] = svf_coef(fs, u->cur.freq, q[1]);
+    }
+    u->dirty = 0;
+}
+
+/* Un filtre sur n trames (EQ_BLK au plus), en place. on : plugin activé. Renvoie 1 s'il a modifié le son. */
+static inline int flt_unit(fltu_t *u, const fset_t *t, int on, double fs, double *y0, double *y1, int n)
+{
+    const double ks = 1.0 - exp(-FLT_SUB / (0.010 * fs)), fstep = n / (0.020 * fs), kstep = n / (FLT_KFADE * fs);
+    const long warm = (long)(FLT_KWARM * fs);
+    double x[2][EQ_BLK], w[2][EQ_BLK], *y[2] = { y0, y1 }, f0 = u->mix, f1, k0, k1;
+    int want = on && !t->bypass, retype, kw, kon, mon, s0, ch, i;
+
+    if (f0 == 0.0) {
+        if (!want) {                                 /* hors service : pas calculé, repartira des réglages du moment */
+            if (u->cur.type >= 0) {
+                fltu_rest(u, t);
+                u->cur.type = -1;
+            }
+            return 0;
+        }
+        if (u->cur.type != t->type || u->cur.slope != t->slope)
+            fltu_rest(u, t);
+    }
+    /* type ou pente changés : le filtre repasse par le bypass (fondu de 20 ms vers le son qui lui arrive), change,
+     * puis revient */
+    retype = u->cur.type != t->type || u->cur.slope != t->slope;
+    f1 = want && !retype ? fmin(1.0, f0 + fstep) : fmax(0.0, f0 - fstep);
+    kw = t->kill && want && !retype;
+    k0 = u->kmix;
+    if (kw)
+        k1 = u->kwarm >= warm ? fmin(1.0, k0 + kstep) : k0;
+    else                                             /* relâché : le filtre se réchauffe d'abord s'il était arrêté */
+        k1 = k0 == 1.0 && u->mwarm < warm ? k0 : fmax(0.0, k0 - kstep);
+    kon = kw || k0 != 0.0 || k1 != 0.0;              /* filtre du kill calculé */
+    mon = !(kw && k0 == 1.0 && k1 == 1.0);           /* filtre lui-même calculé (pas pendant un kill tenu) */
+    if (!kon) {
+        memset(u->kst, 0, sizeof u->kst);
+        u->kwarm = 0;
+    }
+    if (!mon) {
+        memset(u->st, 0, sizeof u->st);
+        u->mwarm = 0;
+    }
+    for (ch = 0; ch < 2; ch++) {
+        memcpy(x[ch], y[ch], (size_t)n * sizeof(double));
+        if (kon)
+            memcpy(w[ch], y[ch], (size_t)n * sizeof(double));
+    }
+    for (s0 = 0; s0 < n; s0 += FLT_SUB) {
+        const int len = n - s0 < FLT_SUB ? n - s0 : FLT_SUB, two = u->cur.slope, type = u->cur.type;
+        double gl0 = u->glin, gl1;
+        if (fx_approach_log(&u->cur.freq, t->freq, ks) | fx_approach(&u->cur.res, t->res, ks, 0.01))
+            u->dirty = 1;
+        if (fx_approach(&u->cur.gain, t->gain, ks, 0.005))
+            u->glin = pow(10.0, u->cur.gain / 20.0);
+        gl1 = u->glin;
+        if (u->dirty)
+            fltu_design(u, fs);
+        if (mon) {
+            svf_block2(&u->c[0], type, &u->st[0][0], &u->st[1][0], x[0] + s0, x[1] + s0, len);
+            if (two)
+                svf_block2(&u->c[1], type, &u->st[0][1], &u->st[1][1], x[0] + s0, x[1] + s0, len);
+        }
+        if (kon) {
+            const int kt = type == FLT_LP ? FLT_HP : type == FLT_HP ? FLT_LP : FLT_NOTCH;
+            svf_block2(&u->kc[0], kt, &u->kst[0][0], &u->kst[1][0], w[0] + s0, w[1] + s0, len);
+            if (two && kt != FLT_NOTCH)
+                svf_block2(&u->kc[1], kt, &u->kst[0][1], &u->kst[1][1], w[0] + s0, w[1] + s0, len);
+            if (k0 == 1.0 && k1 == 1.0)              /* kill seul (tenu, ou filtre qui se réchauffe) */
+                for (ch = 0; ch < 2; ch++)
+                    memcpy(x[ch] + s0, w[ch] + s0, (size_t)len * sizeof(double));
+            else
+                for (ch = 0; ch < 2; ch++)
+                    for (i = s0; i < s0 + len; i++)
+                        x[ch][i] += (w[ch][i] - x[ch][i]) * (k0 + (k1 - k0) * (i + 1.0) / n);
+        }
+        if (gl0 == gl1 && f0 == 1.0 && f1 == 1.0)    /* cas courant : réglage stable, filtre en service */
+            for (ch = 0; ch < 2; ch++)
+                for (i = s0; i < s0 + len; i++)
+                    y[ch][i] = x[ch][i] * gl1;
+        else
+            for (ch = 0; ch < 2; ch++)
+                for (i = s0; i < s0 + len; i++) {
+                    const double g = gl0 + (gl1 - gl0) * (i - s0 + 1.0) / len, mx = f0 + (f1 - f0) * (i + 1.0) / n;
+                    y[ch][i] += (x[ch][i] * g - y[ch][i]) * mx;
+                }
+    }
+    if (kw && u->kwarm < warm)
+        u->kwarm += n;
+    if (mon && u->mwarm < warm)
+        u->mwarm += n;
+    u->mix = f1;
+    u->kmix = k1;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ Lignes à retard */
@@ -355,7 +506,8 @@ static inline void rl_read(const dline_t *l, double d0, double d1, int len, doub
 }
 
 /* Réverbération sur n trames (en place) : son direct, plus le retour. 1 si le son a été traité. silent : comme
- * pour l'écho, la réverbération s'arrête une fois la traîne éteinte et repart au premier son. */
+ * pour l'écho, la réverbération s'arrête une fois la traîne éteinte et repart au premier son (répétitions du délai ou
+ * de l'écho comprises : l'appelant ne la dit pas « silent » tant qu'il en vient). */
 static inline int rev_block(fx_t *x, const eq_t *t, double fs, double *y0, double *y1, int n, int silent)
 {
     const double ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));

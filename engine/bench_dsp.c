@@ -10,8 +10,8 @@
  * sortie et filtres des voies (dsp_process_z).
  *   simple : 1 zone, une source, stéréo au bit près (rien à calculer : le cas le plus courant) ;
  *   max    : 4 zones, chacune avec ses 3 sources et leurs correcteurs, égaliseur paramétrique (4 bandes) et 10
- *            bandes, filtre résonant 24 dB, écho et réverbération ; 8 voies en 2 × 4 voies, filtres LR8, retards,
- *            subsonique : le plus lourd que la page permette.
+ *            bandes, deux filtres résonants 24 dB, sirène qui sonne, délai à puces, écho, réverbération et limiteur ;
+ *            8 voies en 2 × 4 voies, filtres LR8, retards, subsonique : le plus lourd que la page permette.
  * Seule la boucle mesurée (bench_run) est comptée par callgrind (--toggle-collect=bench_run), après une mise en
  * route qui laisse les fondus et les glissements de réglages finir.
  */
@@ -64,8 +64,10 @@ static void setup(bench_t *b, int max)
         static const char *kv[][2] = {
             {"EQ_ON", "1"}, {"EQ_B1_GAIN", "3"}, {"EQ_B2_GAIN", "-2"}, {"EQ_B3_GAIN", "2"}, {"EQ_B4_GAIN", "-3"},
             {"GEQ_ON", "1"}, {"GEQ_1", "2"}, {"GEQ_3", "-1"}, {"GEQ_5", "1.5"}, {"GEQ_7", "-2"}, {"GEQ_9", "1"},
-            {"FLT_ON", "1"}, {"FLT_TYPE", "0"}, {"FLT_SLOPE", "24"}, {"FLT_FREQ", "3000"}, {"FLT_RES", "40"},
-            {"FX_ON", "1"}, {"ECHO_LEVEL", "30"}, {"ECHO_TIME", "350"}, {"ECHO_FB", "40"}, {"ECHO_TONE", "4000"},
+            {"FLT_ON", "1"}, {"FLT_BYPASS", "0"}, {"FLT_TYPE", "0"}, {"FLT_SLOPE", "1"}, {"FLT_FREQ", "3000"},
+            {"FLT_RES", "40"}, {"FLT2_BYPASS", "0"}, {"FLT2_SLOPE", "1"}, {"SIR_ON", "1"}, {"SIR_LEVEL", "-30"},
+            {"DLY_ON", "1"}, {"DLY_BYPASS", "0"}, {"DLY_MODE", "1"}, {"LIM_ON", "1"},
+            {"FX_ON", "1"}, {"FX_BYPASS", "0"}, {"ECHO_LEVEL", "30"}, {"ECHO_TIME", "350"}, {"ECHO_FB", "40"}, {"ECHO_TONE", "4000"},
             {"ECHO_PING", "1"}, {"REV_LEVEL", "25"}, {"REV_SIZE", "60"}, {"REV_TIME", "2.5"}, {"REV_DAMP", "40"},
             {"REV_PRE", "20"}};
         for (i = 0; i < (int)(sizeof kv / sizeof kv[0]); i++)
@@ -74,6 +76,7 @@ static void setup(bench_t *b, int max)
     for (z = 0; z < b->nz; z++) {
         mix_init(&b->mg[z], RATE);
         eq_init(&b->eqp[z], RATE, &e);
+        b->eqp[z].sir.gate = max;
         for (s = 0; s < MIX_NS; s++) {
             b->tg[z][s] = s < b->nsrc ? (s ? 0.5 : 1.0) : 0.0;
             for (j = 0; j < TONE_NB; j++)

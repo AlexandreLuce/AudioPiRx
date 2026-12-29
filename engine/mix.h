@@ -5,8 +5,8 @@
  * mise hors service par ZONEz_MIX_B_ON, ZONEz_MIX_C_ON), chacune à son niveau (ZONEz_MIX_A_DB, _B_DB, _C_DB) et avec
  * son correcteur de tonalité graves / médiums / aigus (ZONEz_A_BASS_DB, ZONEz_A_MID_DB, ZONEz_A_TREBLE_DB, de même
  * pour B et C ; ±12 dB) : plateau à 100 Hz, cloche à 1 kHz, plateau à 10 kHz.
- * Gains et correcteurs glissent vers leur valeur (constante de temps d'environ 10 ms) : ni clic ni « escalier » quand
- * on bouge un bouton. Sans B ni C, A à 0 dB et correcteur à plat, la période n'est pas touchée : le son reste
+ * Gains et correcteurs glissent vers leur valeur (constante de temps d'environ 10 ms, gain arrivé en 25 ms) : ni clic ni
+ * « escalier » quand on bouge un bouton. Sans B ni C, A à 0 dB et correcteur à plat, la période n'est pas touchée : le son reste
  * identique au bit près. Plusieurs sources à plein niveau peuvent dépasser la pleine échelle : au-delà de -1 dBFS, le
  * mélange est arrondi en douceur (courbe en tangente hyperbolique) au lieu d'être écrêté net ; en dessous, rien ne change.
  *
@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "dsp.h"
+#include "eqfit.h"
 
 #define MIX_NS      3                                 /* sources d'une zone : A, B, C */
 #define TONE_NB     3                                 /* graves, médiums, aigus */
@@ -48,6 +48,16 @@ static inline void mix_init(mixz_t *m, double fs)
 /* Poids d'une période vers la valeur visée : 1 - exp(-période / 10 ms). */
 static inline double mix_coef(long period, double rate) { return 1.0 - exp(-(double)period / (0.010 * rate)); }
 
+/* Un pas du gain g vers t : exponentiel (k), puis en ligne droite pour finir (pente de MIX_END s pour la pleine
+ * échelle) : arrivé en 25 ms environ, à la valeur exacte. L'exponentielle seule mettait 115 ms à s'éteindre, et un
+ * changement de source l'attendait. */
+#define MIX_END 0.040
+static inline double mix_step(double g, double t, double k)
+{
+    const double d = t - g, lin = -log1p(-k) * (0.010 / MIX_END);     /* période / MIX_END */
+    return fabs(d) <= lin ? t : g + (fabs(d) * k > lin ? d * k : d > 0 ? lin : -lin);
+}
+
 #define MIX_KNEE 1913946815.0                         /* -1 dBFS : 2^31 × 10^(-1/20) */
 
 /* Échantillon mélangé -> int32 : intact jusqu'à -1 dBFS, puis arrondi en douceur vers la pleine échelle. */
@@ -62,35 +72,10 @@ static inline int32_t mix_sat(double v)
     return (int32_t)lrint(v);
 }
 
-/* Bande du correcteur (« Audio EQ Cookbook ») : plateau grave (pente S 1), cloche (Q 0,7), plateau aigu. */
+/* Bande du correcteur : plateau grave (pente S 1), cloche (Q 0,7), plateau aigu, fidèles jusqu'à 20 kHz (eqfit.h). */
 static inline dsp_coef_t tone_design(int band, double fs, double db)
 {
-    double A = pow(10.0, db / 40.0), w = 2.0 * M_PI * TONE_F[band] / fs, c = cos(w), s = sin(w);
-    double b0, b1, b2, a0, a1, a2, al, sa;
-    if (band == 1) {
-        al = s / (2.0 * 0.7);
-        b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A;
-        a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A;
-    } else {
-        al = s / (2.0 * 0.70710678118654752);
-        sa = 2.0 * sqrt(A) * al;
-        if (band == 0) {
-            b0 = A * ((A + 1) - (A - 1) * c + sa);
-            b1 = 2 * A * ((A - 1) - (A + 1) * c);
-            b2 = A * ((A + 1) - (A - 1) * c - sa);
-            a0 = (A + 1) + (A - 1) * c + sa;
-            a1 = -2 * ((A - 1) + (A + 1) * c);
-            a2 = (A + 1) + (A - 1) * c - sa;
-        } else {
-            b0 = A * ((A + 1) + (A - 1) * c + sa);
-            b1 = -2 * A * ((A - 1) + (A + 1) * c);
-            b2 = A * ((A + 1) + (A - 1) * c - sa);
-            a0 = (A + 1) - (A - 1) * c + sa;
-            a1 = 2 * ((A - 1) - (A + 1) * c);
-            a2 = (A + 1) - (A - 1) * c - sa;
-        }
-    }
-    return (dsp_coef_t){ b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0 };
+    return eq_design_m(band, fs, TONE_F[band], db, band == EQ_PEAK ? 0.7 : 0.70710678118654752);
 }
 
 /* Bande à calculer ? À 0 dB, une fois son état éteint (sous un millième de pas du int32), elle laisse le son tel quel. */
@@ -147,9 +132,9 @@ static inline int mix_run(mixz_t *m, int32_t *a, const int32_t *b, const int32_t
     long off, i;
 
     for (s = 0; s < MIX_NS; s++) {
-        double t = src[s] ? tg[s] : 0.0, v = m->g[s] + (t - m->g[s]) * k;
+        const double t = src[s] ? tg[s] : 0.0;
         g0[s] = m->g[s];
-        g1[s] = fabs(v - t) < 1e-5 ? t : v;           /* arrivé : valeur exacte (0 dB reste au bit près) */
+        g1[s] = mix_step(g0[s], t, k);                /* arrivé : valeur exacte (0 dB reste au bit près) */
         if (!src[s])                                  /* source partie : plus rien à fondre */
             g0[s] = g1[s] = 0.0;
         m->g[s] = g1[s];

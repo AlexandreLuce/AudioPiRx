@@ -54,6 +54,42 @@ e = w.eq_clean({"flt_type": 1.6, "echo_time": 5000, "fx_on": 1})
 check(e["flt_type"] == 2 and e["echo_time"] == 2000 and e["flt_bypass"] == 1, "filtre et écho : bornes, entier, bypass par défaut")
 check(set(w.DSP_KEYS) == set(w.plugins.DSP), "traitements du moteur : mêmes blocs pour la page et les plugins")
 
+# Égaliseurs et effets : conf/audiopirx-eq.conf, clés du moteur, valeurs que la page décide seule
+kv = w.read_kv(os.path.join(ROOT, "conf", "audiopirx-eq.conf"))
+known = {t[0] for t in w.EQ.values()}
+check(set(kv) == known, f"clés de conf/audiopirx-eq.conf : celles de la page ({sorted(set(kv) ^ known)})")
+check(w.eq_clean({k: kv[t[0]] for k, t in w.EQ.items() if t[0] in kv}) == w.eq_clean({}), "conf/audiopirx-eq.conf : valeurs par défaut de la page")
+eng = open(os.path.join(ROOT, "engine", "eq.h"), encoding="utf-8").read()
+miss = sorted(k for k in known if f'"{k}"' not in eng and not re.match(r"(EQ_B\d_|GEQ_\d+$|FLT2?_|DLY_|SIR_|ECHO_|REV_)", k))
+check(not miss, f"clés de la page lues par le moteur ({miss})")
+e = w.eq_clean({"flt2_type": 0.4, "dly_fb": 500, "sir_lfo": 3.7, "sir_sweep": -99, "lim_on": 7, "dly_mode": 1, "sir_rate": 0.001})
+check((e["flt2_type"], e["dly_fb"], e["sir_lfo"], e["sir_sweep"], e["lim_on"], e["dly_mode"], e["sir_rate"]) == (0, 110, 4, -36, 1, 1, 0.05),
+      "filtre 2, délai, sirène, limiteur : bornes, entiers et interrupteurs")
+
+# Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
+import time  # noqa: E402
+S = w.Siren()
+S.HOLD_S = 0.3
+st = S.set(1)
+v = open(S.PATH).read().split()
+check(st["gate"] and st["mode"] == "hold" and v[0] == "1" and 0 < int(v[1]) / 1e9 - time.monotonic() < 0.32, "sirène tenue : instant de fin écrit pour le moteur")
+check(w.siren_gate() and w.level_reply()["siren"] is True, "sirène tenue : vue aussi par le frontal, dans le relevé rapide")
+time.sleep(0.35)
+check(not S.state()["gate"] and w.level_reply()["siren"] is False, "sirène tenue : relâchée seule sans nouvelle demande")
+check(S.set(1, "latch")["left"] > 500 and S.toggle()["gate"] is False and open(S.PATH).read() == "0\n", "sirène maintenue, puis arrêtée")
+
+# Illustration des plugins : celle du catalogue, seulement un petit fichier du dossier du plugin
+plug = w.plugins
+cat0, plug.CATALOG = plug.CATALOG, os.path.join(ROOT, "plugins")
+ids = [d for d in sorted(os.listdir(plug.CATALOG)) if os.path.isfile(os.path.join(plug.CATALOG, d, "plugin.json"))]
+check(len(ids) >= 12 and all(plug._image(d) for d in ids), f"{len(ids)} plugins fournis, chacun avec son illustration")
+check(not any(map(plug._image, ("../plugins/siren", "", None, "absent", "siren\n"))), "illustration : identifiant faux ou absent, rien n'est lu")
+plug.CATALOG = tempfile.mkdtemp()
+os.mkdir(os.path.join(plug.CATALOG, "gros"))
+open(os.path.join(plug.CATALOG, "gros", "image.svg"), "w").write("<svg>" + " " * plug.MAX_IMAGE)
+check(plug._image("gros") is None, "illustration trop grosse : ignorée")
+plug.CATALOG = cat0
+
 # Mixage : sources B et C, niveaux, correcteurs (mêmes clés que le moteur, mix.h)
 d = w.dsp_clean({"zone1_mix2_source": "airplay", "zone1_mix_c_on": 0, "zone1_b_treble_db": 30, "zone2_c_bass_db": -40,
                  "zone1_mix_c_db": 5, "zone3_mix2_source": "radio"})
@@ -132,6 +168,42 @@ check(cards.get("sndrpihifiberry", {}).get("outputs") == ["analog", "optical"], 
 check(w.dac.detect()[-1]["kind"] == "spdif", "carte WM8804 seule reconnue comme sortie S/PDIF")
 keys, reboot = w.dac.plan({**conf, "DAC_OVERLAY": "hifiberry-digi"}, "pcm5122-wm8804")
 check(not reboot, "carte I2S déjà chargée : moteur relancé, sans redémarrage")
+
+# Fréquence de sortie : ce que les cartes acceptent, tampon de même durée, sorties ALSA des sources réécrites
+def refused(fn, *a):
+    try:
+        fn(*a)
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+digi = {**conf, "DAC_PROFILE": "pcm5122-wm8804", "RX_OUTPUT": "spdif", "RX_RATE": "48000", "RX_BUFSIZE": "1024", "RX_PERIOD": "256"}
+usb = {**digi, "DAC_PROFILE": "usb", "RX_OUTPUT": "usb", "DAC_DEVICE": "hw:CARD=DAC,DEV=0"}
+k = w.dac.plan_rate(digi, 96000)
+check(k == {"RX_RATE": "96000", "RX_BUFSIZE": "2048", "RX_PERIOD": "512"}, f"96 kHz : tampon et période doublés, même durée ({k})")
+check(w.dac.plan_rate({**digi, **k}, 44100) == {"RX_RATE": "44100", "RX_BUFSIZE": "1024", "RX_PERIOD": "256"}
+      and w.dac.plan_rate(digi, 44100) == {"RX_RATE": "44100"}, "retour à 44,1 kHz : tampon d'avant")
+check(all(refused(w.dac.plan_rate, digi, x) for x in (22050, 0, "96000", None, True, 96000.5)), "fréquence hors liste refusée")
+check("ne joue pas à 96 kHz" in refused(w.dac.plan_rate, usb, 96000), "carte USB à 48 kHz au plus : 96 kHz refusé")
+x = refused(w.dac.plan_rate, {**digi, "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2"}, 96000)
+check("carte supplémentaire" in x and "retirez-la" in x, f"carte supplémentaire à 48 kHz : 96 kHz refusé ({x})")
+check("48 kHz" in refused(w.dac.plan_rate, {**digi, "RX_OUTPUT": "ac3"}, 96000), "AC-3 : 96 kHz refusé")
+hi = {**digi, **k}
+check("ne joue pas à 96 kHz" in refused(w.dac.plan_extras, hi, [{"card": "DAC", "channels": 2}]), "carte à 48 kHz en plus d'une sortie à 96 : refusée")
+keys, _ = w.dac.plan({**hi, "RX_BUFSIZE": "768", "RX_PERIOD": "256"}, "usb")
+check(keys.get("RX_RATE") == "48000" and keys["RX_BUFSIZE"] == "1024" and keys["RX_PERIOD"] == "256", "de 96 kHz à une carte USB limitée : 48 kHz, tampon USB")
+r = w.dac.rate_state(usb)
+check(r["now"] == 48000 and [(c["hz"], bool(c["why"])) for c in r["choices"]] == [(44100, False), (48000, False), (96000, True)], "choix de fréquence d'une carte USB")
+check([c["hz"] for c in w.dac.rate_state({**digi, "RX_RATE": "192000"})["choices"]] == [44100, 48000, 96000, 192000], "fréquence réglée à la main : montrée aussi")
+a = w.dac.alsa_conf(hi, cores=4)
+with open(os.path.join(ROOT, "engine", "audiopirx_engine.c"), encoding="utf-8") as f:
+    order = re.findall(r'"(\w+)"', re.search(r"SRC_NAME\[NSRC\] = \{([^}]*)\}", f.read()).group(1))
+check(a.count("rate 96000;") == 8 and "samplerate_medium" in a and "a52" not in a and "samplerate_medium" not in w.dac.alsa_conf(hi, cores=1),
+      "sorties ALSA : huit sources à 96 kHz, convertisseur selon le Pi")
+check(tuple(order) == w.dac.ALSA_SOURCES, "sorties ALSA : sous-voies dans l'ordre du moteur")
+a = w.dac.alsa_conf({"RX_RATE": "48000", "RX_OUTPUT": "ac3", "SPDIF_CARD": "sndrpihifiberry"}, cores=4)
+check("type a52" in a and 'card "sndrpihifiberry"' in a and a.count("{") == a.count("}"), "sorties ALSA : optique AC-3")
 check(cards["DAC"]["port"] == "1.4" and "usb" in cards["DAC"]["fits"], "carte USB : port USB (deux cartes identiques distinctes)")
 check("pcm5122-wm8804" in cards["sndrpihifiberry"]["fits"] and "hifiberry-digi" in cards["sndrpihifiberry"]["fits"],
       "carte I2S : modèles qui lui conviennent")

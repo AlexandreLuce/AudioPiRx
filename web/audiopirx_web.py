@@ -17,7 +17,7 @@
   mot de passe et les sessions : il ne reçoit que des requêtes admises. Sans AUDIOPIRX_WEB_SOCKET (essais, ancienne
   installation), il fait tout lui-même sur le port PORT.
 
-Réglages en cours dans /run/audiopirx-web (lus par le moteur en moins de 100 ms) ; enregistrés dans /etc/default
+Réglages en cours dans /run/audiopirx-web (lus par le moteur en 10 ms) ; enregistrés dans /etc/default
 2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
 carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
@@ -36,7 +36,7 @@ import audiopirx_dac as dac                      # noqa: E402
 import audiopirx_hardware as hardware            # noqa: E402
 import audiopirx_diag as diag                    # noqa: E402
 
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 RELEASE = "0.2.3"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -133,7 +133,16 @@ EQ["flt_slope"] = ("FLT_SLOPE", 0, 1, 0)
 EQ["flt_freq"] = ("FLT_FREQ", 20, 20000, 1000.0)
 EQ["flt_res"] = ("FLT_RES", 0, 100, 25.0)
 EQ["flt_gain"] = ("FLT_GAIN", -24, 12, 0.0)
-EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope"}
+EQ["flt_kill"] = ("FLT_KILL", 0, 1, 0)           # kill : bande filtrée retirée net, quels que soient pente et résonance
+# Second filtre, à la suite du premier (deux filtres : couper les graves et les aigus à la fois, bande étroite…)
+EQ["flt2_bypass"] = ("FLT2_BYPASS", 0, 1, 1)
+EQ["flt2_type"] = ("FLT2_TYPE", 0, 2, 1)
+EQ["flt2_slope"] = ("FLT2_SLOPE", 0, 1, 0)
+EQ["flt2_freq"] = ("FLT2_FREQ", 20, 20000, 150.0)
+EQ["flt2_res"] = ("FLT2_RES", 0, 100, 25.0)
+EQ["flt2_gain"] = ("FLT2_GAIN", -24, 12, 0.0)
+EQ["flt2_kill"] = ("FLT2_KILL", 0, 1, 0)
+EQ_FLAGS |= {"flt_on", "flt_bypass", "flt_slope", "flt_kill", "flt2_bypass", "flt2_slope", "flt2_kill"}
 # Écho et réverbération (plugin « Écho et réverbération »), après le filtre : niveaux = envois (0 à 100 %) ; écho :
 # temps (ms), répétitions (%), tonalité (Hz), ping-pong ; réverbération : taille et amortissement (%), durée RT60 (s),
 # pré-délai (ms) ; bypass commun, par défaut
@@ -150,12 +159,45 @@ EQ["rev_time"] = ("REV_TIME", 0.2, 10, 2.0)
 EQ["rev_damp"] = ("REV_DAMP", 0, 100, 40.0)
 EQ["rev_pre"] = ("REV_PRE", 0, 250, 20.0)
 EQ_FLAGS |= {"fx_on", "fx_bypass", "echo_ping"}
-EQ_INTS = {"flt_type"}                           # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on"}   # écrits d'après les plugins, jamais pris d'une requête
+# Délai analogique (plugin « Délai analogique »), avant l'écho : mode 0 bande, 1 puces (BBD) ; temps (ms), répétitions
+# (%, au-delà de 100 : auto-oscillation), mélange (%), coupures aiguë et grave du retour (Hz), saturation, pleurage (%)
+EQ["dly_on"] = ("DLY_ON", 0, 1, 0)
+EQ["dly_bypass"] = ("DLY_BYPASS", 0, 1, 1)
+EQ["dly_mode"] = ("DLY_MODE", 0, 1, 0)
+EQ["dly_time"] = ("DLY_TIME", 10, 2000, 350.0)
+EQ["dly_fb"] = ("DLY_FB", 0, 110, 35.0)
+EQ["dly_mix"] = ("DLY_MIX", 0, 100, 30.0)
+EQ["dly_tone"] = ("DLY_TONE", 500, 20000, 4500.0)
+EQ["dly_low"] = ("DLY_LOW", 20, 1000, 80.0)
+EQ["dly_drive"] = ("DLY_DRIVE", 0, 100, 20.0)
+EQ["dly_mod"] = ("DLY_MOD", 0, 100, 20.0)
+# Sirène dub (plugin « Sirène dub ») : oscillateur (0 sinus, 1 triangle, 2 carré, 3 dent de scie), hauteur (Hz), LFO
+# (0 sinus, 1 triangle, 2 carré, 3 montée, 4 descente), vitesse (Hz), profondeur et glissé (demi-tons), attaque et
+# relâchement (ms), tonalité (Hz), niveau (dBFS) ; déclenchement à part, par /api/siren (jamais enregistré)
+EQ["sir_on"] = ("SIR_ON", 0, 1, 0)
+EQ["sir_wave"] = ("SIR_WAVE", 0, 3, 2)
+EQ["sir_pitch"] = ("SIR_PITCH", 30, 5000, 600.0)
+EQ["sir_lfo"] = ("SIR_LFO", 0, 4, 1)
+EQ["sir_rate"] = ("SIR_RATE", 0.05, 40, 4.0)
+EQ["sir_depth"] = ("SIR_DEPTH", 0, 24, 5.0)
+EQ["sir_sweep"] = ("SIR_SWEEP", -36, 36, -12.0)
+EQ["sir_attack"] = ("SIR_ATTACK", 1, 2000, 5.0)
+EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
+EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
+EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
+# Limiteur : dernier traitement de chaque zone, plafond de -1 dBFS ; éteint par défaut (il retarde le son de 1,3 ms)
+EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
+EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # d'après les plugins, jamais pris d'une requête
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
-            "filter": ("flt_on", [k for k in EQ if k.startswith("flt_") and k != "flt_on"]),
-            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))])}
+            "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
+            "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
+            "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
+            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"])}
+CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren")    # plugins qui ont une carte dans la console
+SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"   # image de plugin : ni script ni lien
 
 
 # ---------------------------------------------------------------- Fichiers
@@ -354,11 +396,13 @@ def read_eq():
 DSPSTORE = Store(DSP_LIVE, DSP_SAVED, "# Sortie d'AudioPiRx (modifiée par la page web)\n", DSP_TABLE)
 EQSTORE = Store(EQ_LIVE, EQ_SAVED, "# Égaliseurs d'AudioPiRx (modifiés par la page web)\n", EQ)
 LOCK = threading.Lock()
+RATE_LOCK = threading.Lock()                         # changement de fréquence en cours
+RATE_WAIT_S = float(os.environ.get("AUDIOPIRX_RATE_WAIT", "8"))   # le DAC doit jouer à la nouvelle fréquence avant
 
 
 def dsp_sync():
     """Égaliseur paramétrique (« dsp » : peq), 10 bandes (geq10), filtre résonant (filter), écho et réverbération
-    (echo) en service tant qu'un plugin qui les déclare est activé ; plus aucun plugin installé : leurs réglages
+    (echo), délai analogique (delay) et sirène dub (siren) en service tant qu'un plugin qui les déclare est activé ; plus aucun plugin installé : leurs réglages
     repartent par défaut."""
     with LOCK:
         eq = read_eq()
@@ -371,6 +415,61 @@ def dsp_sync():
         if new != eq:
             EQSTORE.set(eq_clean(new))
             EQSTORE.flush()
+        if not new.get("sir_on") and SIREN.state()["gate"]:
+            SIREN.set(0)
+
+
+class Siren:
+    """Déclenchement de la sirène dub : fichier RUN/siren lu par le moteur à chaque période, jamais enregistré.
+    « hold » (bouton tenu) : elle sonne tant que le client renouvelle sa demande ; sans nouvelle pendant HOLD_S s
+    (client disparu, réseau coupé), elle se relâche seule. « latch » (maintenue) : jusqu'à l'arrêt, LATCH_S s au plus."""
+    HOLD_S = 2.5
+    LATCH_S = 600
+    PATH = os.path.join(RUN, "siren")
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.mode, self.until = None, 0.0
+
+    def state(self):
+        with self.lock:
+            left = self.until - time.monotonic() if self.mode else 0.0
+            if left <= 0:
+                self.mode = None
+            return {"gate": bool(self.mode), "mode": self.mode, "left": round(max(0.0, left), 1)}
+
+    def set(self, gate, mode="hold"):
+        with self.lock:
+            os.makedirs(RUN, exist_ok=True)
+            if gate:
+                self.mode = "latch" if mode == "latch" else "hold"
+                self.until = time.monotonic() + (self.LATCH_S if self.mode == "latch" else self.HOLD_S)
+                write_atomic(self.PATH, f"1 {int(self.until * 1e9)}\n")
+            else:
+                self.mode, self.until = None, 0.0
+                write_atomic(self.PATH, "0\n")
+        return self.state()
+
+    def toggle(self):
+        return self.set(0) if self.state()["gate"] else self.set(1, "latch")
+
+
+SIREN = Siren()
+
+
+def siren_gate():
+    """La sirène sonne-t-elle ? Lu dans le fichier du moteur : le frontal, un autre processus, le sait aussi."""
+    try:
+        with open(Siren.PATH, encoding="ascii") as f:
+            v = f.read(64).split()
+        return len(v) == 2 and v[0] == "1" and int(v[1]) > time.monotonic_ns()
+    except (OSError, ValueError):
+        return False
+
+
+def level_reply():
+    """Réponse de /api/level, la même par la page et par le frontal : relevé du moteur et état de la sirène."""
+    return {**(read_json(LEVEL, max_age=2.5) or {}), "siren": siren_gate()}
 
 
 # ---------------------------------------------------------------- Mises à jour
@@ -460,6 +559,50 @@ def run(*cmd, timeout=10):
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
+
+
+def restart_chain(conf):
+    """Fréquence changée : sorties ALSA des sources réécrites, moteur et lecteurs en marche relancés. Les lecteurs d'abord
+    arrêtés : une sous-voie du Loopback garde la fréquence de celui qui la tient ouverte."""
+    units = [u for s in SOURCES.values() for u in s[2]]
+    st = run("systemctl", "is-active", *units).split()
+    on = [u for u, x in zip(units, st) if x in ("active", "activating")]
+    if on:
+        run("systemctl", "stop", *on, timeout=30)
+    try:
+        write_atomic(dac.ALSA_CONF, dac.alsa_conf(conf), bak=False)
+    finally:
+        run("systemctl", "restart", ENGINE, timeout=30)
+        if on:
+            run("systemctl", "start", *on, timeout=40)
+        systemd.invalidate()
+
+
+def set_rate(hz):
+    """Fréquence de sortie choisie dans la page. Le moteur ne publie son relevé qu'une fois le DAC ouvert : sans relevé à
+    la nouvelle fréquence, la carte l'a refusée, et l'ancienne est remise. RuntimeError dans ce cas."""
+    if not RATE_LOCK.acquire(blocking=False):
+        raise RuntimeError("un changement de fréquence est déjà en cours")
+    try:
+        with LOCK:
+            old = read_kv(CONF)
+            keys = dac.plan_rate(old, hz)
+            if dac.current_rate(old) == hz:
+                return {}
+            update_kv(CONF, keys)
+        restart_chain({**old, **keys})
+        end = time.monotonic() + RATE_WAIT_S
+        while time.monotonic() < end:
+            if (read_json(LEVEL, max_age=2.5) or {}).get("rate") == hz:
+                return keys
+            time.sleep(0.2)
+        with LOCK:
+            back = {**{k: old.get(k) for k in keys}, "RX_RATE": str(dac.current_rate(old))}   # clé absente : 48000
+            update_kv(CONF, back)
+        restart_chain({**old, **back})
+        raise RuntimeError(f"la carte son n'a pas démarré à {dac.rate_txt(hz)} : retour à {dac.rate_txt(dac.current_rate(old))}")
+    finally:
+        RATE_LOCK.release()
 
 
 def cached(key, ttl, fn):
@@ -574,15 +717,18 @@ class H(BaseHTTPRequestHandler):
     server_version = "AudioPiRx"
     # Ce qu'un plugin peut faire avec son jeton (champ « api » de son plugin.json)
     PLUGIN_API = {("GET", "/api/eq"): "eq", ("POST", "/api/eq"): "eq",
+                  ("GET", "/api/siren"): "eq", ("POST", "/api/siren"): "eq",
                   ("GET", "/api/zones"): "zones", ("POST", "/api/zones"): "zones",
                   ("GET", "/api/plugins"): "plugins", ("POST", "/api/plugins"): "plugins"}
 
     def log_message(self, *a):
         pass
 
+    csp = None                              # politique propre à une réponse (images des plugins)
+
     def end_headers(self):
         for k, v in SEC_HEADERS:
-            self.send_header(k, v)
+            self.send_header(k, self.csp if self.csp and k == "Content-Security-Policy" else v)
         super().end_headers()
 
     def send(self, code, body, ctype="application/json", cookie=None):
@@ -744,7 +890,7 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/update":
                 return self.send(200, update.summary())
             if path == "/api/level":          # vumètres de la console (Mixage) : relevé du moteur seul, léger
-                return self.send(200, read_json(LEVEL, max_age=2.5) or {})
+                return self.send(200, level_reply())
             if path == "/api/zones":
                 d = read_dsp()
                 return self.send(200, {k: v for k, v in d.items() if k in ZONE_KEYS or k == "zones"})
@@ -753,7 +899,21 @@ class H(BaseHTTPRequestHandler):
                     return self.send(200, plugins.listing_for_plugins())
                 return self.send(200, {**plugins.listing(), "url_install": url_install_allowed()})
             if path == "/api/console":
-                return self.send(200, {k: plugins.running(k) for k in ("peq", "eq10", "filter", "echo")})
+                return self.send(200, {k: plugins.running(k) for k in CONSOLE})
+            if path == "/api/siren":
+                return self.send(200, SIREN.state())
+            if path == "/api/plugins/image":
+                try:
+                    svg = read_file(plugins.image_path(query.get("id", "")))
+                except KeyError:
+                    svg = None
+                if not svg:
+                    return self.send(404, {"error": "plugin inconnu ou sans illustration"})
+                self.csp = SVG_CSP
+                try:
+                    return self.send(200, svg.encode(), "image/svg+xml")
+                finally:
+                    self.csp = None
             if path == "/api/plugins/log":
                 return self.send(200, {"log": plugins.log(query.get("id", ""))})
             if path == "/api/system":
@@ -827,6 +987,15 @@ class H(BaseHTTPRequestHandler):
                     v = dsp_clean(v)
                     DSPSTORE.set(v)
                 return self.send(200, {k: x for k, x in v.items() if k in ZONE_KEYS or k == "zones"})
+            if self.path == "/api/siren":      # sirène dub : tenue (renouvelée par le client), maintenue ou arrêtée
+                if not read_eq()["sir_on"]:
+                    SIREN.set(0)
+                    return self.send(409, {"error": "plugin « Sirène dub » non activé"})
+                if body.get("toggle"):
+                    return self.send(200, SIREN.toggle())
+                if body.get("gate") not in (0, 1):                      # True == 1, False == 0
+                    return self.send(400, {"error": "gate : 0 ou 1"})
+                return self.send(200, SIREN.set(int(body["gate"]), body.get("mode", "hold")))
             if self.path == "/api/sendspin":
                 cmd = body.get("cmd")
                 if cmd not in ("pair", "cancel"):
@@ -885,6 +1054,12 @@ class H(BaseHTTPRequestHandler):
                 if err:
                     return self.send(500, {"error": " ; ".join(err)})
                 return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0]})
+            if self.path == "/api/dac" and body.get("action") == "rate":     # fréquence de sortie (moteur, DAC, sources)
+                try:
+                    keys = set_rate(body.get("rate"))
+                except RuntimeError as e:
+                    return self.send(409, {"error": str(e)})
+                return self.send(200, {**dac.summary(read_kv(CONF)), "reboot": _DAC_REBOOT[0], "conf": keys})
             if self.path == "/api/dac":                # carte son choisie : réglages, config.txt, moteur relancé
                 with LOCK:
                     conf = read_kv(CONF)
@@ -904,8 +1079,11 @@ class H(BaseHTTPRequestHandler):
                     dac.set_outputs(new)
                 if reboot:
                     _DAC_REBOOT[0] = True
-                run("systemctl", "restart", ENGINE, timeout=30)
-                systemd.invalidate()
+                if "RX_RATE" in keys:                    # la nouvelle carte ne joue pas à l'ancienne fréquence
+                    restart_chain(new)
+                else:
+                    run("systemctl", "restart", ENGINE, timeout=30)
+                    systemd.invalidate()
                 return self.send(200, {"ok": True, "reboot": _DAC_REBOOT[0], "conf": keys})
             if self.path == "/api/service":            # moteur audio : marche, arrêt, redémarrage
                 action = body.get("action")
@@ -1190,6 +1368,7 @@ def main():
           flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))      # arrêt : réglages en cours enregistrés
     os.makedirs(RUN, mode=0o755, exist_ok=True)
+    SIREN.set(0)                                                # sirène maintenue avant un redémarrage de la page : relâchée
     restore_conf(CONF, DSP_SAVED, EQ_SAVED)
     try:
         if auth.migrate_env():

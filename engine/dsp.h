@@ -94,7 +94,8 @@ typedef struct {
     int        hold;                 /* nouveau branchement : la trame suivante reste au noir */
 } dsp_t;
 
-static inline double dsp_clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+/* Une valeur non finie (réglage illisible) donne la borne basse, jamais un NaN dans un filtre. */
+static inline double dsp_clamp(double v, double lo, double hi) { return v > lo ? (v < hi ? v : hi) : lo; }
 
 /* Réglage par défaut : stéréo sur les deux premières voies, les autres coupées. */
 static inline void dsp_cfg_default(dsp_cfg_t *c, int n_out)
@@ -505,5 +506,56 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
 
 /* Une seule zone (stéréo en entrée). */
 static inline int dsp_process(dsp_t *d, const int32_t *in, int32_t *out, int n) { return dsp_process_z(d, in, 1, out, n); }
+
+/* ------------------------------------------------------------------ Sorties 24 et 16 bits
+ *
+ * Une période déjà au pas de la sortie (CD ou AirPlay en 16 bits sans traitement, silence) part telle quelle : au bit
+ * près. Sinon, tramage triangulaire de ±1 pas : l'arrondi devient un souffle constant au lieu d'une distorsion. */
+static inline int dsp_exact(const int32_t *in, long n, int32_t mask)
+{
+    int32_t v = 0;
+    long i;
+    for (i = 0; i < n; i++)
+        v |= in[i];
+    return !(v & mask);
+}
+
+/* Bruit triangulaire sur `bits` bits (somme de deux tirages opposés). */
+static inline int32_t dsp_tpdf(uint32_t *rng, int bits)
+{
+    int32_t d;
+    *rng = *rng * 1664525u + 1013904223u;
+    d = (int32_t)(*rng >> (32 - bits));
+    *rng = *rng * 1664525u + 1013904223u;
+    return d - (int32_t)(*rng >> (32 - bits));
+}
+
+static inline void dsp_to24(const int32_t *in, int32_t *out, long n, uint32_t *rng)      /* 24 bits dans 32, à droite */
+{
+    long i;
+    if (dsp_exact(in, n, 0xFF)) {
+        for (i = 0; i < n; i++)
+            out[i] = in[i] >> 8;
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        const int64_t v = ((int64_t)in[i] + dsp_tpdf(rng, 8) + 128) >> 8;
+        out[i] = v > 8388607 ? 8388607 : v < -8388608 ? -8388608 : (int32_t)v;
+    }
+}
+
+static inline void dsp_to16(const int32_t *in, int16_t *out, long n, uint32_t *rng)
+{
+    long i;
+    if (dsp_exact(in, n, 0xFFFF)) {
+        for (i = 0; i < n; i++)
+            out[i] = (int16_t)(in[i] >> 16);
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        const int64_t v = ((int64_t)in[i] + dsp_tpdf(rng, 16) + 32768) >> 16;
+        out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+    }
+}
 
 #endif
