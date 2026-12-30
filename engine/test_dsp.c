@@ -832,6 +832,55 @@ static void test_chip(void)
     eq_free(&p);
 }
 
+/* Synthé (synth.h) : son calculé par le moteur, ajouté à la voie de la sirène ; ici, un sinus à sa place. */
+static void test_synth(void)
+{
+    enum { L = 24000 };
+    static int32_t b[2 * L], ref[2 * L];
+    static double y[L];
+    eq_t e;
+    eqp_t p;
+    double pk[3] = { 0 };
+    int i, k, r;
+    printf("\nSynthé\n");
+    for (i = 0; i < L; i++)
+        y[i] = 0.25 * sin(2 * M_PI * 440 * i / FS);
+    for (k = 0; k < 3; k++) {                        /* effets en série, délai seul, mixage */
+        eq_default(&e);
+        e.dly_on = k == 1;
+        e.dly_bypass = 0;
+        e.dly_mix = 50;
+        e.mix_on = k == 2;
+        e.mix_bypass = 0;
+        eq_init(&p, FS, &e);
+        for (i = 0; i < 2 * L; i++)
+            b[i] = 0;
+        p.sir.ext = y;
+        r = run_eq(&p, b, L);
+        for (i = L / 2; i < 2 * L; i++)
+            pk[k] = fmax(pk[k], fabs(b[i] / FULL));
+        check(r == (L + 127) / 128 && !p.sir.act && p.sir.ext == y + L, "sans source : période suivie jusqu'au bout", r);
+        p.sir.ext = NULL;
+        if (k == 1) {
+            memset(b, 0, sizeof b);
+            run_eq(&p, b, L);
+            for (i = 0, r = 0; i < 2 * L; i++)
+                r += b[i] != 0;
+            check(r > L / 2, "  le délai le répète après son arrêt", r);
+        } else if (k == 0) {
+            memset(b, 0, sizeof b);
+            run_eq(&p, b, L);
+            for (i = 0; i < 2 * L; i++)
+                b[i] = ref[i] = rnd24();
+            r = run_eq(&p, b, L);
+            check(r == 0 && !memcmp(b, ref, sizeof b), "  muet de nouveau : au bit près", r);
+        }
+        eq_free(&p);
+    }
+    check(fabs(pk[0] - 0.25) < 0.003, "niveau exact, effets en série", pk[0]);
+    check(fabs(pk[2] - 0.25) < 0.003, "niveau exact, par le mixage", pk[2]);
+}
+
 static void test_delay(void)
 {
     enum { L = 2 * 48000 };
@@ -2035,6 +2084,7 @@ int main(void)
     test_flt2();
     test_siren();
     test_chip();
+    test_synth();
     test_delay();
     test_limiter();
     test_blown();

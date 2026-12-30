@@ -17,7 +17,7 @@ Un plugin est un dossier avec un fichier plugin.json (voir le README) :
 
 Bibliothèque standard uniquement ; les opérations longues (téléchargement, pip) tournent en tâche de fond.
 """
-import hashlib, hmac, io, json, math, os, re, secrets, shutil, stat, subprocess, tempfile, threading, time, urllib.request, \
+import hashlib, hmac, io, json, math, os, re, secrets, shutil, socket, stat, subprocess, tempfile, threading, time, urllib.request, \
     zipfile
 
 import audiopirx_hardware as hardware
@@ -504,6 +504,9 @@ def _groups_present(groups):
     return out
 
 
+LIVE = ("midi", "synth")                                 # plugins joués en direct
+
+
 def unit_text(m):
     d = os.path.join(ROOT, m["id"])
     exe = list(m["exec"])
@@ -523,6 +526,8 @@ def unit_text(m):
     usb_lines = ("# Clé ou disque USB (« storage » de plugin.json) : monté par la page web dans "
                  f"{USB_PARENT}/usb\nReadWritePaths=-{USB_PARENT}\nUMask=0007\n") if usb else ""
     name = m["name"].replace("%", "%%")
+    # Clavier et pads : une note n'attend pas la page ni un autre plugin (le moteur audio, en temps réel, passe toujours avant)
+    nice = "# Joué en direct : passe avant la page et les autres plugins\nNice=-5\n" if m["id"] in LIVE else "# Moins prioritaire que le moteur audio et les sources\nNice=5\n"
     return f"""# Généré par la page web d'AudioPiRx à l'installation du plugin : ne pas modifier.
 [Unit]
 Description=AudioPiRx, plugin : {name}
@@ -559,9 +564,7 @@ RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
 MemoryMax=300M
-# Moins prioritaire que le moteur audio et les sources
-Nice=5
-Restart=on-failure
+{nice}Restart=on-failure
 RestartSec=5
 
 [Install]
@@ -776,6 +779,25 @@ def web_port(m, conf):
         except ValueError:
             wp = None
     return wp
+
+
+def synth_state():
+    """État du plugin « Synthé » (réglages, préréglages, touches), pour sa carte dans la console ; None s'il ne tourne pas."""
+    raw = read_from_plugin(f"/run/{PREFIX}synth/state.json")
+    try:
+        st = json.loads(raw.decode("utf-8"), parse_constant=lambda _: None) if raw else None
+    except (ValueError, RecursionError):
+        return None
+    return st if isinstance(st, dict) and state_age(st) < 5 else None
+
+
+def synth_send(body):
+    """Commande de la carte, remise au plugin « Synthé » par sa prise locale ; il la vérifie lui-même. OSError : pas remise."""
+    if not hasattr(socket, "AF_UNIX"):       # Windows (essais)
+        raise OSError("socket Unix absent")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.setblocking(False)                 # plugin figé, file pleine : refusé tout de suite
+        s.sendto(b"j" + json.dumps(body).encode(), f"/run/{PREFIX}synth/keys.sock")
 
 
 def running(pid):

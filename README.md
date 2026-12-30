@@ -315,6 +315,7 @@ d'AudioPiTx.
 | Sirène dub                | sirène jouable en direct (oscillateur, modulation, glissé) et huit sons 8 bits de jeu vidéo, envoyés dans le délai et l'écho |
 | Délai analogique          | écho à bande ou BBD : saturation, pleurage, auto-oscillation, tap tempo           |
 | Écho et réverbération     | écho (ping-pong, tap tempo), réverbération 8 lignes, 5 préréglages               |
+| Synthé analogique         | synthé monophonique dans l'esprit du Minimoog, joué au clavier d'un contrôleur MIDI USB (Akai MPK mini) ou à la souris, 8 préréglages ; sa façade est dans la console |
 | Mixage                    | quatre voies (sources A, B et C, sirène) : fader, coupure, un départ vers chaque effet, un retour par effet, 3 préréglages |
 | Analyse audio             | spectre, niveaux crête et RMS, page de mesure                                    |
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
@@ -331,6 +332,7 @@ d'AudioPiTx.
 | `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, mixage, limiteur |
 | `/run/audiopirx-web/siren`           | déclenchement de la sirène (jamais enregistré)                          |
 | `/run/audiopirx-web/chip`            | son 8 bits demandé, ou maintenu (jamais enregistré)                     |
+| `/run/audiopirx-plugin-synth/voice`  | note et réglages du synthé pour le moteur (jamais enregistré)           |
 | `/run/audiopirx-web/bands`           | niveaux par bande demandés au moteur : touché tant qu'une page les affiche |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
 | `/var/lib/audiopirx-page/web-auth.json` | accès à la page : empreinte du mot de passe, sessions (frontal seul) |

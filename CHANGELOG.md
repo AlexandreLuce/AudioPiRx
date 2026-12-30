@@ -6,6 +6,14 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Nouveautés
+
+- **Synthé analogique** (plugin) : un petit synthé monophonique dans l'esprit du Minimoog, joué au clavier d'un contrôleur
+  MIDI USB comme l'Akai MPK mini, à la souris ou au clavier de l'ordinateur. Trois oscillateurs, filtre résonant 24 dB, deux
+  enveloppes, huit préréglages, façade complète dans la console. Le son passe par la voie de la sirène, donc par le délai et
+  l'écho. Moteur audio à mettre à jour.
+- **Surface de contrôle MIDI 2.6.0** : les réglages du synthé s'associent aux boutons, et les touches lui sont transmises.
+
 ### Corrections
 
 - **Matrice de sortie** : la colonne « Niveau » montre de nouveau le niveau de chaque voie (style perdu depuis la 0.3.0).

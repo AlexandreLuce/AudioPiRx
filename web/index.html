@@ -560,6 +560,58 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .chipset { display:flex; flex-direction:column; gap:10px; margin-top:12px; padding:12px; border-radius:14px; background:var(--in); border:1px solid var(--line); }
 .chipact { display:flex; gap:10px; flex-wrap:wrap; } #chipSeq path { stroke-width:2; }
 /* délai analogique : son direct et répétitions selon le mélange */
+#synCard .hpre { --pc:#ffa24a; }
+/* synthé, façade (css) : début */
+/* ---------- Synthé (plugin) : façade noire, joues de bois, boutons à jupe crantée (copie de plugins/synth/panneau.css) ---------- */
+.mg{--mgw:#f1ead9;--mgc:#ffa24a;container-type:inline-size;user-select:none;-webkit-user-select:none}
+.mg-defs{position:absolute}
+.mg-case{padding:12px 20px 14px;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,225,180,.3),inset 0 -2px 0 rgba(0,0,0,.4);
+  background:repeating-linear-gradient(92deg,rgba(40,16,4,.22) 0 2px,rgba(255,190,120,.05) 2px 5px,rgba(40,16,4,.1) 5px 9px,transparent 9px 14px),linear-gradient(180deg,#8a4b22,#6b3515 45%,#7c421d 60%,#532708)}
+.mg-face{display:flex;gap:0;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#26262a,#17171a 40%,#121214);box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 1px rgba(255,255,255,.1),0 2px 5px rgba(0,0,0,.6)}
+.mg-face section{flex:var(--n) 1 0;min-width:0;display:flex;flex-direction:column;padding:10px 8px 12px;border-left:1px solid rgba(241,234,217,.28)}.mg-face section:first-child{border-left:0}
+.mg h3{margin:0 0 10px;padding-bottom:5px;border-bottom:1px solid rgba(241,234,217,.28);font:700 11px/1.2 system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;text-align:center;color:var(--mgw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mg-g{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px 4px;justify-items:center;align-items:end;align-content:space-between;flex:1}
+.mg h4{grid-column:1/-1;justify-self:stretch;display:flex;align-items:center;gap:8px;margin:0;font:600 10px/1.2 system-ui,sans-serif;letter-spacing:.06em;color:var(--mgw);opacity:.8;white-space:nowrap}.mg h4::before,.mg h4::after{content:"";flex:1;height:1px;background:rgba(241,234,217,.28)}
+.mg-k{display:flex;flex-direction:column;align-items:center;min-width:0;width:100%}
+.mg b{font:600 10.5px/1.2 system-ui,sans-serif;color:var(--mgw);text-align:center;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.mg output{font:500 11px/1.2 var(--mono);color:var(--mgc);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.mg-d{width:66px;height:66px;max-width:100%;cursor:ns-resize;touch-action:none;border-radius:50%}
+.mg-d svg{display:block;width:100%;height:100%}
+.mg-d .t{stroke:var(--mgw);stroke-width:1.3;opacity:.75}.mg-d text{fill:var(--mgw);opacity:.6;font:600 11px system-ui,sans-serif;text-anchor:middle}
+.mg-d .i{fill:none;stroke:var(--mgw);stroke-width:1.9;stroke-linejoin:round;opacity:.6}.mg-d .i.on{stroke:var(--mgc);opacity:1}.mg-d text.on{fill:var(--mgc);opacity:1}
+.mg-d .r{transform:rotate(var(--a,0deg));transform-origin:50px 50px}
+.mg-d .o{fill:#000;opacity:.55}.mg-d .f{fill:url(#mgSkirt);stroke:#050506;stroke-width:.8}.mg-d .p,.mg-d .q{stroke:#fff;stroke-width:3;stroke-linecap:round}.mg-d .q{stroke:#2a2a2d;stroke-width:2.4}
+.mg-d .c{fill:url(#mgCap);stroke:#0a0a0b;stroke-width:1.2}.mg-d .h{fill:none;stroke:rgba(0,0,0,.18);stroke-width:.8}
+.mg [tabindex]:focus-visible,.mg button:focus-visible{outline:2px solid var(--mgc);outline-offset:1px}
+.mg-lamp,.mg-red{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-height:93px;padding:0 0 10px;border:0;background:none}
+.mg-lamp i{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#8a4a3a,#3b0d07 70%);box-shadow:0 0 0 3px #3a3a3e,0 0 0 4px #000}
+.mg-lamp.on i{background:radial-gradient(circle at 38% 32%,#fff1d0,#ff7a2a 45%,#d63a08);box-shadow:0 0 0 3px #3a3a3e,0 0 0 4px #000,0 0 22px 4px rgba(255,120,40,.75)}
+.mg-red{cursor:pointer}.mg-red i{width:26px;height:36px;border-radius:4px;background:linear-gradient(180deg,#ff9440 0 48%,#a8480d 52%,#d2621a);box-shadow:0 0 0 2px #000,0 0 0 3px #45454a,inset 0 1px 0 rgba(255,255,255,.5)}
+.mg-red:active i{background:linear-gradient(180deg,#a8480d,#d2621a 48%,#ff9440 52%)}
+.mg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 12px;background:linear-gradient(180deg,#1b1b1e,#0f0f11);border-top:1px solid #000;box-shadow:inset 0 1px 0 rgba(255,255,255,.07)}
+.mg-lcd{flex:1 1 210px;min-width:0;display:flex;flex-direction:column;gap:2px;padding:6px 11px;border-radius:4px;background:#1d0d03;box-shadow:inset 0 2px 7px #000,0 0 0 1px #3c3c40}
+.mg-name{font:600 14px/1.25 var(--mono);color:var(--mgc);text-shadow:0 0 9px rgba(255,140,50,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mg-name i{font-style:normal;margin-right:10px;opacity:.75}.mg-name i:empty{display:none}
+.mg-info{font:500 11px/1.3 var(--mono);color:#c98246;overflow-wrap:anywhere}.mg-lcd.warn .mg-info{color:#ffd08a}
+.mg-sw{display:flex;flex-direction:column;align-items:center;gap:4px}.mg-sw>div{display:flex;align-items:center;border-radius:5px;overflow:hidden;box-shadow:0 0 0 1px #000,0 0 0 2px #3f3f44}
+.mg-sw button{border:0;border-right:1px solid #000;min-width:30px;padding:6px 8px;cursor:pointer;font:600 11.5px/1.2 system-ui,sans-serif;color:var(--mgw);background:linear-gradient(180deg,#3d3d42,#242428)}.mg-sw button:last-child{border-right:0}
+.mg-sw button:hover{filter:brightness(1.25)}.mg-sw button[aria-pressed="true"]{color:#241002;background:linear-gradient(180deg,#d9731f,#ff9d4a);box-shadow:inset 0 2px 4px rgba(0,0,0,.35)}
+.mg-sw output{min-width:46px;padding:0 5px;text-align:center;background:#0d0d0f;align-self:stretch;display:grid;place-items:center;border-right:1px solid #000}
+.mg-bed{display:flex;gap:9px;padding:12px 12px 0;background:linear-gradient(180deg,#0c0c0e,#1a1a1d);border-radius:0 0 4px 4px}
+.mg-wh{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;width:42px;padding-bottom:8px}
+.mg-w{position:relative;width:26px;flex:1;min-height:96px;border-radius:7px;overflow:hidden;cursor:ns-resize;touch-action:none;box-shadow:0 0 0 2px #000,0 0 0 3px #3d3d42,inset 0 12px 14px #000,inset 0 -12px 14px #000;
+  background:repeating-linear-gradient(180deg,#5b5b61 0 2px,#2b2b2f 2px 7px);background-position-y:calc(var(--y,0)*-48px)}
+.mg-w i{position:absolute;left:2px;right:2px;height:9px;bottom:calc(8% + var(--y,0)*76%);border-radius:3px;background:linear-gradient(180deg,#fff,#a9a9ad)}
+.mg-w::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 14px 14px -4px #000,inset 0 -14px 14px -4px #000;pointer-events:none}
+.mg-kb{--w:calc(100%/15);position:relative;flex:1;min-width:0;height:138px;touch-action:none;cursor:pointer;border-top:3px solid #7a1414;outline-offset:3px}
+.mg-kb i{position:absolute;top:0;box-sizing:border-box}
+.mg-kb .w{left:calc(var(--x)*var(--w));width:var(--w);height:100%;border:1px solid #1a1510;border-top:0;border-radius:0 0 5px 5px;background:linear-gradient(180deg,#cfc6b2,#f7f1e2 12%,#fbf7ec 86%,#d9d0bd);box-shadow:inset 0 -4px 0 rgba(120,100,70,.28)}
+.mg-kb .b{left:calc(var(--x)*var(--w) - var(--w)*.3);width:calc(var(--w)*.6);height:61%;z-index:1;border-radius:0 0 4px 4px;background:linear-gradient(180deg,#101012,#36363b 82%,#1c1c1f 86%,#0a0a0b);box-shadow:0 3px 4px rgba(0,0,0,.55),inset 1px 0 0 rgba(255,255,255,.12)}
+.mg-kb .w.on{background:linear-gradient(180deg,#d9a878,#ffc78e 60%,#ffb064);box-shadow:inset 0 3px 7px rgba(80,30,0,.45)}.mg-kb .b.on{height:59%;background:linear-gradient(180deg,#43200a,#b9591a 82%,#7e3809)}
+@container (max-width:860px){.mg-face{flex-wrap:wrap}.mg-face section{flex:1 1 calc(var(--n)*70px);border-bottom:1px solid rgba(241,234,217,.28)}}
+@container (max-width:560px){.mg-case{padding:9px 8px 10px}.mg-face section{flex:1 1 100%;border-left:0;padding:10px 6px}.mg-face section:nth-child(3){--n:3!important}.mg-face section:nth-child(3) .mg-g{grid-auto-flow:column;grid-template-rows:auto auto}.mg-face section:nth-child(1){--n:4!important}.mg-face section:nth-child(5){--n:3!important}
+  .mg-bar{gap:9px 12px}.mg-bed{padding:10px 6px 0;gap:4px}.mg-wh{width:34px}.mg-wh b{font-size:9px;overflow:visible}.mg-w{width:22px}.mg-kb{--w:calc(100%/8);overflow:hidden;height:128px}.mg-kb i[data-n="60"]~i{display:none}}
+/* synthé, façade (css) : fin */
 #dlyCard { --c:#fbbf24; } #dlyCard .hpre { --pc:#fbbf24; }
 #dlySvg { display:block; width:100%; height:auto; margin:4px 0 14px; background:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:inset 0 2px 10px rgba(0,0,0,.6); }
 #dlySvg .gl { stroke:rgba(255,255,255,.055); stroke-width:1; } #dlySvg .gl.z { stroke:rgba(255,255,255,.2); } #dlySvg text { fill:var(--faint); font:11px var(--mono); }
@@ -845,6 +897,14 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
             <button class="btn sm" type="button" id="chipSave" title="Ranger les réglages en cours dans le son choisi" disabled>Son enregistré</button></div></div>
       </div>
       <p id="sirWarn" hidden>Aucune zone n'a ses traitements allumés : la sirène ne s'entendra pas. Allumer « Traitements » dans une zone.</p>
+    </div>
+    <div class="card" id="synCard" hidden>
+      <div class="chead"><h2>Synthé analogique</h2>
+        <div class="tools"><span class="b bmut" id="synSt"></span>
+          <div class="hpre" id="synPre" role="group" aria-label="Préréglages du synthé"></div>
+          <button class="rst" type="button" id="synRst" title="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <a class="rst" id="synWeb" target="_blank" rel="noopener" title="Page du synthé : boutons du contrôleur" aria-label="Page du synthé : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="synBox"></div>
     </div>
     <div class="card" id="dlyCard" hidden>
       <div class="chead"><h2>Délai analogique<span class="byptag">BYPASS</span><span class="fxlive" id="dlyLive" title="Le bypass coupe l'envoi : les répétitions déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
@@ -1922,7 +1982,7 @@ const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? 
 /* ---------- Mixage : une carte par zone (sources A, B et C avec correcteurs, master), égaliseurs ;
    cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
 const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
-const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "dlyCard", "fxCard", "mxrCard"];
+const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "synCard", "dlyCard", "fxCard", "mxrCard"];
 const MIX_ST = { order: [], folded: [], hidden: [] };         // hidden : zones masquées dans la console (1 à 4)
 try {
   const j = JSON.parse(localStorage.getItem(MIX_KEY) || "{}");
@@ -2364,10 +2424,10 @@ function renderEq() {
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
   const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
   $("#sirWarn").hidden = !!zl.length;
-  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
+  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#synSt", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
   if (EQV.flt_type !== undefined) renderFx();
 }
-cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
+cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#synCard", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
 
 /* ---------- filtre double, sirène, délai, écho et réverbération (plugins), appliqués aux mêmes zones que les égaliseurs */
 const fmtPct = v => [String(Math.round(v)), "%"];
@@ -2844,6 +2904,280 @@ function sirLive() {                       // sirène qui sonne : relevé du mot
   for (const b of $("#chipPads").children) b.setAttribute("aria-pressed", CHIP.on && +b.dataset.chip === EQV?.chp_sel);
 }
 
+/* ---------- synthé (plugin) : carte présente tant qu'il est en marche. Façade : la même que la page du plugin
+ * (AP-Plugins, plugins/synth/panneau.js) ; réglages et touches passent par /api/synth ; état relu deux fois par seconde, carte visible */
+/* synthé, façade (js) : début */
+/* ---------- Synthé (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
+ * Source : plugins/synth/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_synth.py les compare).
+ * Moog(boîte, {send, pre, fail}) : send(commande) rend une promesse de l'état ; pre : groupe des préréglages ; .update(état) */
+// réglage : [nom, description, minimum, maximum, courbe, pas, unité, valeur par défaut] ; mêmes bornes que main.py (PARAMS)
+const MG_P = {
+  tune: ["Accord", "Accord général, en centièmes de demi-ton", -100, 100, "lin", 1, "ct", 0],
+  glide: ["Glissé", "Glissé d'une note à l'autre", 0, 5000, "cub", 1, "ms", 0],
+  lr: ["Vitesse", "Oscillateur lent : vitesse", 0.05, 40, "log", 0, "Hz", 5.5],
+  lw: ["Forme", "Oscillateur lent : forme", 0, 3, "lin", 1, "lfo", 0],
+  lp: ["Vers hauteur", "Oscillateur lent vers la hauteur, molette au maximum", 0, 12, "lin", 0.05, "dt", 0.3],
+  lc: ["Vers filtre", "Oscillateur lent vers le filtre, molette au maximum", 0, 4, "lin", 0.05, "oct", 0],
+  o1: ["Octave 1", "Oscillateur 1 : octave", -2, 2, "lin", 1, "ft", -1],
+  w1: ["Onde 1", "Oscillateur 1 : onde", 0, 5, "lin", 1, "wave", 2],
+  o2: ["Octave 2", "Oscillateur 2 : octave", -2, 2, "lin", 1, "ft", -1],
+  d2: ["Écart 2", "Oscillateur 2 : écart avec le premier", -12, 12, "lin", 0.01, "dt", 0.06],
+  w2: ["Onde 2", "Oscillateur 2 : onde", 0, 5, "lin", 1, "wave", 2],
+  o3: ["Octave 3", "Oscillateur 3 : octave", -2, 2, "lin", 1, "ft", -2],
+  d3: ["Écart 3", "Oscillateur 3 : écart avec le premier", -12, 12, "lin", 0.01, "dt", 0],
+  w3: ["Onde 3", "Oscillateur 3 : onde", 0, 5, "lin", 1, "wave", 3],
+  l1: ["Oscill. 1", "Niveau de l'oscillateur 1", 0, 100, "lin", 1, "%", 100],
+  l2: ["Oscill. 2", "Niveau de l'oscillateur 2", 0, 100, "lin", 1, "%", 80],
+  l3: ["Oscill. 3", "Niveau de l'oscillateur 3", 0, 100, "lin", 1, "%", 60],
+  noise: ["Bruit", "Niveau du bruit", 0, 100, "lin", 1, "%", 0],
+  drive: ["Saturation", "Saturation à l'entrée du filtre", 0, 100, "lin", 1, "%", 25],
+  cut: ["Coupure", "Filtre : fréquence de coupure", 20, 18000, "log", 0, "Hz", 500],
+  res: ["Résonance", "Filtre : résonance ; il siffle seul tout en haut", 0, 100, "lin", 1, "%", 30],
+  env: ["Enveloppe", "Filtre : ouverture par son enveloppe, en octaves", -7, 7, "lin", 0.1, "oct", 2.5],
+  track: ["Suivi clavier", "Filtre : la coupure suit la note jouée", 0, 100, "lin", 1, "%", 33],
+  fa: ["Attaque", "Enveloppe du filtre : attaque", 1, 10000, "log", 0, "ms", 2],
+  fd: ["Déclin", "Enveloppe du filtre : déclin", 5, 10000, "log", 0, "ms", 400],
+  fs: ["Maintien", "Enveloppe du filtre : maintien", 0, 100, "lin", 1, "%", 20],
+  fr: ["Relâche", "Enveloppe du filtre : relâchement", 5, 10000, "log", 0, "ms", 200],
+  aa: ["Attaque", "Enveloppe du volume : attaque", 1, 10000, "log", 0, "ms", 3],
+  ad: ["Déclin", "Enveloppe du volume : déclin", 5, 10000, "log", 0, "ms", 500],
+  as: ["Maintien", "Enveloppe du volume : maintien", 0, 100, "lin", 1, "%", 80],
+  ar: ["Relâche", "Enveloppe du volume : relâchement", 5, 10000, "log", 0, "ms", 150],
+  level: ["Niveau", "Niveau du synthé (crête, dBFS)", -60, -3, "lin", 0.5, "dB", -15],
+  vel: ["Toucher", "Sensibilité à la force de frappe", 0, 100, "lin", 1, "%", 30],
+  mod: ["Mod.", "Molette de modulation : dose l'oscillateur lent", 0, 100, "lin", 1, "%", 0],
+  bend: ["Molette", "Course de la molette de hauteur, en demi-tons", 0, 12, "lin", 1, "±dt", 2],
+  oct: ["Octave", "Octave du clavier", -3, 3, "lin", 1, "±", 0],
+  trig: ["Enveloppes", "Départ des enveloppes en jeu lié", 0, 1, "lin", 1, "", 0],
+  prio: ["Priorité", "Note entendue quand plusieurs touches sont tenues", 0, 2, "lin", 1, "", 0],
+};
+const MG_WAVES = [["Triangle", "M1 9 6.5 2l5.5 7 5.5-7 5.5 7"], ["Requin", "M1 10 7 2.5 12 6v4l6-7.5L23 6v4"], ["Scie", "M1 10 11.5 2v8L22 2v8"],
+  ["Carré", "M1 10V2h5.5v8H12V2h5.5v8H23"], ["Large", "M1 10V2h4v8h7V2h4v8h7"], ["Étroite", "M1 10V2h2v8h9V2h2v8h9"]];
+const MG_LFO = [["Triangle", MG_WAVES[0][1]], ["Carré", MG_WAVES[3][1]], ["Rampe", MG_WAVES[2][1]], ["Aléatoire", "M1 7h4V3h4v6h4V5h4V2h4v6h2"]];
+const MG_FEET = ["32′", "16′", "8′", "4′", "2′"];         // comme sur un orgue : une octave de plus à chaque cran
+const MG_SECTIONS = [["Contrôle", 2, ["tune", "glide", ["Oscillateur lent"], "lr", "lw", "lp", "lc"]],
+  ["Oscillateurs", 3, ["o1", null, "w1", "o2", "d2", "w2", "o3", "d3", "w3"]],
+  ["Mélange", 2, ["l1", "noise", "l2", "drive", "l3", "*"]],
+  ["Filtre et enveloppes", 4, ["cut", "res", "env", "track", ["Enveloppe du filtre"], "fa", "fd", "fs", "fr", ["Enveloppe du volume"], "aa", "ad", "as", "ar"]],
+  ["Sortie", 1, ["level", "vel", "@"]]];
+const MG_KEYS = "KeyZ KeyS KeyX KeyD KeyC KeyV KeyG KeyB KeyH KeyN KeyJ KeyM KeyQ Digit2 KeyW Digit3 KeyE KeyR Digit5 KeyT Digit6 KeyY Digit7 KeyU KeyI".split(" ");
+function Moog(root, opt) {
+  const V = {}, K = {}, CCS = {}, id = "p" + Math.random().toString(36).slice(2, 10), q = (s, e = root) => e.querySelector(s), qa = (s, e = root) => [...e.querySelectorAll(s)];
+  const loc = {en: "en-GB", de: "de-DE"}[window.APX_LANG && window.APX_LANG.lang] || "fr-FR";
+  const num = (v, d) => v.toLocaleString(loc, {minimumFractionDigits: d, maximumFractionDigits: d}).replace("-", "−");
+  const lim = (v, a, b) => Math.min(b, Math.max(a, v)), sign = (v, d) => (v > 0 ? "+" : "") + num(v, d);
+  for (const k in MG_P) V[k] = MG_P[k][7];
+  let st = null, last = -1e9, drag = 0, arm = false, armT = 0;
+
+  /* valeur <-> position du bouton (0 à 1), et son texte */
+  const pos = (k, v) => { const [, , a, b, c] = MG_P[k]; return lim(c === "log" ? Math.log(v / a) / Math.log(b / a) : c === "cub" ? Math.cbrt((v - a) / (b - a)) : (v - a) / (b - a), 0, 1); };
+  const val = (k, x) => { const [, , a, b, c, s] = MG_P[k], v = c === "log" ? a * Math.pow(b / a, x) : a + (b - a) * (c === "cub" ? x * x * x : x);
+    return s ? +(Math.round(v / s) * s).toFixed(3) : +v.toPrecision(v < 100 ? 2 : 3); };
+  function txt(k) {
+    const v = V[k];
+    switch (MG_P[k][6]) {
+      case "Hz": return v >= 1000 ? num(v / 1000, 1) + " kHz" : num(v, v < 1 ? 2 : v < 10 ? 1 : 0) + " Hz";
+      case "ms": return v >= 1000 ? num(v / 1000, v < 9950 ? 1 : 0) + " s" : num(v, v < 10 && v % 1 ? 1 : 0) + " ms";
+      case "%": return num(v, 0) + " %";
+      case "dB": return num(v, 1) + " dB";
+      case "dt": return (k[0] === "d" ? sign(v, 2) : num(v, 2)) + " dt";
+      case "oct": return (k === "env" ? sign(v, 1) : num(v, 1)) + " oct";
+      case "ct": return sign(v, 0) + " ct";
+      case "ft": return MG_FEET[v + 2];
+      case "wave": return MG_WAVES[v][0];
+      case "lfo": return MG_LFO[v][0];
+      case "±dt": return "±" + num(v, 0) + " dt";
+      default: return sign(v, 0);
+    }
+  }
+
+  /* commandes : une à la fois, dans l'ordre ; les réglages qui attendent se regroupent, les touches jamais */
+  const queue = [];
+  let busy = false;
+  async function push(c) {
+    const t = queue[queue.length - 1];
+    if (c.set && t && t.set) Object.assign(t.set, c.set); else queue.push(c);
+    if (busy) return;
+    busy = true;
+    let r = null;
+    while (queue.length) {
+      try { r = await opt.send(queue.shift()); } catch (e) { r = null; if (opt.fail) opt.fail(e); }
+    }
+    busy = false;
+    if (r && r.v) update(r, true);
+  }
+  function set(k, v) {
+    if (V[k] === v) return;
+    V[k] = v;
+    last = performance.now();
+    show(k);
+    push({set: {[k]: v}});
+  }
+
+  /* bouton : jupe crantée, capot d'aluminium, repère blanc ; glisser de haut en bas, molette, flèches, double clic */
+  const xy = (a, r) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(v => v.toFixed(1));
+  const FLUTE = "M" + Array.from({length: 48}, (_, i) => xy(i * 7.5, i % 2 ? 31.5 : 34).join(" ")).join("L") + "Z";
+  function dial(k) {
+    const p = MG_P[k], ic = p[6] === "wave" ? MG_WAVES : p[6] === "lfo" ? MG_LFO : null, n = ic ? ic.length : p[6] === "ft" ? 5 : 11;
+    let s = "";
+    for (let i = 0; i < n; i++) {
+      const a = -140 + 280 * i / (n - 1);
+      if (ic) { const [x, y] = xy(a, 42.5); s += `<path class="i" transform="translate(${x - 8.4} ${y - 4.2}) scale(.7)" d="${ic[i][1]}"/>`; }
+      else if (n === 5) { const [x, y] = xy(a, 43); s += `<text x="${x}" y="${+y + 3.4}">${MG_FEET[i]}</text>`; }
+      else { const [x, y] = xy(a, 38), [u, w] = xy(a, i % 5 ? 42 : 45); s += `<path class="t" d="M${x} ${y}L${u} ${w}"/>`; }
+    }
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><g class="s">${s}</g><circle class="o" cx="50" cy="53" r="34"/><g class="r"><path class="f" d="${FLUTE}"/><path class="p" d="M50 17.5V31"/></g>
+      <circle class="c" cx="50" cy="50" r="21"/><circle class="h" cx="50" cy="50" r="17"/><g class="r"><path class="q" d="M50 31V40"/></g></svg>`;
+  }
+  function gesture(el, k, size) {                          // glisser, molette, clavier, retour au réglage par défaut
+    let g = null, acc = 0;
+    const step = (n, fine) => { const p = MG_P[k], s = p[5]; set(k, s && (p[3] - p[2]) / s <= 40 ? lim(V[k] + Math.sign(n) * s, p[2], p[3]) : s && fine ? lim(+(V[k] + n * s).toFixed(3), p[2], p[3]) : val(k, lim(pos(k, V[k]) + n / 50, 0, 1))); };
+    el.addEventListener("pointerdown", e => { if (e.button) return; el.setPointerCapture(e.pointerId); e.preventDefault(); el.focus({preventScroll: true}); g = {y: e.clientY, x: pos(k, V[k])}; drag++; });
+    el.addEventListener("pointermove", e => { if (!g) return; const d = (g.y - e.clientY) / size() / (e.shiftKey ? 8 : 1); g.y = e.clientY; g.x = lim(g.x + d, 0, 1); set(k, val(k, g.x)); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, () => { if (g) { g = null; drag--; } });
+    el.addEventListener("wheel", e => { if (document.activeElement !== el) return; e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) < 30) return; step(acc < 0 ? 1 : -1, e.shiftKey); acc = 0; }, {passive: false});
+    el.addEventListener("dblclick", () => set(k, MG_P[k][7]));
+    el.addEventListener("keydown", e => {
+      const n = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5}[e.key];
+      if (n) step(n, e.shiftKey); else if (e.key === "Home") set(k, MG_P[k][2]); else if (e.key === "End") set(k, MG_P[k][3]); else return;
+      e.preventDefault();
+    });
+  }
+  const knob = (k, html, cls) => `<div class="${cls}" tabindex="0" role="slider" data-mg="${k}" aria-label="${MG_P[k][1]}" title="${MG_P[k][1]}" aria-valuemin="${MG_P[k][2]}" aria-valuemax="${MG_P[k][3]}">${html}</div>`;
+  function cell(k) {
+    if (!k) return `<span class="mg-no"></span>`;
+    if (Array.isArray(k)) return `<h4>${k[0]}</h4>`;
+    if (k === "*") return `<div class="mg-lamp" title="Une note sonne"><i></i><b>Note</b></div>`;
+    if (k === "@") return `<button class="mg-red" type="button" title="Relâcher toutes les notes"><i></i><b>Couper</b></button>`;
+    return `<div class="mg-k${k === "cut" || k === "level" ? " big" : ""}"><b>${MG_P[k][0]}</b>${knob(k, dial(k), "mg-d")}<output></output></div>`;
+  }
+  const opts = (k, l) => `<div class="mg-sw"><b title="${MG_P[k][1]}">${MG_P[k][0]}</b><div role="group" aria-label="${MG_P[k][1]}">${l.map(([v, t, tip]) => `<button type="button" data-sw="${k}" data-v="${v}" title="${tip}">${t}</button>`).join("")}</div></div>`;
+  const spin = k => `<div class="mg-sw"><b title="${MG_P[k][1]}">${MG_P[k][0]}</b><div role="group" aria-label="${MG_P[k][1]}"><button type="button" data-up="${k}" data-v="-1" aria-label="Moins">−</button><output data-o="${k}"></output><button type="button" data-up="${k}" data-v="1" aria-label="Plus">+</button></div></div>`;
+  const black = n => [1, 3, 6, 8, 10].includes(n % 12), lo = 48, hi = 72;
+  let white = 0;
+  const keys = Array.from({length: hi - lo + 1}, (_, i) => { const n = lo + i, b = black(n); return `<i data-n="${n}" class="${b ? "b" : "w"}" style="--x:${b ? white : white++}"></i>`; }).join("");
+  root.classList.add("mg");
+  root.innerHTML = `<svg width="0" height="0" class="mg-defs" aria-hidden="true"><defs>
+      <radialGradient id="mgSkirt" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#4b4b4f"/><stop offset=".5" stop-color="#232326"/><stop offset="1" stop-color="#0b0b0d"/></radialGradient>
+      <linearGradient id="mgCap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset=".3" stop-color="#a9abb0"/><stop offset=".52" stop-color="#e9eaec"/><stop offset=".75" stop-color="#8c8e94"/><stop offset="1" stop-color="#d6d8dc"/></linearGradient>
+    </defs></svg>
+    <div class="mg-case"><div class="mg-face">${MG_SECTIONS.map(([t, n, l]) => `<section style="--n:${n}"><h3>${t}</h3><div class="mg-g">${l.map(cell).join("")}</div></section>`).join("")}</div>
+      <div class="mg-bar"><div class="mg-lcd"><span class="mg-name"><i></i><span></span></span><span class="mg-info"></span></div>
+        ${spin("oct")}${spin("bend")}
+        ${opts("trig", [[0, "Liées", "Jeu lié : les enveloppes ne repartent qu'après un silence"], [1, "Relancées", "Chaque touche relance les enveloppes"]])}
+        ${opts("prio", [[0, "Dernière", "La dernière touche enfoncée"], [1, "Grave", "La touche la plus grave"], [2, "Aiguë", "La touche la plus aiguë"]])}</div>
+      <div class="mg-bed"><div class="mg-wh"><div class="mg-w" tabindex="0" role="slider" data-w="bend" aria-label="Molette de hauteur" title="Molette de hauteur : revient au milieu" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><i></i></div><b>Hauteur</b></div>
+        <div class="mg-wh">${knob("mod", "<i></i>", "mg-w")}<b>Mod.</b></div>
+        <div class="mg-kb" tabindex="0" role="application" aria-label="Clavier du synthé : touches de l'ordinateur, de W à la virgule et de A à I" title="À la souris, au doigt, ou au clavier de l'ordinateur une fois cliqué (deux rangées de lettres)">${keys}</div></div></div>`;
+  for (const el of qa(".mg-d,[data-mg=mod]")) { const k = el.dataset.mg; K[k] = el; gesture(el, k, () => k === "mod" ? 90 : 190); }
+  for (const b of qa("[data-sw]")) b.onclick = () => set(b.dataset.sw, +b.dataset.v);
+  for (const b of qa("[data-up]")) b.onclick = () => { const k = b.dataset.up; set(k, lim(V[k] + +b.dataset.v, MG_P[k][2], MG_P[k][3])); };
+  q(".mg-red").onclick = () => { held.clear(); lit(); push({panic: 1}); };
+
+  function show(k) {
+    const el = K[k];
+    if (el) {
+      const x = pos(k, V[k]), t = txt(k);
+      if (k === "mod") el.style.setProperty("--y", x); else { el.style.setProperty("--a", (-140 + 280 * x).toFixed(1) + "deg"); el.nextElementSibling.textContent = t; }
+      el.setAttribute("aria-valuenow", V[k]); el.setAttribute("aria-valuetext", t);
+      for (const [i, p] of qa(".i,text", el).entries()) p.classList.toggle("on", i === V[k] - MG_P[k][2]);
+    }
+    for (const b of qa(`[data-sw="${k}"]`)) b.setAttribute("aria-pressed", +b.dataset.v === V[k]);
+    for (const o of qa(`[data-o="${k}"]`)) o.textContent = txt(k);
+  }
+
+  /* clavier : la liste des touches tenues part à chaque changement, et chaque seconde (page fermée : le Pi les relâche seul) */
+  const held = new Map(), kb = q(".mg-kb");               // origine (doigt ou touche de l'ordinateur) -> note
+  let vel = 0.8, bendV = 0;
+  const lit = () => { const on = new Set([...held.values(), ...((st && st.keys) || [])]); for (const i of kb.children) i.classList.toggle("on", on.has(+i.dataset.n)); };
+  const sendKeys = () => push({keys: [...new Set(held.values())], vel, id});
+  function hold(src, n) {
+    if (held.get(src) === n || (n === undefined && !held.has(src))) return;
+    if (n === undefined) held.delete(src); else { held.delete(src); held.set(src, n); }
+    lit(); sendKeys();
+  }
+  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY); if (!el || el.parentElement !== kb) return;
+    const r = el.getBoundingClientRect(); vel = +lim(0.35 + 0.65 * (e.clientY - r.top) / r.height, 0.3, 1).toFixed(2); return +el.dataset.n; };      // plus bas sur la touche : plus fort
+  kb.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); kb.focus({preventScroll: true}); kb.setPointerCapture(e.pointerId); hold(e.pointerId, under(e)); });
+  kb.addEventListener("pointermove", e => { if (held.has(e.pointerId)) { const n = under(e); if (n !== undefined) hold(e.pointerId, n); } });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) kb.addEventListener(ev, e => hold(e.pointerId));
+  kb.addEventListener("contextmenu", e => e.preventDefault());
+  kb.addEventListener("keydown", e => { const i = MG_KEYS.indexOf(e.code); if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { vel = 0.8; hold(e.code, lo + i); } });
+  kb.addEventListener("keyup", e => hold(e.code));
+  const drop = () => { if (held.size) { held.clear(); lit(); sendKeys(); } };
+  kb.addEventListener("blur", drop);
+  window.addEventListener("blur", drop);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) drop(); });
+  setInterval(() => { if (busy) return; if (held.size) sendKeys(); if (bendV) push({bend: bendV}); }, 1000);
+
+  /* molette de hauteur : revient seule au milieu */
+  const bw = q("[data-w]");
+  let by = null;
+  const bend = x => { bendV = x; bw.style.setProperty("--y", (x + 1) / 2); bw.setAttribute("aria-valuenow", x); const t = queue[queue.length - 1]; if (t && "bend" in t) t.bend = x; else push({bend: x}); };
+  bw.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); bw.setPointerCapture(e.pointerId); by = e.clientY; });
+  bw.addEventListener("pointermove", e => { if (by !== null) bend(+lim((by - e.clientY) / 45, -1, 1).toFixed(2)); });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) bw.addEventListener(ev, () => { if (by !== null) { by = null; bend(0); } });
+  bw.addEventListener("keydown", e => { const x = {ArrowUp: 1, ArrowDown: -1}[e.key]; if (x) { e.preventDefault(); if (!e.repeat) bend(x); } });
+  for (const ev of ["keyup", "blur"]) bw.addEventListener(ev, () => bendV && bend(0));
+
+  /* préréglages : le groupe commun aux cartes ; Rec puis un numéro : y ranger les réglages en cours */
+  const pre = opt.pre;
+  function rec(on) { arm = on; clearTimeout(armT); if (on) armT = setTimeout(() => rec(false), 8000); info(); }
+  if (pre) {
+    pre.innerHTML = Array.from({length: 8}, (_, i) => `<button type="button" data-n="${i + 1}">${i + 1}</button>`).join("")
+      + `<button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>`;
+    q(".prerec", pre).onclick = () => rec(!arm);
+    for (const b of qa("[data-n]", pre)) b.onclick = () => { const n = +b.dataset.n, c = arm ? {save: n} : {preset: n}; rec(false); last = -1e9; push(c); };
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && arm) rec(false); });
+  }
+  function info() {
+    const n = st ? st.preset : 0, names = st ? st.names : [];
+    q(".mg-name i").textContent = !arm && n ? n : "";
+    q(".mg-name span").textContent = arm ? "Choisir le numéro…" : n ? names[n - 1] : "Réglage modifié";
+    q(".mg-info").textContent = st ? st.hint || st.kbd : "";
+    q(".mg-lcd").classList.toggle("warn", !!(st && st.hint));
+    q(".mg-lamp").classList.toggle("on", !!(st && st.note !== null));
+    if (!pre) return;
+    pre.classList.toggle("arm", arm);
+    q(".prerec", pre).setAttribute("aria-pressed", arm);
+    for (const b of qa("[data-n]", pre)) { const i = +b.dataset.n; b.setAttribute("aria-current", i === n); b.title = names[i - 1] ? `${i}. ${names[i - 1]}` : `Préréglage ${i}`; }
+  }
+  function update(s, mine) {                               // état du Pi : suivi sauf pendant un geste d'ici
+    st = s;
+    if (!drag && !busy && (mine || performance.now() - last > 1200)) for (const k in V) if (typeof s.v[k] === "number" && s.v[k] !== V[k]) { V[k] = s.v[k]; show(k); }
+    info(); lit();
+  }
+  for (const k in V) show(k);
+  bw.style.setProperty("--y", 0.5);
+  info();
+  return {update, push, el: K};
+}
+/* synthé, façade (js) : fin */
+const SYN = { on: false, t: 0 };
+const synMoog = Moog($("#synBox"), { pre: $("#synPre"), fail: e => toast("Synthé", e.message, "err"),
+  send: c => api("/api/synth", c).then(() => { if (!c.keys && !c.set && !("bend" in c)) synPoll(120); return null; }) });
+function synRender(p) {
+  const was = SYN.on;
+  SYN.on = !!p;
+  $("#synWeb").hidden = !p?.web_port;
+  if (p?.web_port) $("#synWeb").href = `${location.protocol}//${location.hostname}:${p.web_port}/`;
+  if (was !== SYN.on) synPoll(0);
+}
+function synPoll(ms) {
+  clearTimeout(SYN.t);
+  SYN.t = setTimeout(async () => {
+    if (!SYN.on) return;                    // relancé par synRender
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#synCard").classList.contains("folded")) try { synMoog.update(await api("/api/synth")); } catch (_) { /* plugin en cours de redémarrage */ }
+    synPoll(500);
+  }, ms);
+}
+{
+  const b = $("#synRst");
+  let t = 0;
+  const arm = on => { clearTimeout(t); b.classList.toggle("arm", on); if (on) t = setTimeout(() => arm(false), 3000); };
+  b.onclick = () => { if (!b.classList.contains("arm")) return arm(true); arm(false); synMoog.push({ reset: 1 }); };
+}
+
 /* ---------- mixage (plugin) : quatre voies (sources A, B et C de la zone, sirène), leurs départs vers les effets, un retour par effet */
 const MXR_OFF = -40, MXR_MAX = 6;                       // fader tout en bas : fermé
 const MXR_CH = [
@@ -3111,7 +3445,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");
@@ -3121,7 +3455,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data);
+    chipRender(C.siren?.status?.data); synRender(C.synth);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }

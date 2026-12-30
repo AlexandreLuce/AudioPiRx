@@ -1,56 +1,22 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "author": "AudioPiRx",
   "category": "control",
   "description": "Un contrôleur MIDI USB pilote les zones (volume, sourdine, sources et niveaux), les égaliseurs, les deux filtres (balayage DJ, kills), le délai, l'écho, la réverbération et le mixage, joue la sirène dub et les sons 8 bits, rappelle les préréglages. Profils prêts : Akai MPK mini et APC mini, Novation Launch Control XL et Launchkey Mini, Korg nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, Mackie Control ; voyants, moteurs et écran suivis. Les autres s'associent par apprentissage.",
-  "exec": [
-    "python3",
-    "main.py"
-  ],
-  "groups": [
-    "audio"
-  ],
-  "api": [
-    "eq",
-    "plugins",
-    "zones"
-  ],
+  "api": ["eq", "plugins", "zones"],
+  "exec": ["python3", "main.py"],
+  "groups": ["audio"],
   "web_port": "WEB_PORT",
   "settings": [
-    {
-      "key": "DEVICE",
-      "label": "Contrôleur MIDI",
-      "type": "text",
-      "default": "auto",
-      "help": "auto : le premier branché (un contrôleur connu en priorité) ; sinon une partie de son nom, par exemple nanoKONTROL"
-    },
-    {
-      "key": "KNOB_MODE",
-      "label": "Boutons rotatifs",
-      "type": "select",
-      "default": "direct",
-      "options": [
-        [
-          "direct",
-          "Direct : le réglage suit le bouton"
-        ],
-        [
-          "pickup",
-          "Rattrapage : le bouton agit quand il passe par la valeur actuelle"
-        ]
-      ],
-      "help": "Rattrapage : pas de saut quand le réglage a été changé ailleurs (page web, appli)"
-    },
-    {
-      "key": "WEB_PORT",
-      "label": "Port de la page de configuration",
-      "type": "number",
-      "min": 1024,
-      "max": 65535,
-      "step": 1,
-      "default": 8942
-    }
+    {"key": "DEVICE", "label": "Contrôleur MIDI", "type": "text", "default": "auto",
+     "help": "auto : le premier branché (un contrôleur connu en priorité) ; sinon une partie de son nom, par exemple nanoKONTROL"},
+    {"key": "KNOB_MODE", "label": "Boutons rotatifs", "type": "select", "default": "direct",
+     "options": [["direct", "Direct : le réglage suit le bouton"],
+                 ["pickup", "Rattrapage : le bouton agit quand il passe par la valeur actuelle"]],
+     "help": "Rattrapage : pas de saut quand le réglage a été changé ailleurs (page web, appli)"},
+    {"key": "WEB_PORT", "label": "Port de la page de configuration", "type": "number", "min": 1024,
+     "max": 65535, "step": 1, "default": 8942}
   ]
 }

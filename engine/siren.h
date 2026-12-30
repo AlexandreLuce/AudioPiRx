@@ -67,6 +67,7 @@ typedef struct {
     int    act;             /* en calcul : sirène ou son 8 bits */
     int    osc;             /* sirène en calcul : déclenchée, ou relâchement pas fini */
     chp_t  chp;             /* son 8 bits */
+    const double *ext;      /* synthé (plugin « Synthé », synth.h) : la suite de sa période, NULL s'il se tait */
     double env;             /* enveloppe, 0 à 1 */
     double ph, lph;         /* phases de l'oscillateur et de la modulation, 0 à 1 */
     double sw;              /* glissé en cours, demi-tons */
@@ -75,8 +76,8 @@ typedef struct {
     svf_t  tc;
 } sir_t;
 
-/* Sirène déclenchée, relâchement pas fini, ou son 8 bits en cours. */
-static inline int sir_want(const sir_t *s, const eq_t *t) { return s->act || (s->gate && t->sir_on); }
+/* Sirène déclenchée, relâchement pas fini, son 8 bits en cours, ou synthé qui sonne. */
+static inline int sir_want(const sir_t *s, const eq_t *t) { return s->act || s->ext || (s->gate && t->sir_on); }
 
 static inline double sir_lfo_at(int shape, double p)
 {
@@ -319,12 +320,21 @@ static inline int sir_osc(sir_t *s, const eq_t *t, double fs, double *y0, double
     return 1;
 }
 
-/* Sirène et son 8 bits, ajoutés aux deux voies (n trames). Renvoie 1 si l'un des deux a sonné pendant ce bloc. */
+/* Sirène, son 8 bits et synthé, ajoutés aux deux voies (n trames). Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
 static inline int sir_block(sir_t *s, const eq_t *t, double fs, double *y0, double *y1, int n)
 {
     int on = sir_osc(s, t, fs, y0, y1, n);
     if (s->chp.act) {
         chp_block(&s->chp, t, fs, y0, y1, n);
+        on = 1;
+    }
+    if (s->ext) {
+        int i;
+        for (i = 0; i < n; i++) {
+            y0[i] += s->ext[i];
+            y1[i] += s->ext[i];
+        }
+        s->ext += n;
         on = 1;
     }
     s->act = s->osc || s->chp.act;

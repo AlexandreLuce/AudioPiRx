@@ -251,7 +251,7 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
             "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"]),
             "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
-CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren", "mixer")    # plugins qui ont une carte dans la console
+CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren", "synth", "mixer")    # plugins qui ont une carte dans la console
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"   # image de plugin : ni script ni lien
 
 
@@ -1031,6 +1031,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {k: plugins.running(k) for k in CONSOLE})
             if path == "/api/siren":
                 return self.send(200, SIREN.state())
+            if path == "/api/synth":           # carte du synthé (plugin) : son état, tel qu'il le publie
+                st = plugins.synth_state()
+                return self.send(200 if st else 409, st or {"error": "plugin « Synthé » non activé"})
             if path == "/api/plugins/image":
                 try:
                     svg = read_file(plugins.image_path(query.get("id", "")))
@@ -1137,6 +1140,14 @@ class H(BaseHTTPRequestHandler):
                 if body.get("gate") not in (0, 1):                      # True == 1, False == 0
                     return self.send(400, {"error": "gate : 0 ou 1"})
                 return self.send(200, SIREN.set(int(body["gate"]), body.get("mode", "hold")))
+            if self.path == "/api/synth":      # réglages, touches, préréglages : voir command() dans plugins/synth/main.py
+                if len(json.dumps(body)) > 3000:                        # un datagramme par commande
+                    return self.send(400, {"error": "commande trop longue"})
+                try:
+                    plugins.synth_send(body)
+                except OSError:
+                    return self.send(409, {"error": "plugin « Synthé » non activé"})
+                return self.send(200, {"ok": True})
             if self.path == "/api/sendspin":
                 cmd, sid = body.get("cmd"), body.get("id", "sendspin")
                 if cmd not in SENDSPIN_CMDS or sid not in SENDSPINS:
