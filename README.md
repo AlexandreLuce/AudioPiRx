@@ -288,6 +288,9 @@ en VBAN direct, environ 15 ms de bout en bout dans AudioPiRx.
 
 ## Plugins
 
+Les plugins fournis et leur kit sont communs avec AudioPiTx et se modifient dans
+[AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins) ; ceux de `plugins/` en sont générés, ne pas les changer ici.
+
 Onglet Plugins de la page : installation depuis le catalogue (fourni avec AudioPiRx) ou depuis une archive ZIP.
 Une archive venue d'une adresse est d'abord examinée sans rien installer : nom, version, droits demandés, paquets
 Debian et dépendances Python, empreinte SHA-256 ; elle n'est installée (ces octets-là) qu'après confirmation. Les

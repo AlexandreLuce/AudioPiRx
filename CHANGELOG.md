@@ -16,6 +16,13 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Corrections
 
+- **Alerte de signal 1.0.3** : un appel raté (réseau coupé, serveur qui redémarre) est refait au bout de 5 s, puis de plus en
+  plus tard ; il était perdu, et l'ampli restait allumé ou éteint.
+- **Télécommande infrarouge 1.1.3** : une commande gardée par le broker MQTT n'est plus rejouée à chaque reconnexion.
+- **Surface MIDI 2.5.1** : la carte SD n'est plus réécrite à chaque note d'un clavier de plus de 64 touches ; la page signale
+  un plugin injoignable.
+- **Plugins et kit communs avec AudioPiTx** : ils viennent d'[AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), avec les
+  mêmes numéros de version dans les deux projets.
 - **Matrice de sortie** : la colonne « Niveau » montre de nouveau le niveau de chaque voie (style perdu depuis la 0.3.0).
 - **Vumètres** : plus de filet coloré d'un pixel sur le bord de certaines barres (console, égaliseurs, mixage).
 - **Zones affichées** : la pastille d'une zone cite aussi sa troisième source.

@@ -7,6 +7,10 @@ Objectif : la **version 1.0**, prête pour la production, quand cette liste sera
 essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.4.0**,
 préversion).
 
+Ce dépôt est dédié au **cœur d'AudioPiRx** : moteur, lecteurs, VBAN, page web, installateur. Les plugins et leur SDK se
+modifient dans [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), source commune avec AudioPiTx, qui les dépose
+ensuite dans `plugins/`.
+
 ## Où en est le projet (0.3.0)
 
 Essayé sur un **Raspberry Pi 3 B** (Debian 13 trixie 64 bits, Wi-Fi seul) avec un **DAC USB 16 bits** :
@@ -39,11 +43,12 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **6. Spotify Connect (librespot)**
 - [ ] **7. Rééchantillonneur fin pour VBAN direct** (fait : glissements d'une trame ; reste : flux à une autre fréquence)
 - [ ] **8. DAC 8 voies et cartes USB multicanal** (fait : cartes courantes et détection, onglet Sortie)
-- [ ] **9. Relecture des plugins repris d'AudioPiTx** (fait : sirène, délai, filtre double, égaliseur automatique, MIDI)
-- [ ] **10. Plugins propres au récepteur** (relais d'ampli, enregistreur ; MIDI fait)
+- [ ] **9. Relecture des plugins repris d'AudioPiTx** (dans AP-Plugins ; fait : sirène, délai, filtre double, égaliseur automatique, MIDI)
+- [ ] **10. Plugins propres au récepteur** (dans AP-Plugins ; relais d'ampli, enregistreur ; MIDI fait)
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
 - [ ] **12. Wiki de documentation**
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
+- [ ] **14. Raccordement à AP-Plugins** (préparé là-bas, pas encore appliqué ici)
 
 ---
 
@@ -158,14 +163,19 @@ Fait : Pi 3 B, DAC USB 16 bits, une zone, Wi-Fi (voir « Où en est le projet »
 - voyant BitPerfect : comparaison au bit près de la sortie (boucle numérique ou carte S/PDIF) ;
 - charge du processeur, matrice 8 voies en LR8 sur un Pi Zero 2 W (mesuré sur Pi 3 B, 23/12/2026 : moteur 4 % d'un
   cœur au repos comme en lecture, lecteur Sendspin 0,9 % au repos au lieu de 5,9 %, Pi entier 2,5 à 3,2 %) ;
-- surface MIDI avec de vrais contrôleurs.
+- surface MIDI avec de vrais contrôleurs : Akai MPK mini mk2 configuré le 30/12/2026 (potards 1 à 4 : départs et retours,
+  5 à 8 : sirène ; sirène sur le pad 4 de la banque B), essayé par messages simulés seulement ; reste à le jouer en vrai.
 
 ## 3. Réglage du rattrapage d'horloge et de la latence
 
 Mesuré sur le Pi 3 B le 29/12/2026 (carte I2S et DAC USB) : tampon de 8 ms (384 / 128) sans xrun sous charge, période la
 plus longue à 63 % ; 256 / 64 à 110 % et 192 / 64 à 112 % sous charge, donc 384 / 128 reste le minimum conseillé. Au
 départ d'une source en direct, la réserve se centre en 5 s environ (glissements inaudibles), puis le son passe au bit
-près entre deux rattrapages. À faire :
+près entre deux rattrapages.
+
+Mesuré le 30/12/2026 sur un Pi 3 B (carte I2S, 96 kHz) : sources lues au dernier moment, retard dans la carte de 5,3 ms en
+768 / 256 (21,2 ms avant, en 2048 / 512) ; trois lecteurs Sendspin mélangés, écho et réverbération : 0 xrun en 30 s. À faire :
+- écoute longue (24 h) à 96 kHz avec ce tampon de 768 / 256, pour confirmer l'absence de craquements ;
 - sens et pas du réglage « PCM Rate Shift 100000 » de snd-aloop, numéro du périphérique du réglage (0 ou 1) ;
 - coefficients du régulateur PI : temps de calage, stabilité de la réserve sur 24 h ;
 - `snd-aloop timer_source` sur la carte du DAC : réserve du Loopback plus petite (le minuteur suit le DAC, plus de
@@ -186,9 +196,9 @@ Fait : lecteur `sendspin/audiopirx_sendspin.py` (aiosendspin, rôle player), PCM
 juste à temps dans `/run/audiopirx-sendspin/audio` lu directement par le moteur, volume et sourdine de Music
 Assistant, appairage depuis l'onglet Statut ; joué depuis Music Assistant sur le Pi 3. Trois lecteurs (un service
 chacun, sources `sendspin`, `sendspin2`, `sendspin3`), mélangés sur A, B et C d'une zone ; bouton lecture / pause de
-chaque tranche (rôle controller). Vérifié par les tests (CI) ; pas encore sur un Pi avec Music Assistant. À faire :
-essai des trois lecteurs et du bouton lecture / pause avec Music Assistant, charge de trois lecteurs sur un Pi 3,
-synchronisation avec d'autres lecteurs Sendspin, FLAC si le réseau est faible.
+chaque tranche (rôle controller). Essayé le 30/12/2026 sur un Pi 3 B avec Music Assistant : trois lecteurs ensemble à
+96 kHz, lecture et pause, charge du moteur de 21 %. À faire : synchronisation avec d'autres lecteurs Sendspin, FLAC si le
+réseau est faible.
 
 ## 6. Spotify Connect (librespot)
 
@@ -242,3 +252,8 @@ jouent les zones :
   à la fois (ou mélange de plusieurs) ;
 - touches de pré-écoute sur la surface MIDI (plugin `midi`) ;
 - retard de la sortie de pré-écoute par rapport aux zones, si elle n'est pas sur la carte du DAC (deux horloges).
+
+## 14. Raccordement à AP-Plugins
+
+Suivre « Raccorder un projet » du README d'AP-Plugins : état des plugins, dépôt dans `plugins/`, correctif
+`integration/AudioPiRx.patch` (contrôle qui signale un plugin modifié ici), `release.json`, puis les essais.

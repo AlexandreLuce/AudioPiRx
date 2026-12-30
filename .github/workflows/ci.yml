@@ -47,6 +47,8 @@ jobs:
         run: python3 tests/test_upgrade.py
       - name: Python (page web, plugins, agent Bluetooth, lecteur Sendspin)
         run: python3 -m py_compile web/*.py plugins/*/*.py engine/*.py bluetooth/*.py sendspin/*.py
+      - name: Plugins identiques à ceux déposés par AP-Plugins
+        run: python3 tests/test_ap_plugins.py
       - name: Manifestes des plugins
         run: for f in plugins/*/plugin.json plugins/*/codes.json; do [ -f "$f" ] && python3 -m json.tool "$f" > /dev/null || exit 1; done
       - name: Scripts shell
