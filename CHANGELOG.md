@@ -12,9 +12,10 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   `SENDSPIN_NAME`, `SENDSPIN2_NAME`, `SENDSPIN3_NAME`), et chaque lecteur est une source (Sendspin 1, 2, 3) : une zone
   les mélange sur ses sources A, B et C, comme trois platines. Le lecteur d'avant devient le lecteur 1 et garde son
   nom, son appairage et ses réglages ; les lecteurs 2 et 3 démarrent à la mise à jour (à arrêter dans l'onglet Statut
-  s'ils ne servent pas). Lecteur Sendspin 1.4.0.
+  s'ils ne servent pas).
 - **Lecture / pause** : dans la Console, la tranche d'une source Sendspin a un bouton qui lance ou met en pause la file
-  de son lecteur dans Music Assistant.
+  de son lecteur dans Music Assistant. Le lecteur voit la demande en 50 ms et publie le changement aussitôt : le bouton suit en
+  0,2 s environ (mesuré sur un Pi 3 : 165 ms, contre 1,2 s en attendant le relevé de la seconde). Lecteur Sendspin 1.4.1.
 - **Limiteur zone par zone** : l'interrupteur « Limiteur » est dans la carte de chaque zone, à côté de « Traitements »,
   et agit que les traitements de la zone soient en service ou non (`ZONEz_LIM`). L'ancien bouton commun est repris :
   les zones traitées gardent leur limiteur. Surface MIDI : une touche « limiteur » par zone.

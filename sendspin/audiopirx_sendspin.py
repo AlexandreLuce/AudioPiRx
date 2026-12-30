@@ -55,7 +55,7 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 NPLAYERS = 3
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 LEVEL = "/dev/shm/audiopirx-level"
@@ -265,6 +265,7 @@ class Player:
         self.inst = instance(index, conf)
         self.src = self.inst["src"]
         self.name, self.port, self.state_dir = self.inst["name"], self.inst["port"], self.inst["state_dir"]
+        self.fresh = False                # état changé : à publier sans attendre la seconde
         self.playback = None              # état du groupe dans Music Assistant : "playing", "stopped" ; None : inconnu
         self.controls = ()                # commandes que le serveur accepte de ce lecteur (rôle controller)
         self.unpaired = conf.get("SENDSPIN_UNPAIRED", "1") != "0"
@@ -465,7 +466,9 @@ class Player:
     def _on_group(self, payload):
         st = getattr(payload, "playback_state", None)
         if st is not None:
-            self.playback = getattr(st, "value", st)
+            new = getattr(st, "value", st)
+            self.fresh |= new != self.playback    # lecture ou pause : état publié tout de suite, la page suit
+            self.playback = new
 
     def _on_controller(self, payload):
         ctl = getattr(payload, "controller", None)
@@ -690,9 +693,10 @@ class Player:
                 write_atomic(status_path, json.dumps(st))
             except OSError:
                 pass
-            for _ in range(4):                  # état chaque seconde ; demande de la page vue en 250 ms
-                await asyncio.sleep(0.25)
-                if cmd_sig(cmd_path) not in (seen, None):
+            self.fresh = False
+            for _ in range(20):                 # état chaque seconde ; demande de la page ou changement vus en 50 ms
+                await asyncio.sleep(0.05)
+                if self.fresh or cmd_sig(cmd_path) not in (seen, None):
                     break
 
 

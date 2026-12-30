@@ -2079,7 +2079,7 @@ function buildMix() {
     c.querySelectorAll("[data-pp]").forEach(el => el.onclick = async () => {      // lecture / pause du lecteur, dans Music Assistant
       el.disabled = true;
       try { await api("/api/sendspin", { cmd: "toggle", id: el.dataset.pp }); } catch (err) { toast("Music Assistant", err.message, "err"); }
-      setTimeout(poll, 700);
+      setTimeout(poll, 200); setTimeout(poll, 700);
     });
     c.querySelector("[data-eqz]").onclick = () => setDsp({ [k + "eq"]: DSP[k + "eq"] ? 0 : 1 });
     c.querySelector("[data-limz]").onclick = () => setDsp({ [k + "lim"]: DSP[k + "lim"] ? 0 : 1 });
