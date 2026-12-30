@@ -36,8 +36,8 @@
  *   dans le moteur, la sortie reste identique au son reçu au bit près (stéréo, une zone, 0 dB).
  * - Réglages lus en direct (toutes les 10 ms) : sortie (/run/audiopirx-web/dsp, sinon /etc/default/audiopirx-dsp) et
  *   égaliseurs (/run/audiopirx-web/eq, sinon /etc/default/audiopirx-eq), écrits par la page web. Les égaliseurs
- *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) : relu à
- *   chaque période.
+ *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) et de ses sons
+ *   8 bits (/run/audiopirx-web/chip) : relu à chaque période.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
  *   et le son de la zone 1 après les égaliseurs dans le flux audio commun (/run/audiopirx/audio).
  *
@@ -82,6 +82,7 @@
 #define EQ_LIVE     CTL_DIR "/eq"
 #define EQ_SAVED    "/etc/default/audiopirx-eq"
 #define SIR_FILE    CTL_DIR "/siren"                  /* déclenchement de la sirène, jamais enregistré */
+#define CHP_FILE    CTL_DIR "/chip"                   /* son 8 bits demandé, de même */
 #define LEVEL_FILE  "/dev/shm/audiopirx-level"
 #define SOUND_DB    (-70.0)                            /* au-dessus : la source a du son */
 #define HOLD_MS     5000                               /* silence toléré avant de lâcher une source */
@@ -915,6 +916,55 @@ static int sir_poll(sirwatch_t *w, const char *path)
     return 1;
 }
 
+/* Son 8 bits demandé ? Fichier « <instant de la demande> », « <instant> <échéance> » (son maintenu jusque-là) ou « 0 »
+ * (arrêt), écrit par la page web ; ns, CLOCK_MONOTONIC. Un son se joue tout de suite : une demande de plus d'une seconde
+ * (moteur ou plugin qui vient de démarrer) est ignorée, sauf maintenue et pas encore échue, comme pour la sirène.
+ * Renvoie CHP_ONCE, CHP_HELD ou CHP_STOP une seule fois par demande (CHP_STOP aussi à l'échéance), sinon 0. */
+#define CHP_FRESH_NS 1000000000LL
+static int chp_expired(sirwatch_t *w, long long now)
+{
+    if (!w->flag || now < w->deadline)
+        return 0;
+    w->flag = 0;
+    return CHP_STOP;
+}
+
+static int chp_poll(sirwatch_t *w, const char *path)
+{
+    struct stat st;
+    struct timespec now;
+    char buf[64];
+    long long t = 0, dl = 0, ns, age;
+    int len, held = w->flag;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    ns = (long long)now.tv_sec * 1000000000LL + now.tv_nsec;
+    if (stat(path, &st) != 0) {
+        w->seen = w->flag = 0;
+        return held ? CHP_STOP : 0;
+    }
+    if (w->seen && st.st_ino == w->st.st_ino && st.st_size == w->st.st_size && st.st_mtim.tv_sec == w->st.st_mtim.tv_sec
+        && st.st_mtim.tv_nsec == w->st.st_mtim.tv_nsec)
+        return chp_expired(w, ns);
+    len = sir_read(path, buf, sizeof buf, &st);
+    w->seen = 1;
+    w->st = st;
+    w->flag = 0;
+    buf[len > 0 ? len : 0] = 0;
+    if (sscanf(buf, "%lld %lld", &t, &dl) < 1 || t < 0)
+        return held ? CHP_STOP : 0;                  /* illisible : un son maintenu ne doit pas rester sans fin */
+    if (t == 0)
+        return CHP_STOP;
+    age = ns - t;
+    if (age > -CHP_FRESH_NS && dl > ns) {
+        w->flag = 1;
+        w->deadline = dl;
+        return CHP_HELD;
+    }
+    if (age > -CHP_FRESH_NS && age < CHP_FRESH_NS && dl <= 0)
+        return CHP_ONCE;
+    return held ? CHP_STOP : 0;
+}
+
 /* ------------------------------------------------------------------ Sortie DAC */
 
 /* 16 et 24 bits : au bit près si le son y tient déjà, sinon tramage triangulaire (dsp.h). */
@@ -1212,7 +1262,7 @@ static int json_meter(char *o, size_t len, const meter_t *m, int n, unsigned lon
 /* Plus forte réduction du limiteur d'une zone depuis le dernier relevé, dB. */
 static double lim_db(const eqp_t *p) { return p->lim_gr > 0.0 ? -20.0 * log10(fmax(1.0 - p->lim_gr, 1e-6)) : 0.0; }
 
-static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, eqp_t *eqp, const mixz_t *mg,
+static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, const mixz_t *mg,
                         const outcfg_t *oc, unsigned rate,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
@@ -1229,7 +1279,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
 
     for (z = 0; z < NZ; z++)
         sact |= eqp[z].sir.act;
-    if (eq_json(eqg, eqp[0].sir.gate, sact, eqs, sizeof eqs) < 0)
+    if (eq_json(eqg, eqp[0].sir.gate, sact, held, eqs, sizeof eqs) < 0)
         strcpy(eqs, "null");
     for (i = 0; i < NSRC && sl >= 0 && sl < (int)sizeof srcs; i++) {
         src_t *s = &S->s[i];
@@ -1355,10 +1405,10 @@ int main(int argc, char **argv)
     eq_t e0;
     outcfg_t oc;
     watch_t wd = { 0 }, we = { 0 };
-    sirwatch_t wsir = { 0 };
+    sirwatch_t wsir = { 0 }, wchp = { 0 };
     stats_t st;
     bus_t bus;
-    int bus_ok, opt, i, z, nz_run = 1, gate, own;
+    int bus_ok, opt, i, z, nz_run = 1, gate, ask, held, own;
     int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX];
     void *dacbuf;
     uint32_t rng = 22222;
@@ -1490,8 +1540,12 @@ int main(int argc, char **argv)
             ipoll = (ipoll + 1) % NSRC;
         }
 
-        /* Toutes les 10 ms, ou dès qu'une source part ou s'arrête : réglages, source de chaque zone */
-        if (kick || t - t_poll >= SET_MS) {
+        ask = eq_cur.sir_on ? chp_poll(&wchp, CHP_FILE) : 0;
+        held = eq_cur.sir_on && wchp.flag;
+
+        /* Toutes les 10 ms, dès qu'une source part ou s'arrête, ou pour un son 8 bits (ses réglages viennent d'être écrits,
+         * juste avant la demande) : réglages, source de chaque zone */
+        if (kick || ask > 0 || t - t_poll >= SET_MS) {
             int next[NZ], mnext[NZ][NMX], eq_changed = 0, j, q;
             t_poll = t;
             kick = 0;
@@ -1658,6 +1712,7 @@ int main(int argc, char **argv)
                 kick = 1;
             meter(&st.in[z], zbuf[z], period, 2, 0, 2);
             eqp[z].sir.gate = gate;
+            chp_sync(&eqp[z].sir, &eqp[z].tgt, rate, ask, held);
             j = eq_process(&eqp[z], zbuf[z], period);
             bp &= !j;
             if (z == 0 && j && S.active[0] < 0 && S.mixact[0][0] < 0 && S.mixact[0][1] < 0)
@@ -1740,7 +1795,7 @@ int main(int argc, char **argv)
 
         if (t - t_level >= 50) {
             t_level = t;
-            write_level(&S, &st, &d, &eq_cur, eqp, mg, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
+            write_level(&S, &st, &d, &eq_cur, held, eqp, mg, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
         }
     }
 

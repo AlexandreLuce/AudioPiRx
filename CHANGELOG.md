@@ -18,6 +18,11 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Limiteur zone par zone** : l'interrupteur « Limiteur » est dans la carte de chaque zone, à côté de « Traitements »,
   et agit que les traitements de la zone soient en service ou non (`ZONEz_LIM`). L'ancien bouton commun est repris :
   les zones traitées gardent leur limiteur. Surface MIDI : une touche « limiteur » par zone.
+- **Sons 8 bits** dans le plugin « Sirène dub » (1.2.0), le même que celui d'AudioPiTx : huit touches jouent des sons de
+  jeu vidéo (pièce, saut, laser, explosion…), une fois ou maintenus (« Maintenir », 10 min au plus). Onde, hauteur,
+  glissé, motif, vitesse, durée et tenue se règlent, et chaque son modifié s'enregistre dans sa touche. Le moteur les
+  joue avec la sirène, donc aussi dans le délai et l'écho, dans les zones dont les traitements sont en service
+  (`CHP_*`).
 - **Plugins Alerte de signal 1.0.2 et WLED 1.0.3**, alignés sur ceux d'AudioPiTx : une adresse sans `http://` est
   refusée avec un message clair, l'adresse (souvent porteuse d'un jeton) n'est plus écrite au journal ; WLED n'écoute que
   son groupe et supporte la réponse inattendue d'un module.

@@ -177,12 +177,18 @@ CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sir
 def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
-    sent, siren = [], []
+    sent, siren, chip = [], [], []
     pre = {"preset": 1, **{f"p{i}": f"Essai {i}" for i in range(1, 6)}}
-    page.route("**/api/console", lambda r: r.fulfill(json={k: {"status": {"data": pre}} for k in CARDS}))
+    snd = {f"s{i}": f"{n}|wave={i % 6},pitch={200 * i},slide={5 * i - 20},seq={i - 1},rate=14,len={150 * i},hold=40"
+           for i, n in enumerate(("Pièce", "Saut", "Laser", "Explosion", "Bonus", "Victoire", "Alarme", "Mon son 8"), 1)}
+    page.route("**/api/console", lambda r: r.fulfill(json={k: {"status": {"data": {**pre, **(snd if k == "siren" else {})}}} for k in CARDS}))
 
     def on_siren(route):
         b = route.request.post_data_json
+        if "chip" in b:                                            # son 8 bits : réglages du son renvoyés, comme le serveur
+            chip.append((b["chip"], b.get("mode")))
+            route.fulfill(json={"chp_sel": b["chip"], "chp_pitch": 200 * b["chip"]} if b["chip"] else {})
+            return
         siren.append((time.monotonic(), b.get("gate"), b.get("mode")))
         route.fulfill(json={"gate": bool(b.get("gate")), "mode": b.get("mode") if b.get("gate") else None, "left": 2})
     page.route("**/api/siren", on_siren)
@@ -192,6 +198,8 @@ def console(page, errs, width):
     errs.clear()
     page.click('button[data-tab="mix"]')
     page.wait_for_selector("#sirCard", state="visible", timeout=8000)
+    page.wait_for_selector('.chpad[data-chip="8"]', state="visible", timeout=8000)
+    page.click("#chipEdit")                                        # réglages du son 8 bits dépliés : mesurés avec le reste
     page.wait_for_timeout(600)
     real = [e for e in errs if "Failed to load resource" not in e]
     text = page.locator("#tab-mix").inner_text()
@@ -203,6 +211,12 @@ def console(page, errs, width):
           + (f", à l'écran : {bad}" if bad else "") + (f", erreurs : {real[:3]}" if real else ""))
     over = page.evaluate(OVERFLOW)
     check(not over, f"console complète ({width} px) : rien ne dépasse en largeur" + (f" ({'; '.join(over[:4])})" if over else ""))
+    if SHOTS:
+        page.locator("#sirCard").screenshot(path=os.path.join(SHOTS, f"{width}-sirene.png"))
+    cut = page.evaluate("""() => $$("#sirCard .chpad").filter(b => { const s = b.querySelector("span"), d = b.querySelector("path").getAttribute("d");
+        return s.scrollWidth > s.clientWidth + 1 || !d || /NaN|undefined/.test(d); }).map(b => b.textContent)""")
+    check(page.locator(".chpad").count() == 8 and not cut, f"sons 8 bits ({width} px) : huit touches, nom entier et forme dessinée"
+          + (f" ({cut})" if cut else ""))
     if width != 1280:
         return
     a = page.evaluate(A11Y, "#tab-mix")
@@ -276,6 +290,21 @@ def console(page, errs, width):
     g = [(s, m) for _, s, m in siren]
     check(g[0] == (1, "hold") and g.count((1, "hold")) == 2 and g[-1][0] == 0 and siren[0][0] - t0 < 0.25,
           f"sirène : tenue, renouvelée, relâchée ({len(g)} demandes)")
+    lit = lambda: page.evaluate("""() => [$("#chipHold").getAttribute("aria-checked"),
+        $$('.chpad[aria-pressed="true"]').map(b => b.dataset.chip).join()]""")                             # noqa: E731
+    page.click('.chpad[data-chip="2"]')                            # sons 8 bits : joué, maintenu, remplacé, arrêté
+    page.wait_for_timeout(300)
+    seen = [lit() + page.evaluate("() => [EQV.chp_sel, EQV.chp_pitch]")]
+    for sel in ("#chipHold", '.chpad[data-chip="4"]', '.chpad[data-chip="4"]'):
+        page.click(sel)
+        page.wait_for_timeout(300)
+        seen.append(lit())
+    check(chip == [(2, "once"), (0, "latch"), (4, "latch"), (0, "stop")]
+          and seen == [["false", "", 2, 400], ["true", "2"], ["true", "4"], ["false", ""]],
+          f"sons 8 bits : joué, maintenu, remplacé, arrêté ({chip}, {seen})")
+    page.evaluate("() => setEq({ chp_pitch: 1000, chp_seq: 4 })")
+    page.wait_for_timeout(300)
+    check(eq()["chp_pitch"] == 1000 and page.locator("#chipSave").is_enabled(), "son 8 bits modifié : envoyé, bouton d'enregistrement actif")
     led = page.locator('#mz1 [data-sat]')                          # LED de saturation de la zone 1, éteinte au départ
     zi, seen = LEVEL["zones"][0], []
     seen.append((led.get_attribute("data-s") or "", led.locator("i.on, i.hold").count()))

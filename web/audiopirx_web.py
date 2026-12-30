@@ -201,19 +201,32 @@ EQ["sir_attack"] = ("SIR_ATTACK", 1, 2000, 5.0)
 EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
 EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
 EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
+# Sons 8 bits (même plugin), réglages du son en cours : onde (0, 1, 2 impulsion 12,5, 25, 50 % ; 3 triangle ; 4 bruit ; 5 bruit
+# métallique), hauteur de départ (Hz), glissé jusqu'à la fin (demi-tons), motif (0 à 7) et sa vitesse (notes par seconde), durée
+# (ms), tenue avant la descente (%) ; niveau (dBFS) commun à tous ; numéro du son choisi (0 : aucun). Joués par /api/siren
+EQ["chp_wave"] = ("CHP_WAVE", 0, 5, 2)
+EQ["chp_pitch"] = ("CHP_PITCH", 30, 5000, 880.0)
+EQ["chp_slide"] = ("CHP_SLIDE", -48, 48, 0.0)
+EQ["chp_seq"] = ("CHP_SEQ", 0, 7, 1)
+EQ["chp_rate"] = ("CHP_RATE", 1, 40, 14.0)
+EQ["chp_len"] = ("CHP_LEN", 20, 3000, 450.0)
+EQ["chp_hold"] = ("CHP_HOLD", 0, 100, 15.0)
+EQ["chp_level"] = ("CHP_LEVEL", -60, -3, -18.0)
+EQ["chp_sel"] = ("CHP_SEL", 0, 8, 1)
+CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_len", "chp_hold")   # gardés pour chaque son
 # Limiteur : dernier traitement de chaque zone, réglé zone par zone (zoneN_lim, plus haut). Éteint, il protège quand même
 # le son traité (-0,1 dBFS) ; allumé, il agit sur tous les sons de la zone, à -1 dBFS (1,3 ms de retard). LIM_ON : ancien
 # limiteur commun à toutes les zones traitées, gardé pour reprendre les réglages d'avant (read_dsp)
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
-EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel"}   # valeurs entières (choix)
 EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # d'après les plugins, jamais pris d'une requête
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
             "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
-            "siren": ("sir_on", [k for k in EQ if k.startswith("sir_") and k != "sir_on"])}
+            "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"])}
 CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren")    # plugins qui ont une carte dans la console
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"   # image de plugin : ni script ni lien
 
@@ -342,10 +355,12 @@ class Store:
     def text(self, values):
         return self.header + "".join(f"{self.table[k][0]}={values[k]}\n" for k in self.table)
 
-    def set(self, values):
+    def set(self, values, save=True):
         with self.lock:
             os.makedirs(os.path.dirname(self.live), exist_ok=True)
             write_atomic(self.live, self.text(values))
+            if not save:                    # son 8 bits joué : enregistré seulement avec le prochain vrai réglage
+                return
             if self.timer:
                 self.timer.cancel()
             self.timer = threading.Timer(2.0, self.flush)
@@ -437,8 +452,8 @@ def dsp_sync():
         if new != eq:
             EQSTORE.set(eq_clean(new))
             EQSTORE.flush()
-        if not new.get("sir_on") and SIREN.state()["gate"]:
-            SIREN.set(0)
+        if not new.get("sir_on"):
+            SIREN.quiet()
 
 
 class Siren:
@@ -448,6 +463,7 @@ class Siren:
     HOLD_S = 2.5
     LATCH_S = 600
     PATH = os.path.join(RUN, "siren")
+    CHIP = os.path.join(RUN, "chip")
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -458,7 +474,7 @@ class Siren:
             left = self.until - time.monotonic() if self.mode else 0.0
             if left <= 0:
                 self.mode = None
-            return {"gate": bool(self.mode), "mode": self.mode, "left": round(max(0.0, left), 1)}
+            return {"gate": bool(self.mode), "mode": self.mode, "left": round(max(0.0, left), 1), "chip": self.chip_held()}
 
     def set(self, gate, mode="hold"):
         with self.lock:
@@ -475,8 +491,52 @@ class Siren:
     def toggle(self):
         return self.set(0) if self.state()["gate"] else self.set(1, "latch")
 
+    def quiet(self):
+        """Plus rien ne sonne : plugin désactivé, ou page redémarrée."""
+        self.set(0)
+        if os.path.exists(self.CHIP):
+            write_atomic(self.CHIP, "0\n")
+
+    def chip_held(self):
+        """Un son 8 bits est-il maintenu ? D'après la dernière demande, écrite pour le moteur."""
+        try:
+            return int((read_file(self.CHIP) or "").split()[1]) > time.monotonic_ns()
+        except (IndexError, ValueError):
+            return False
+
+    def chip(self, n, mode="once"):
+        """Joue un son 8 bits : n de 1 à 8, son mémorisé par le plugin, qui devient le son en cours ; 0, le son en cours.
+        mode : « once », une fois ; « latch », maintenu (rejoué sans fin, LATCH_S s au plus) ; « toggle », maintenu, ou arrêté
+        s'il l'était ; « stop », arrêté ; « pad », comme un appui sur une touche de la console : joué une fois, ou, si un son
+        est maintenu, mis à sa place (le même : arrêté). Ses réglages sont écrits d'abord : le moteur les relit dès qu'il voit
+        la demande (fichier RUN/chip : son instant, et l'échéance d'un son maintenu). Renvoie les réglages du son ; ValueError
+        si le plugin ne publie pas ce son."""
+        with LOCK:
+            eq = read_eq()
+            if mode == "toggle":
+                mode = "stop" if self.chip_held() else "latch"
+            elif mode == "pad":
+                mode = "once" if not self.chip_held() else "stop" if n in (0, eq["chp_sel"]) else "latch"
+            if mode != "stop" and n:
+                eq = eq_clean({**eq, **chip_sound(n), "chp_sel": n})
+                EQSTORE.set(eq, save=False)
+            now = time.monotonic_ns()
+            os.makedirs(RUN, exist_ok=True)
+            write_atomic(self.CHIP, "0\n" if mode == "stop" else f"{now} {now + self.LATCH_S * 10**9}\n" if mode == "latch" else f"{now}\n")
+        return {k: v for k, v in eq.items() if k.startswith("chp_")}
+
 
 SIREN = Siren()
+
+
+def chip_sound(n):
+    """Son 8 bits n tel que le plugin « Sirène dub » le publie dans son état : « nom|wave=2,pitch=880,… »."""
+    st = (plugins.running("siren") or {}).get("status") or {}
+    vals = dict(v.split("=", 1) for v in str((st.get("data") or {}).get(f"s{n}", "")).rpartition("|")[2].split(",") if "=" in v)
+    out = {k: vals.get(k[4:]) for k in CHIP_KEYS}
+    if None in out.values():
+        raise ValueError("son 8 bits indisponible : plugin « Sirène dub » arrêté ou à mettre à jour")
+    return out
 
 
 def siren_gate():
@@ -1010,9 +1070,21 @@ class H(BaseHTTPRequestHandler):
                     DSPSTORE.set(v)
                 return self.send(200, {k: x for k, x in v.items() if k in ZONE_KEYS or k == "zones"})
             if self.path == "/api/siren":      # sirène dub : tenue (renouvelée par le client), maintenue ou arrêtée
+                # {"chip": 1 à 8} : son 8 bits mémorisé, {"chip": 0} : celui des réglages en cours ; avec "mode" : "once" (par
+                # défaut), "latch" (maintenu), "toggle", "stop" ou "pad" (appui sur une touche : voir Siren.chip)
                 if not read_eq()["sir_on"]:
-                    SIREN.set(0)
+                    SIREN.quiet()
                     return self.send(409, {"error": "plugin « Sirène dub » non activé"})
+                if "chip" in body:
+                    n, mode = body["chip"], body.get("mode", "once")
+                    if type(n) is not int or not 0 <= n <= EQ["chp_sel"][2]:
+                        return self.send(400, {"error": "chip : 0 à 8"})
+                    if mode not in ("once", "latch", "toggle", "stop", "pad"):
+                        return self.send(400, {"error": "mode : once, latch, toggle, stop ou pad"})
+                    try:
+                        return self.send(200, SIREN.chip(n, mode))
+                    except ValueError as e:
+                        return self.send(409, {"error": str(e)})
                 if body.get("toggle"):
                     return self.send(200, SIREN.toggle())
                 if body.get("gate") not in (0, 1):                      # True == 1, False == 0
@@ -1390,7 +1462,7 @@ def main():
           flush=True)
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))      # arrêt : réglages en cours enregistrés
     os.makedirs(RUN, mode=0o755, exist_ok=True)
-    SIREN.set(0)                                                # sirène maintenue avant un redémarrage de la page : relâchée
+    SIREN.quiet()                                               # sirène ou son maintenus avant un redémarrage de la page : relâchés
     restore_conf(CONF, DSP_SAVED, EQ_SAVED)
     try:
         if auth.migrate_env():

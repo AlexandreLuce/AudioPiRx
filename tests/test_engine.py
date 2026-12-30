@@ -498,6 +498,37 @@ try:
     check(all(f == (0, 0) for f in quiet) and 0.15 < peak < 0.4 and all(f == (0, 0) for f in after),
           f"sirène : muette, sonne une fois tenue (crête {peak:.2f}), s'arrête sans renouvellement")
     w.SIREN.set(0)
+
+    # Sons 8 bits : joué une fois puis silence ; maintenu bien au-delà de sa durée, puis arrêté ; coupé seul à l'échéance ;
+    # une vieille demande ne joue rien
+    def top(s):
+        return max(abs(l) for l, _ in tail(s)[0]) / 2 ** 23
+    w.EQSTORE.set(w.eq_clean({"sir_on": 1, "chp_wave": 2, "chp_seq": 0, "chp_pitch": 440, "chp_len": 300, "chp_hold": 100, "chp_level": -12}))
+    time.sleep(0.3)
+    w.SIREN.chip(0)
+    time.sleep(1.2)
+    once, end = top(1.2), top(0.3)                    # la sortie a un peu de retard : le son est cherché après coup
+    long = sum(1 for l, _ in tail(1.2)[0] if l) / RATE
+    w.SIREN.chip(0, "latch")
+    time.sleep(1.2)
+    held, gate = top(0.3), level().get("eq", {}).get("chp_gate")
+    w.SIREN.chip(0, "stop")
+    time.sleep(0.6)
+    off, gate2 = top(0.3), level().get("eq", {}).get("chp_gate")
+    w.SIREN.LATCH_S = 1
+    w.SIREN.chip(0, "latch")
+    time.sleep(0.6)
+    alive = top(0.2)
+    time.sleep(1.0)
+    late = top(0.3)
+    w.write_atomic(w.SIREN.CHIP, f"{time.monotonic_ns() - 5 * 10**9}\n")
+    time.sleep(0.4)
+    stale = top(0.3)
+    check(0.2 < once < 0.3 and 0.25 < long < 0.35 and end == 0,
+          f"son 8 bits : joué une fois (crête {once:.2f}, {long * 1000:.0f} ms), puis silence exact")
+    check(0.2 < held < 0.3 and gate == 1 and off == 0 and gate2 == 0,
+          f"son 8 bits maintenu : sonne encore après 1,2 s (crête {held:.2f}), puis arrêté")
+    check(alive > 0.2 and late == 0 and stale == 0, "son 8 bits : coupé à son échéance ; demande de plus d'une seconde ignorée")
     fa.pause = False
 
     # Arrêt propre

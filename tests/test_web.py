@@ -78,6 +78,63 @@ time.sleep(0.35)
 check(not S.state()["gate"] and w.level_reply()["siren"] is False, "sirène tenue : relâchée seule sans nouvelle demande")
 check(S.set(1, "latch")["left"] > 500 and S.toggle()["gate"] is False and open(S.PATH).read() == "0\n", "sirène maintenue, puis arrêtée")
 
+# Sons 8 bits (même plugin) : bornes, fichier lu par le moteur, sons mémorisés publiés par le plugin
+e = w.eq_clean({"chp_wave": 9, "chp_pitch": 1e6, "chp_slide": -99, "chp_seq": 2.6, "chp_rate": 0, "chp_len": 9999, "chp_hold": 120,
+                "chp_level": 0, "chp_sel": 12})
+check([e[k] for k in w.EQ if k.startswith("chp_")] == [5, 5000, -48, 3, 1, 3000, 100, -3, 8], "sons 8 bits : bornes et entiers")
+check(all(k in w.DSP_KEYS["siren"][1] for k in (*w.CHIP_KEYS, "chp_level", "chp_sel")), "sons 8 bits : réglages du plugin « Sirène dub »")
+running = w.plugins.running
+w.plugins.running = lambda pid: {"status": {"data": {
+    "s2": "Saut | haut|wave=1,pitch=240,slide=19,seq=0,rate=14,len=260,hold=50", "s3": "Abîmé|wave=1,pitch=240",
+    "s4": "Fou|wave=99,pitch=x,slide=-99,seq=1,rate=2,len=1e9,hold=5"}}}
+w.EQSTORE.set(w.eq_clean({"sir_on": 1, "chp_level": -30}))
+w.EQSTORE.flush()
+
+
+def ask():
+    """Dernière demande de son écrite pour le moteur."""
+    with open(S.CHIP) as f:
+        return [int(x) for x in f.read().split()]
+
+
+r = S.chip(2)
+a = ask()
+check(len(a) == 1 and 0 <= time.monotonic_ns() - a[0] < 1e9 and not S.state()["chip"], "son 8 bits joué une fois : instant de la demande écrit")
+check((r["chp_pitch"], r["chp_slide"], r["chp_sel"], r["chp_level"]) == (240, 19, 2, -30) and w.read_eq()["chp_len"] == 260,
+      "son mémorisé : devient le son en cours, niveau commun gardé")
+check(w.EQSTORE.timer is None and w.read_kv(w.EQ_SAVED)["CHP_SEL"] == "1", "son joué : rien n'est écrit sur la carte SD")
+r = S.chip(4)
+check((r["chp_wave"], r["chp_pitch"], r["chp_slide"], r["chp_len"]) == (5, 880, -48, 3000), "son aux valeurs abîmées : bornées ou par défaut")
+bad = 0
+for n in (3, 7):
+    try:
+        S.chip(n)
+    except ValueError:
+        bad += 1
+check(bad == 2 and w.read_eq()["chp_sel"] == 4, "son incomplet ou absent : refusé, rien de changé")
+S.chip(2, "latch")
+a = ask()
+check(len(a) == 2 and a[1] - a[0] == S.LATCH_S * 10**9 and S.state()["chip"], "son maintenu : échéance écrite pour le moteur")
+S.chip(4, "pad")
+other = len(ask()) == 2 and w.read_eq()["chp_sel"] == 4
+S.chip(4, "pad")
+same = ask() == [0]
+S.chip(2, "pad")
+check(other and same and len(ask()) == 1, "touche : un autre son prend la place du maintenu, le même l'arrête, sinon joué une fois")
+S.chip(0, "toggle")
+on = S.state()["chip"]
+S.chip(0, "toggle")
+check(on and ask() == [0] and not S.state()["chip"], "maintien basculé, puis arrêté")
+S.chip(0, "latch")
+S.set(1, "latch")
+S.quiet()
+check(ask() == [0] and not S.state()["gate"] and not w.siren_gate(), "plugin désactivé : sirène et son maintenu arrêtés")
+S.chip(0, "latch")
+S.set(1, "latch")
+w.Siren().quiet()
+check(ask() == [0] and not w.siren_gate(), "page redémarrée : sirène et son maintenu arrêtés")
+w.plugins.running = running
+
 # Illustration des plugins : celle du catalogue, seulement un petit fichier du dossier du plugin
 plug = w.plugins
 cat0, plug.CATALOG = plug.CATALOG, os.path.join(ROOT, "plugins")

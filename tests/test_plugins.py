@@ -44,6 +44,8 @@ def api(method, path, body=None, timeout=5):
                 raise ap.ApiError(f"réglages inconnus : {bad}")
             EQ.update(w.eq_clean({**EQ, **body}))
         return dict(EQ)
+    if path == "/api/siren" and "chip" in (body or {}):
+        return {k: v for k, v in EQ.items() if k.startswith("chp_")}
     if path == "/api/siren":
         on = bool((body or {}).get("gate") or (body or {}).get("toggle"))
         return {"gate": on, "mode": (body or {}).get("mode") if on else None, "left": 2.0}
@@ -109,6 +111,29 @@ for pid, dsp in (("filter", "filter"), ("delay", "delay"), ("siren", "siren"), (
         web = {k: float(v) for k, v in w.eq_clean({}).items() if k in d}
         check(RST[pid] == d == web, f"{pid} : mêmes réglages par défaut dans le plugin, la console et la page web"
               + ("" if RST[pid] == d == web else f" (console {RST[pid]}, plugin {d}, web {web})"))
+
+# sons 8 bits de la sirène : publiés sous la forme que la page relit, enregistrés, relus, remis d'usine
+m = load("siren")
+SN = m.SOUNDS
+out = [n for n, v in SN.factory if any(abs(float(w.eq_clean({k: x})[k]) - float(x)) > 1e-6 for k, x in v.items())]
+run0, w.plugins.running = w.plugins.running, lambda pid: {"status": {"data": SN.data(ap.eq())}}
+got = [{k: float(v) for k, v in w.chip_sound(n).items()} for n in range(1, len(SN.factory) + 1)]
+check(not out and len(got) == 8 and got == [{k: float(v[k]) for k in w.CHIP_KEYS} for _, v in SN.factory],
+      "sirène : 8 sons 8 bits d'usine dans les bornes, relus par la page tels que le plugin les publie" + (f" (hors bornes : {out})" if out else ""))
+api("POST", "/api/eq", {"chp_sel": 3, "chp_pitch": 1234, "chp_len": 321})
+SN.store(None)
+again = m.Sounds()                                       # plugin redémarré
+w.plugins.running = lambda pid: {"status": {"data": again.data(ap.eq())}}
+one = w.chip_sound(3)
+SN.restore(None)
+check(float(one["chp_pitch"]) == 1234 and float(one["chp_len"]) == 321 and m.Sounds().list[2]["name"] == SN.factory[2][0],
+      "sirène : son 8 bits enregistré, relu, puis sons d'usine remis")
+CALLS.clear()
+for f in (m.play, m.hold, m.stop):
+    f(None)
+check([c[2] for c in CALLS if "chip" in c[2]] == [{"chip": 0}, {"chip": 0, "mode": "toggle"}, {"chip": 0, "mode": "stop"}],
+      "sirène : boutons des sons 8 bits (jouer, maintenir, arrêter)")
+w.plugins.running = run0
 
 m = load("filter")
 old = {"flt_type": 1, "flt_slope": 1, "flt_freq": 220.0, "flt_res": 40.0, "flt_gain": -1.0}      # version 1.x

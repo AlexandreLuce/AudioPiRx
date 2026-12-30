@@ -16,6 +16,7 @@
  *   FLT2_BYPASS FLT2_TYPE FLT2_SLOPE FLT2_FREQ FLT2_RES FLT2_GAIN FLT2_KILL           (second filtre, même plugin)
  *   SIR_ON SIR_WAVE SIR_PITCH SIR_LFO SIR_RATE SIR_DEPTH SIR_SWEEP SIR_ATTACK SIR_RELEASE SIR_TONE SIR_LEVEL
  *                                                                                          (plugin « Sirène dub »)
+ *   CHP_WAVE CHP_PITCH CHP_SLIDE CHP_SEQ CHP_RATE CHP_LEN CHP_HOLD CHP_LEVEL CHP_SEL     (sons 8 bits, même plugin)
  *   DLY_ON DLY_BYPASS DLY_MODE DLY_TIME DLY_FB DLY_MIX DLY_TONE DLY_LOW DLY_DRIVE DLY_MOD
  *                                                                                    (plugin « Délai analogique »)
  *   FX_ON FX_BYPASS ECHO_LEVEL ECHO_TIME ECHO_FB ECHO_TONE ECHO_PING
@@ -67,6 +68,9 @@ typedef struct {
     int       sir_on, sir_wave, sir_lfo;                   /* sirène dub : SIR_…, LFO_… */
     double    sir_pitch, sir_rate, sir_depth, sir_sweep;   /* Hz, Hz, demi-tons (±), demi-tons */
     double    sir_attack, sir_release, sir_tone, sir_level;       /* ms, ms, Hz, dBFS */
+    int       chp_wave, chp_seq, chp_sel;                  /* son 8 bits en cours : CHP_…, motif, numéro (affichage) */
+    double    chp_pitch, chp_slide, chp_rate, chp_len;     /* Hz au départ, demi-tons jusqu'à la fin, notes/s, ms */
+    double    chp_hold, chp_level;                         /* % de la durée à plein niveau, dBFS (commun à tous) */
     int       dly_on, dly_bypass, dly_mode;                /* délai analogique : DLY_TAPE, DLY_BBD */
     double    dly_time, dly_fb, dly_mix, dly_tone, dly_low, dly_drive, dly_mod;   /* ms, 0 à 110 %, %, Hz, Hz, %, % */
     int       lim_on;                                      /* limiteur, en dernier */
@@ -120,6 +124,14 @@ static inline void eq_default(eq_t *e)
     e->sir_release = 600.0;
     e->sir_tone = 6000.0;
     e->sir_level = -18.0;
+    e->chp_wave = CHP_P50;                           /* son 8 bits : « pièce », deux notes */
+    e->chp_pitch = 880.0;
+    e->chp_seq = 1;
+    e->chp_rate = 14.0;
+    e->chp_len = 450.0;
+    e->chp_hold = 15.0;
+    e->chp_level = -18.0;
+    e->chp_sel = 1;
     e->dly_bypass = 1;                               /* délai : bande, 350 ms */
     e->dly_time = 350.0;
     e->dly_fb = 35.0;
@@ -187,6 +199,15 @@ static inline void eq_sanitize(eq_t *e, double fs)
     e->sir_release = dsp_clamp(e->sir_release, 5.0, 8000.0);
     e->sir_tone = dsp_clamp(e->sir_tone, 200.0, fmin(20000.0, fs * 0.45));
     e->sir_level = dsp_clamp(e->sir_level, -60.0, SIR_LEVEL_MAX);
+    e->chp_wave = e->chp_wave >= 0 && e->chp_wave < CHP_NWAVE ? e->chp_wave : CHP_P50;
+    e->chp_pitch = dsp_clamp(e->chp_pitch, 30.0, 5000.0);
+    e->chp_slide = dsp_clamp(e->chp_slide, -48.0, 48.0);
+    e->chp_seq = e->chp_seq >= 0 && e->chp_seq < CHP_NSEQ ? e->chp_seq : 0;
+    e->chp_rate = dsp_clamp(e->chp_rate, 1.0, 40.0);
+    e->chp_len = dsp_clamp(e->chp_len, 20.0, 3000.0);
+    e->chp_hold = dsp_clamp(e->chp_hold, 0.0, 100.0);
+    e->chp_level = dsp_clamp(e->chp_level, -60.0, SIR_LEVEL_MAX);
+    e->chp_sel = e->chp_sel >= 0 && e->chp_sel <= CHP_NSEL ? e->chp_sel : 0;
     e->dly_on = !!e->dly_on;
     e->dly_bypass = !!e->dly_bypass;
     e->dly_mode = e->dly_mode == DLY_BBD ? DLY_BBD : DLY_TAPE;
@@ -255,6 +276,15 @@ static inline int eq_parse_kv(eq_t *e, const char *k, const char *v)
     else if (!strcmp(k, "SIR_RELEASE")) e->sir_release = x;
     else if (!strcmp(k, "SIR_TONE")) e->sir_tone = x;
     else if (!strcmp(k, "SIR_LEVEL")) e->sir_level = x;
+    else if (!strcmp(k, "CHP_WAVE")) e->chp_wave = (int)lrint(x);
+    else if (!strcmp(k, "CHP_PITCH")) e->chp_pitch = x;
+    else if (!strcmp(k, "CHP_SLIDE")) e->chp_slide = x;
+    else if (!strcmp(k, "CHP_SEQ")) e->chp_seq = (int)lrint(x);
+    else if (!strcmp(k, "CHP_RATE")) e->chp_rate = x;
+    else if (!strcmp(k, "CHP_LEN")) e->chp_len = x;
+    else if (!strcmp(k, "CHP_HOLD")) e->chp_hold = x;
+    else if (!strcmp(k, "CHP_LEVEL")) e->chp_level = x;
+    else if (!strcmp(k, "CHP_SEL")) e->chp_sel = (int)lrint(x);
     else if (!strcmp(k, "DLY_ON")) e->dly_on = (int)x;
     else if (!strcmp(k, "DLY_BYPASS")) e->dly_bypass = (int)x;
     else if (!strcmp(k, "DLY_MODE")) e->dly_mode = (int)lrint(x);
@@ -293,7 +323,7 @@ typedef struct {
     double     out_db, out_lin;
     long       warm, gwarm;               /* trames calculées à blanc par des filtres froids, avant le fondu */
     fltu_t     fu[2];                     /* filtres résonants 1 et 2 */
-    sir_t      sir;                       /* sirène dub (sir.gate : posé par le moteur à chaque période) */
+    sir_t      sir;                       /* sirène dub et sons 8 bits (sir.gate : posé par le moteur à chaque période) */
     dly_t      dly;                       /* délai analogique */
     fx_t       fx;                        /* écho et réverbération */
     lim_t      lim;                       /* limiteur */
@@ -638,8 +668,8 @@ static inline int eq_process(eqp_t *p, int32_t *buf, int n)
 }
 
 /* Réglages en JSON pour le relevé des niveaux (champ « eq », lu par les plugins : ap.eq()). gate, act : sirène
- * déclenchée, sirène qui sonne (relâchement compris) dans une zone au moins. */
-static inline int eq_json(const eq_t *e, int gate, int act, char *out, size_t len)
+ * déclenchée, sirène ou son 8 bits qui sonne (relâchement compris) dans une zone au moins ; held : son 8 bits maintenu. */
+static inline int eq_json(const eq_t *e, int gate, int act, int held, char *out, size_t len)
 {
     size_t el;
     int i, r;
@@ -683,6 +713,10 @@ static inline int eq_json(const eq_t *e, int gate, int act, char *out, size_t le
                  "\"sir_level\":%.2f,\"sir_gate\":%d,\"sir_act\":%d", e->sir_on, e->sir_wave, e->sir_pitch, e->sir_lfo,
                  e->sir_rate, e->sir_depth, e->sir_sweep, e->sir_attack, e->sir_release, e->sir_tone, e->sir_level,
                  gate && e->sir_on, act);
+    if (r < 0 || (el += (size_t)r) >= len) return -1;
+    r = snprintf(out + el, len - el, ",\"chp_wave\":%d,\"chp_pitch\":%.2f,\"chp_slide\":%.2f,\"chp_seq\":%d,\"chp_rate\":%.3f,"
+                 "\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d,\"chp_gate\":%d", e->chp_wave, e->chp_pitch,
+                 e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel, held && e->sir_on);
     if (r < 0 || (el += (size_t)r) >= len) return -1;
     if (el + 2 > len) return -1;
     out[el++] = '}';

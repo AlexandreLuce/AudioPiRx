@@ -253,6 +253,22 @@ try:
     check(code == 409 and "Sirène" in b.get("error", ""), "sirène sans son plugin : refusée, rien ne sonne")
     _, b, _ = req("GET", "/api/level", cookie=ck)
     check(b.get("siren") is False, "relevé rapide de la console : état de la sirène")
+    code, _, _ = req("POST", "/api/siren", {"chip": 0}, cookie=ck)
+    check(code == 409 and not os.path.exists(P("run", "chip")), "son 8 bits sans le plugin : refusé, rien de joué")
+    with open(P("run", "eq"), "w", encoding="utf-8") as f:             # comme si le plugin était en marche
+        f.write("SIR_ON=1\nCHP_PITCH=500\n")
+    codes = [req("POST", "/api/siren", {"chip": n}, cookie=ck)[0] for n in (-1, 9, "2", 1.5, True, None, [1])]
+    codes += [req("POST", "/api/siren", {"chip": 0, "mode": m}, cookie=ck)[0] for m in ("hold", 1, None, {})]
+    check(set(codes) == {400} and not os.path.exists(P("run", "chip")), f"son 8 bits, numéro ou mode invalide : 400, rien de joué ({codes})")
+    code, b, _ = req("POST", "/api/siren", {"chip": 2}, cookie=ck)
+    check(code == 409 and "8 bits" in b.get("error", ""), f"son mémorisé que le plugin ne publie pas : refusé ({code})")
+    code, b, _ = req("POST", "/api/siren", {"chip": 0, "mode": "toggle"}, cookie=ck)
+    _, held, _ = req("GET", "/api/siren", cookie=ck)
+    code2, _, _ = req("POST", "/api/siren", {"chip": 0, "mode": "stop"}, cookie=ck)
+    _, off, _ = req("GET", "/api/siren", cookie=ck)
+    check((code, code2, b.get("chp_pitch"), held.get("chip"), off.get("chip")) == (200, 200, 500, True, False),
+          "son 8 bits en cours : maintenu, puis arrêté")
+    os.unlink(P("run", "eq"))
     _, b, _ = req("POST", "/api/eq", {"sir_on": 1, "dly_on": 1, "lim_on": 1, "flt2_freq": 90}, cookie=ck)
     check((b["sir_on"], b["dly_on"], b["lim_on"], b["flt2_freq"]) == (0, 0, 1, 90), "traitements en service : décidés par les plugins, pas par une requête")
     code, _, _ = req("GET", "/api/status", cookie="apx_session=" + "x" * 43)

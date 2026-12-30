@@ -641,6 +641,194 @@ static void test_siren(void)
     check(r == 0, "zone sans traitement : muette", r);
 }
 
+/* Joue le son 8 bits réglé dans e sur un silence, par la chaîne d'une zone : crête, moyenne, plus grand pas, durée (ms), et
+ * hauteur (passages par zéro montants) entre w[0] et w[1], puis entre w[2] et w[3] (ms). */
+typedef struct { double pk, mean, jump, ms, hz[2]; int ok; } chpres_t;
+
+static chpres_t chip_play(eq_t e, double fs, const double *w)
+{
+    chpres_t r = { 0 };
+    double y[2][128], prev = 0, first[2] = { -1, -1 }, last[2] = { 0, 0 };
+    long n = 0, cnt[2] = { 0, 0 }, end = 0;
+    sir_t s;
+    int i, k;
+    e.sir_on = 1;
+    eq_sanitize(&e, fs);
+    memset(&s, 0, sizeof s);
+    chp_start(&s, &e, fs);
+    r.ok = 1;
+    while (s.act && n < (long)(4 * fs)) {
+        memset(y, 0, sizeof y);
+        sir_block(&s, &e, fs, y[0], y[1], 128);
+        for (i = 0; i < 128; i++, n++) {
+            const double v = y[0][i], t = n * 1000.0 / fs;
+            r.ok &= isfinite(v) && v == y[1][i];
+            r.pk = fmax(r.pk, fabs(v));
+            r.jump = fmax(r.jump, fabs(v - prev));
+            r.mean += v;
+            if (fabs(v) > 1e-5)
+                end = n;
+            for (k = 0; w && k < 2; k++)
+                if (t >= w[2 * k] && t < w[2 * k + 1] && prev <= 0 && v > 0) {
+                    if (first[k] < 0) first[k] = n; else cnt[k]++;
+                    last[k] = n;
+                }
+            prev = v;
+        }
+    }
+    for (k = 0; k < 2; k++)
+        r.hz[k] = cnt[k] ? cnt[k] * fs / (last[k] - first[k]) : 0;
+    r.mean /= fmax(1, end);
+    r.ms = end * 1000.0 / fs;
+    r.ok &= !s.act;                                   /* fini de lui-même */
+    return r;
+}
+
+/* n périodes de 128 trames de silence par la zone p ; crête, plus grand pas (prev : dernière trame d'avant). */
+static double chip_run(eqp_t *p, int n, int ask, int held, double *jump, double *prev)
+{
+    static int32_t b[2 * 128];
+    double pk = 0;
+    int i;
+    for (; n > 0; n--, ask = 0) {
+        memset(b, 0, sizeof b);
+        chp_sync(&p->sir, &p->tgt, FS, ask, held);
+        eq_process(p, b, 128);
+        for (i = 0; i < 128; i++) {
+            const double v = b[2 * i] / FULL;
+            pk = fmax(pk, fabs(v));
+            *jump = fmax(*jump, fabs(v - *prev));
+            *prev = v;
+        }
+    }
+    return pk;
+}
+
+static void test_chip(void)
+{
+    enum { L = 24000 };
+    static const char *const WN[CHP_NWAVE] = { "impulsion 12,5 %", "impulsion 25 %", "carré", "triangle", "bruit", "bruit métallique" };
+    static const double RATES[4] = { 44100, 48000, 96000, 192000 };
+    static const char *KV[9][2] = { { "CHP_WAVE", "4" }, { "CHP_PITCH", "900" }, { "CHP_SLIDE", "-30" }, { "CHP_SEQ", "3" },
+        { "CHP_RATE", "8.5" }, { "CHP_LEN", "1200" }, { "CHP_HOLD", "5" }, { "CHP_LEVEL", "-12" }, { "CHP_SEL", "4" } };
+    static const double notes[4] = { 5, 65, 80, 400 }, ends[4] = { 5, 30, 960, 995 };
+    static int32_t b[2 * L], ref[2 * L];
+    const double lvl = pow(10, -18 / 20.0);
+    double jump = 0, prev = 0, pk;
+    chpres_t r;
+    eq_t e;
+    eqp_t p;
+    int i, k, q, ok, fin;
+    printf("\nSons 8 bits\n");
+    eq_default(&e);
+    for (i = 0, ok = 1; i < 9; i++)
+        ok &= eq_parse_kv(&e, KV[i][0], KV[i][1]);
+    check(ok && e.chp_wave == CHP_NOISE && e.chp_pitch == 900 && e.chp_slide == -30 && e.chp_seq == 3 && e.chp_rate == 8.5
+          && e.chp_len == 1200 && e.chp_hold == 5 && e.chp_level == -12 && e.chp_sel == 4, "réglages lus", ok);
+    e.chp_wave = 9; e.chp_seq = -1; e.chp_sel = 12;
+    e.chp_pitch = e.chp_len = 1e9; e.chp_slide = -99; e.chp_rate = 0; e.chp_hold = 200; e.chp_level = 20;
+    eq_sanitize(&e, FS);
+    check(e.chp_wave == CHP_P50 && e.chp_seq == 0 && e.chp_sel == 0 && e.chp_pitch == 5000 && e.chp_len == 3000 && e.chp_slide == -48
+          && e.chp_rate == 1 && e.chp_hold == 100 && e.chp_level == SIR_LEVEL_MAX, "réglages bornés", e.chp_level);
+
+    eq_default(&e);                                   /* son par défaut : 880 Hz puis une quinte au-dessus, 450 ms */
+    r = chip_play(e, 96000, notes);
+    check(r.ok && fabs(r.hz[0] / 880 - 1) < 0.005, "première note : 880 Hz", r.hz[0]);
+    check(fabs(r.hz[1] / 1318.51 - 1) < 0.005, "seconde note : 1 318,5 Hz", r.hz[1]);
+    check(fabs(r.ms - 450) < 10, "durée : 450 ms", r.ms);
+    for (i = 0; i < CHP_NWAVE; i++) {
+        char name[96];
+        eq_default(&e);
+        e.chp_wave = i; e.chp_seq = 0; e.chp_pitch = 440; e.chp_len = 1000; e.chp_hold = 100;
+        r = chip_play(e, 96000, NULL);
+        snprintf(name, sizeof name, "%s : crête à -18 dBFS, sans composante continue", WN[i]);
+        check(r.ok && fabs(20 * log10(r.pk) + 18) < 0.1 && fabs(r.mean) < 0.05 * lvl, name, 20 * log10(r.pk));
+    }
+    eq_default(&e);
+    e.chp_seq = 0; e.chp_pitch = 1000; e.chp_slide = -12; e.chp_len = 1000; e.chp_hold = 100;
+    r = chip_play(e, 96000, ends);
+    check(fabs(r.hz[0] / 1000 - 1) < 0.03 && fabs(r.hz[1] / 500 - 1) < 0.03, "glissé d'une octave : 1 000 à 500 Hz", r.hz[1]);
+    for (k = 0, ok = fin = 1; k < 4; k++)             /* tous les motifs, toutes les ondes, réglages extrêmes */
+        for (i = 0; i < CHP_NWAVE; i++)
+            for (q = 0; q < CHP_NSEQ; q++) {
+                eq_default(&e);
+                e.chp_wave = i; e.chp_seq = q; e.chp_rate = 40; e.chp_len = 60; e.chp_hold = 50 * (q % 3); e.chp_level = -3;
+                e.chp_pitch = q & 1 ? 5000 : 30;
+                e.chp_slide = q & 2 ? 48 : -48;
+                r = chip_play(e, RATES[k], NULL);
+                fin &= r.ok;
+                ok &= r.pk < pow(10, -3 / 20.0) * 1.001 && r.pk > 0.3;
+            }
+    check(fin, "réglages extrêmes, 44,1 à 192 kHz : valeurs finies, son terminé", fin);
+    check(ok, "  jamais au-dessus du niveau réglé", ok);
+
+    /* dans la chaîne d'une zone : au bit près avant et après */
+    eq_default(&e);
+    e.sir_on = 1;
+    e.chp_len = 100;
+    for (i = 0; i < 2 * L; i++)
+        b[i] = ref[i] = rnd24();
+    eq_init(&p, FS, &e);
+    i = run_eq(&p, b, L);
+    check(i == 0 && !memcmp(b, ref, sizeof b), "en service, sans demande : au bit près", i);
+    chp_sync(&p.sir, &p.tgt, FS, CHP_ONCE, 0);
+    i = run_eq(&p, b, L);
+    check(i > 0 && memcmp(b, ref, sizeof b), "son demandé : ajouté au son reçu (périodes)", i);
+    memcpy(b, ref, sizeof b);
+    i = run_eq(&p, b, L);
+    check(i == 0 && !p.sir.act && !memcmp(b, ref, sizeof b), "son fini : de nouveau au bit près", i);
+    memset(b, 0, sizeof b);
+    i = run_eq(&p, b, L);
+    for (k = 0; k < 2 * L && !b[k]; k++) { }
+    check(i == 0 && k == 2 * L, "silence, rien qui sonne : silence exact", k);
+
+    /* maintenu : rejoué sans silence ni clic, réglages et onde suivis, arrêté en 20 ms */
+    e.chp_wave = CHP_TRI; e.chp_seq = 0; e.chp_pitch = 110; e.chp_len = 70; e.chp_hold = 100;
+    eq_set(&p, &e);
+    pk = chip_run(&p, 750, CHP_HELD, 1, &jump, &prev);
+    check(p.sir.chp.loop && fabs(pk / lvl - 1) < 0.02, "maintenu 2 s (son de 70 ms) : au niveau", pk);
+    check(jump < 0.12 * lvl, "  sans clic d'un tour à l'autre (plus grand pas)", jump);
+    e.chp_wave = CHP_P25; e.chp_pitch = 220;
+    eq_set(&p, &e);
+    chip_run(&p, 19, 0, 1, &jump, &prev);
+    check(p.sir.chp.wave == CHP_P25 && p.sir.chp.pitch == 220, "  hauteur et onde changées : suivies en 50 ms", p.sir.chp.pitch);
+    chip_run(&p, 8, CHP_STOP, 0, &jump, &prev);
+    check(!p.sir.act, "  arrêté : fini en 20 ms", p.sir.act);
+    chip_run(&p, 10, CHP_HELD, 1, &jump, &prev);
+    e.eq_on = 1;                                      /* calcul remis à zéro pendant un son maintenu : il reprend */
+    e.b[1].gain = 6;
+    eq_set(&p, &e);
+    chip_run(&p, 60, 0, 1, &jump, &prev);
+    p.st[0][1].z1 = NAN;
+    chip_run(&p, 1, 0, 1, &jump, &prev);
+    pk = chip_run(&p, 40, 0, 1, &jump, &prev);
+    check(p.blown == 1 && p.sir.chp.loop && pk > 0.9 * lvl, "  remise à zéro du calcul : il reprend", pk);
+    chip_run(&p, 4, CHP_ONCE, 0, &jump, &prev);
+    check(p.sir.chp.act && !p.sir.chp.loop, "  autre son joué une fois : le maintenu ne reprend pas", p.sir.chp.loop);
+    p.sir.gate = 1;
+    chip_run(&p, 1, CHP_ONCE, 0, &jump, &prev);
+    check(p.sir.osc && p.sir.chp.act, "sirène et son 8 bits ensemble", p.sir.act);
+    eq_free(&p);
+
+    /* zone sans traitement : muette ; traitements allumés ensuite : un son maintenu y est pris en route, puis coupé */
+    eq_default(&e);
+    e.sir_on = 1;
+    eq_all_off(&e);
+    eq_init(&p, FS, &e);
+    pk = chip_run(&p, 20, CHP_HELD, 1, &jump, &prev);
+    check(pk == 0, "zone sans traitement : muette", pk);
+    e.sir_on = 1;
+    eq_set(&p, &e);
+    pk = chip_run(&p, 20, 0, 1, &jump, &prev);
+    check(pk > 0.9 * lvl, "  traitements allumés : le son maintenu y sonne", pk);
+    eq_all_off(&e);
+    eq_set(&p, &e);
+    chip_run(&p, 8, 0, 1, &jump, &prev);
+    pk = chip_run(&p, 20, 0, 1, &jump, &prev);
+    check(pk == 0 && !p.sir.act, "  éteints de nouveau : muette", pk);
+    eq_free(&p);
+}
+
 static void test_delay(void)
 {
     enum { L = 2 * 48000 };
@@ -854,7 +1042,7 @@ static void test_blown(void)
         e.b[i] = (eq_band_t){ 1, 1, 1, -12, 19999.9, 0.333 };
     for (i = 0; i < EQ_NG; i++)
         e.geq[i] = -12;
-    r = eq_json(&e, 1, 1, js, sizeof js);
+    r = eq_json(&e, 1, 1, 1, js, sizeof js);
     check(r > 0 && r < 3300 && js[r - 1] == '}', "relevé des réglages : tient avec de la marge (octets)", r);
     e.flt2_gain = NAN;                                /* réglage illisible : borné, jamais un NaN */
     eq_parse_kv(&e, "DLY_TIME", "nan");
@@ -1222,6 +1410,7 @@ int main(void)
     test_eq_match();
     test_flt2();
     test_siren();
+    test_chip();
     test_delay();
     test_limiter();
     test_blown();
