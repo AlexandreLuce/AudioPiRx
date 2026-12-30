@@ -18,6 +18,8 @@
  *   ZONEz_MIX2_SOURCE, chacune mise hors service sans perdre son choix), chacune à son niveau et avec son correcteur
  *   graves / médiums / aigus (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ). Limiteur à -1 dBFS par
  *   zone (ZONEz_LIM), que les traitements de la zone soient en service ou non.
+ *   Plugin « Mixage » : départs de A, B, C et de la sirène vers les effets, et leurs retours (mixer.h), dans chaque zone
+ *   traitée.
  * - Sendspin (Music Assistant) : audiopirx-sendspin dépose chaque trame dans son anneau partagé au moment voulu par
  *   le serveur (moins le retard du moteur) : lu directement, comme VBAN direct, la zone reste synchronisée. Trois
  *   lecteurs (sources sendspin, sendspin2, sendspin3 : trois lecteurs de Music Assistant, un anneau chacun) qu'une
@@ -1206,13 +1208,14 @@ static int xo_json(char *b, size_t n, unsigned rate)
 typedef struct { double pk[DSP_MAX_OUT], sum[DSP_MAX_OUT]; unsigned long clip[DSP_MAX_OUT]; } meter_t;
 
 /* n trames de nch voies, dont on mesure les voies first à first + 1 (ou toutes si cnt = nch). */
-static void meter(meter_t *m, const int32_t *b, long n, int nch, int first, int cnt)
+/* scale : gain à appliquer au son mesuré (marge des faders du mixage, voir mix.h). */
+static void meter(meter_t *m, const int32_t *b, long n, int nch, int first, int cnt, double scale)
 {
     long i;
     int c;
     for (i = 0; i < n; i++)
         for (c = 0; c < cnt; c++) {
-            double x = b[nch * i + first + c] / 2147483648.0, a = fabs(x);
+            double x = b[nch * i + first + c] / 2147483648.0 * scale, a = fabs(x);
             if (a > m->pk[c]) m->pk[c] = a;
             if (a >= 0.99999) m->clip[c]++;
             m->sum[c] += x * x;
@@ -1262,12 +1265,33 @@ static int json_meter(char *o, size_t len, const meter_t *m, int n, unsigned lon
 /* Plus forte réduction du limiteur d'une zone depuis le dernier relevé, dB. */
 static double lim_db(const eqp_t *p) { return p->lim_gr > 0.0 ? -20.0 * log10(fmax(1.0 - p->lim_gr, 1e-6)) : 0.0; }
 
-static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, const mixz_t *mg,
+/* Plugin « Mixage », par zone : crêtes de A, B, C, de la sirène et des retours (filtre, délai, écho, réverbération) après
+ * leur fader depuis le dernier relevé, dBFS ; null hors service. */
+static void mixer_json(char *o, size_t len, const eqp_t *p, const mixz_t *m)
+{
+    size_t l = 1;
+    int i, r;
+    snprintf(o, len, "null");
+    if (!mx_active(&p->mx, &p->tgt))
+        return;
+    o[0] = '[';
+    for (i = 0; i < MX_CH + MX_FX; i++) {
+        const double v = i < MX_NSRC ? m->pk[i] : p->mx.pk[MXS_CH + i];
+        r = snprintf(o + l, len - l, "%s%.1f", i ? "," : "", fmin(fmax(-120.0, to_db(v)), 99.9));
+        if (r < 0 || (l += (size_t)r) + 2 > len) {
+            snprintf(o, len, "null");
+            return;
+        }
+    }
+    strcpy(o + l, "]");
+}
+
+static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, mixz_t *mg,
                         const outcfg_t *oc, unsigned rate,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[19000], eqs[3800], srcs[3000], zones[4000], dacl[400], in0[100], out0[100], xo[1400];
+    char buf[21000], eqs[5200], srcs[3000], zones[4400], dacl[400], in0[100], out0[100], xo[1400];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, nosrc = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0;
     int stall = nosrc && !st->own, nch = d->cfg.n_out, sact = 0;
@@ -1295,23 +1319,24 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
     if (sl < 0 || sl >= (int)sizeof srcs)
         return;
     for (z = 0; z < NZ && zl >= 0 && zl < (int)sizeof zones; z++) {
-        char zi[100];
+        char zi[100], zm[90];
         int act = S->active[z];
         if (json_meter(zi, sizeof zi, &st->in[z], 2, fr, act < 0) < 0)
             return;
+        mixer_json(zm, sizeof zm, &eqp[z], &mg[z]);
         st->held[z] += lim_db(&eqp[z]) >= 0.1;
         zl += snprintf(zones + zl, sizeof zones - zl, "%s{\"zone\":%d,\"on\":%d,\"source\":\"%s\",\"pref\":\"%s\","
                        "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix2\":\"%s\","
                        "\"mix2_pref\":\"%s\",\"mix_b_on\":%d,\"mix_c_on\":%d,\"mix_a_db\":%.1f,\"mix_b_db\":%.1f,"
                        "\"mix_c_db\":%.1f,\"eq\":%d,\"lim_on\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"held\":%lu,"
-                       "\"sat\":[%lu,%lu],\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
+                       "\"sat\":[%lu,%lu],\"in\":[%s],\"mixer\":%s}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
                        S->mixact[z][0] >= 0 ? SRC_NAME[S->mixact[z][0]] : "", oc->mix[z][0] >= 0 ? SRC_NAME[oc->mix[z][0]] : "",
                        S->mixact[z][1] >= 0 ? SRC_NAME[S->mixact[z][1]] : "", oc->mix[z][1] >= 0 ? SRC_NAME[oc->mix[z][1]] : "",
                        oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z], zone_lim(oc, eqg, z),
                        eqp[z].fx.eact || eqp[z].fx.ract, eqp[z].dly.act, eqp[z].sir.act, lim_db(&eqp[z]), st->held[z],
-                       mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi);
+                       mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi, zm);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, nosrc) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0
@@ -1336,8 +1361,11 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
     memset(st->in, 0, sizeof st->in);
     memset(st->out, 0, sizeof st->out);
     memset(&st->dac, 0, sizeof st->dac);
-    for (z = 0; z < NZ; z++)
+    for (z = 0; z < NZ; z++) {
         eqp[z].lim_gr = 0.0;
+        memset(mg[z].pk, 0, sizeof mg[z].pk);
+        memset(eqp[z].mx.pk, 0, sizeof eqp[z].mx.pk);
+    }
     st->frames = 0;
     st->busy = st->busy_max = 0.0;
     st->bitperfect = 1;
@@ -1399,7 +1427,7 @@ int main(int argc, char **argv)
     mixz_t mg[NZ];
     int afade[NZ] = { 0 };       /* source A qui part : fondue avant que la nouvelle entre */
     int ain[NZ] = { 0 };         /* source A qui vient d'arriver : gain à 0 tant que sa réserve n'est pas prête */
-    int32_t ztail[NZ][2] = { { 0 } };   /* dernière trame de chaque zone : descente en 2 ms si sa source disparaît */
+    double ztail[NZ][2] = { { 0 } };   /* dernière trame de chaque zone : descente en 2 ms si sa source disparaît */
     double mixk;
     dsp_cfg_t c0;
     eq_t e0;
@@ -1410,6 +1438,7 @@ int main(int argc, char **argv)
     bus_t bus;
     int bus_ok, opt, i, z, nz_run = 1, gate, ask, held, own;
     int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX];
+    double *tap;                        /* plugin « Mixage » : sources A, B, C de la zone, chacune seule */
     void *dacbuf;
     uint32_t rng = 22222;
     int64_t t_poll = 0, t_level = 0, t_busy = 0;
@@ -1482,13 +1511,14 @@ int main(int argc, char **argv)
     din = calloc(period * 2 * NZ, sizeof(int32_t));
     mbuf[0] = calloc(period * 2, sizeof(int32_t));
     mbuf[1] = calloc(period * 2, sizeof(int32_t));
+    tap = calloc(period * 2 * MIX_NS, sizeof(double));
     outb = calloc(period * ntot, sizeof(int32_t));
     mainb = NXO ? calloc(period * nch, sizeof(int32_t)) : outb;
     scratch = calloc(period * 32, sizeof(int32_t));
     dacbuf = calloc(period * nch, sizeof(int32_t));
     dsp_cfg_default(&c0, (int)ntot);                    /* matrice : voies du DAC puis des cartes supplémentaires */
     eq_default(&e0);
-    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
+    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !tap || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
     }
@@ -1672,8 +1702,8 @@ int main(int argc, char **argv)
         /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres ; zone 1 -> flux commun */
         for (z = 0; z < nz_run; z++) {
             const int32_t *mx[NMX];
-            double tg[MIX_NS];
-            int j;
+            double tg[MIX_NS], fd[MIX_NS];
+            int j, mxa;
             if (S.active[z] >= 0)
                 src_take(&S, S.active[z], zbuf[z], scratch, t);
             else
@@ -1694,23 +1724,31 @@ int main(int argc, char **argv)
                 }
                 tg[j + 1] = S.mixpref[z][j] == S.mixact[z][j] ? mix_lin(oc.lvl[z][j + 1]) : 0.0;   /* sinon : fondu de sortie */
             }
-            bp &= mix_run(&mg[z], zbuf[z], mx[0], mx[1], (long)period, tg, (const double (*)[TONE_NB])oc.tone[z], mixk);
+            mxa = mx_active(&eqp[z].mx, &eqp[z].tgt);            /* plugin « Mixage » : faders, sources seules */
+            for (j = 0; j < MIX_NS; j++)
+                fd[j] = mx_want(&eqp[z].tgt) ? mx_fader(&eqp[z].tgt, j) : 1.0;
+            bp &= mix_run_mx(&mg[z], zbuf[z], mx[0], mx[1], (long)period, tg, (const double (*)[TONE_NB])oc.tone[z], mixk,
+                             fd, mxa ? tap : NULL);
+            for (j = 0; j < MIX_NS; j++)
+                eqp[z].mx.in[j] = mg[z].live[j] ? tap + 2 * period * j : NULL;
+            eqp[z].mx.len = (long)period;
+            eqp[z].mx.pad = mg[z].pad;
             if (S.active[z] >= 0 || mx[0] || mx[1]) {
-                ztail[z][0] = zbuf[z][2 * period - 2];
-                ztail[z][1] = zbuf[z][2 * period - 1];
-            } else if (ztail[z][0] || ztail[z][1]) {             /* source fermée en plein son (lecteur arrêté) */
+                ztail[z][0] = zbuf[z][2 * period - 2] * mg[z].pad;
+                ztail[z][1] = zbuf[z][2 * period - 1] * mg[z].pad;
+            } else if (ztail[z][0] != 0.0 || ztail[z][1] != 0.0) {             /* source fermée en plein son (lecteur arrêté) */
                 const long e = S.edge < (long)period ? S.edge : (long)period;
                 long k;
                 for (k = 0; k < e; k++) {
                     const double g = 1.0 - (double)(k + 1) / (double)(e + 1);
-                    zbuf[z][2 * k] = (int32_t)lrint(ztail[z][0] * g);
-                    zbuf[z][2 * k + 1] = (int32_t)lrint(ztail[z][1] * g);
+                    zbuf[z][2 * k] = (int32_t)lrint(dsp_clamp(ztail[z][0] * g / mg[z].pad, -2147483647.0, 2147483647.0));
+                    zbuf[z][2 * k + 1] = (int32_t)lrint(dsp_clamp(ztail[z][1] * g / mg[z].pad, -2147483647.0, 2147483647.0));
                 }
-                ztail[z][0] = ztail[z][1] = 0;
+                ztail[z][0] = ztail[z][1] = 0.0;
             }
             if (afade[z] && mg[z].g[0] <= 0.0)                   /* ancienne source éteinte : la nouvelle dès la période suivante */
                 kick = 1;
-            meter(&st.in[z], zbuf[z], period, 2, 0, 2);
+            meter(&st.in[z], zbuf[z], period, 2, 0, 2, mg[z].pad);
             eqp[z].sir.gate = gate;
             chp_sync(&eqp[z].sir, &eqp[z].tgt, rate, ask, held);
             j = eq_process(&eqp[z], zbuf[z], period);
@@ -1722,7 +1760,7 @@ int main(int argc, char **argv)
                 if (++st.blown <= 3 || !(st.blown & (st.blown - 1)))
                     logmsg("Zone %d : calcul instable (valeur non finie, %lu fois), traitements remis à zéro", z + 1, st.blown);
             }
-            meter(&st.out[z], zbuf[z], period, 2, 0, 2);
+            meter(&st.out[z], zbuf[z], period, 2, 0, 2, 1.0);
             for (i = 0; i < (int)period; i++) {
                 din[(i * nz_run + z) * 2] = zbuf[z][2 * i];
                 din[(i * nz_run + z) * 2 + 1] = zbuf[z][2 * i + 1];
@@ -1755,7 +1793,7 @@ int main(int argc, char **argv)
                 same = outb[(long)i * ntot] == din[2 * i] && outb[(long)i * ntot + 1] == din[2 * i + 1];
             bp &= same;
         }
-        meter(&st.dac, outb, period, ntot, 0, ntot);
+        meter(&st.dac, outb, period, ntot, 0, ntot, 1.0);
         st.frames += period;
         st.bitperfect &= bp;
         if (NXO)                                         /* voies du DAC principal */
@@ -1847,6 +1885,7 @@ int main(int argc, char **argv)
     free(din);
     free(mbuf[0]);
     free(mbuf[1]);
+    free(tap);
     free(scratch);
     free(dacbuf);
     return dac_lost ? 1 : 0;   /* 1 : systemd relance le moteur */

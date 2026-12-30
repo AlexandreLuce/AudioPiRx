@@ -50,7 +50,8 @@ USB_GROUP = "audiopirx-usb"
 USB_PARENT = "/media/audiopirx"
 # Traitements du moteur audio qu'un plugin met en service tant qu'il est activé (champ « dsp » de plugin.json)
 DSP = {"peq": "égaliseur paramétrique", "geq10": "égaliseur 10 bandes", "filter": "filtre résonant",
-       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub"}
+       "echo": "écho et réverbération", "delay": "délai analogique", "siren": "sirène dub",
+       "mixer": "mixage (départs et retours d'effets)"}
 # Catégorie d'un plugin (champ « category » de plugin.json), dans l'ordre de l'onglet Plugins : ce à quoi il sert, une seule
 # par plugin. Absente ou inconnue (plugin écrit pour une autre version de la page) : OTHER, jamais un refus
 CATEGORIES = {"tone": "Correction et égalisation", "effects": "Effets pour le direct", "capture": "Enregistrement et mesure",

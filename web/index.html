@@ -568,6 +568,27 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 @media (max-width:700px) { .sirrow, .chprow { grid-template-columns:minmax(0,1fr); } .sirsel > span { width:auto; } .chpads { grid-template-columns:repeat(4, minmax(0,1fr)); } .chpad { padding:0 2px; font-size:12px; }
   .chip .shape.wav { width:100%; } .chip .shape.wav button { padding:5px 0; } .fuk { justify-content:space-around; flex-wrap:wrap; } .fuk .fkill { width:100%; align-self:auto; padding:12px 0; } }
 @media (prefers-reduced-motion:reduce) { .rst.arm { animation:none; } }
+/* mixage (plugin) : une tranche par voie (départs, fader, vumètre), une par retour d'effet */
+#mxrCard { --c:#34d399; } #mxrCard .hpre { --pc:#34d399; }
+.mxrow { display:grid; gap:14px; } .mxrow h4 { margin:0 0 8px; font:600 11px/1 var(--mono); letter-spacing:.06em; color:var(--dim); }
+.mxg { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
+.mst { display:flex; flex-direction:column; align-items:center; gap:10px; min-width:0; padding:10px 10px 12px; border-radius:16px; border:1px solid var(--line); border-top:3px solid var(--c);
+  background:linear-gradient(180deg, color-mix(in srgb, var(--c) 7%, transparent), transparent 70%); transition:opacity .3s, filter .3s; }
+.msth { display:flex; align-items:center; justify-content:space-between; gap:4px 6px; width:100%; min-height:22px; }
+.msth h3 { margin:0; font-size:14px; color:var(--c); white-space:nowrap; }
+.mnote { font:500 11px/1.25 system-ui, sans-serif; color:#fde047; text-align:center; }
+.mstb { display:flex; align-items:center; justify-content:space-around; gap:10px; width:100%; flex:1; }
+.msnd { display:grid; grid-template-columns:repeat(2, auto); gap:10px 8px; }
+.mfad { display:flex; align-items:flex-start; justify-content:center; gap:6px; }
+.mfad .fd.v.sm { width:58px; } .mfad .vu { height:150px; }
+.mst:has(.kill[aria-pressed=true]) { border-top-color:var(--bad); }
+.mst.off .mstb, .mst.ser .mstb, .msnd .off { opacity:.4; filter:saturate(.2); }
+#mxrCard.byp .mst { opacity:.5; filter:saturate(.3); }
+.bymix { opacity:.35; filter:saturate(.2); }
+.mxinfo { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin:12px 0 0; color:var(--dim); font-size:13px; } .mxinfo a { color:var(--acc); }
+@media (max-width:1000px) { #mxrCh { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+@media (max-width:560px) { #mxrCh { grid-template-columns:minmax(0,1fr); } #mxrRet { gap:6px; } #mxrRet .mst { padding:8px 4px 10px; } #mxrRet .msth { flex-direction:column; } #mxrRet .led { padding:4px 6px; }
+  #mxrRet .fscale { display:none; } #mxrRet .mfad .fd.v.sm { width:34px; } #mxrRet .mfad { gap:3px; } #mxrRet .kill { letter-spacing:.06em; } #mxrRet .msth h3 { font-size:13px; } }
 .gbands { display:grid; grid-template-columns:repeat(10, minmax(0,1fr)); gap:8px; }
 .gfd { --c:var(--acc); padding:12px 2px 10px; border-radius:14px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px;
   background:linear-gradient(180deg, color-mix(in srgb, var(--c) 7%, transparent), transparent 70%); border:1px solid color-mix(in srgb, var(--c) 22%, var(--line)); transition:opacity .3s, filter .3s; }
@@ -833,6 +854,18 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       </div>
       <div class="preline"><span>Préréglage</span><span class="prename" data-pname="echo"></span></div>
       <div id="fxInfo"></div>
+    </div>
+    <div class="card" id="mxrCard" hidden>
+      <div class="chead"><h2>Mixage<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="b bmut" id="mxrSt"></span>
+          <div class="hpre" data-plug="mixer" role="group" aria-label="Préréglages du mixage" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="mixer"></span>
+          <button class="rst" type="button" data-rst="mixer" title="Réglages par défaut : faders et retours à 0 dB, seule la sirène part vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : faders et retours à 0 dB, seule la sirène part vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="mxrByp" title="En bypass, les effets se suivent comme sans mixage : filtre, sirène, délai, écho, réverbération"><i></i>Bypass</button></div></div>
+      <div class="mxrow">
+        <section aria-label="Voies et départs"><h4>VOIES ET DÉPARTS</h4><div class="mxg" id="mxrCh"></div></section>
+        <section aria-label="Retours des effets"><h4>RETOURS DES EFFETS</h4><div class="mxg" id="mxrRet"></div></section>
+      </div>
+      <p class="mxinfo"><span id="mxrInfo"></span><a href="#" id="mxrRoute" title="Départs avant ou après le fader, place du filtre, enchaînement des effets : dans les réglages du plugin">Changer le routage</a></p>
     </div>
   </section>
 
@@ -1862,7 +1895,7 @@ const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? 
 /* ---------- Mixage : une carte par zone (sources A, B et C avec correcteurs, master), égaliseurs ;
    cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
 const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
-const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "dlyCard", "fxCard"];
+const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "dlyCard", "fxCard", "mxrCard"];
 const MIX_ST = { order: [], folded: [], hidden: [] };         // hidden : zones masquées dans la console (1 à 4)
 try {
   const j = JSON.parse(localStorage.getItem(MIX_KEY) || "{}");
@@ -2143,6 +2176,7 @@ function mixMeters() {
   $("#fxLive").classList.toggle("on", zs.some(zi => zi.fx) && !!EQV?.fx_bypass);   // bypass, traîne qui s'éteint
   $("#dlyLive").classList.toggle("on", zs.some(zi => zi.dly) && !!EQV?.dly_bypass);
   sirLive();
+  mxrMeters(zs);
   limRender();
 }
 async function pollLevel() {              // vumètres de la console, 8 fois par seconde tant qu'elle est affichée
@@ -2195,6 +2229,7 @@ const RST = {
   filter: () => ({ flt_type: 0, flt_slope: 0, flt_freq: 1000, flt_res: 25, flt_gain: 0, flt_kill: 0, flt2_type: 1, flt2_slope: 0, flt2_freq: 150, flt2_res: 25, flt2_gain: 0, flt2_kill: 0 }),
   delay: () => ({ dly_mode: 0, dly_time: 350, dly_fb: 35, dly_mix: 30, dly_tone: 4500, dly_low: 80, dly_drive: 20, dly_mod: 20 }),
   siren: () => ({ sir_wave: 2, sir_pitch: 600, sir_lfo: 1, sir_rate: 4, sir_depth: 5, sir_sweep: -12, sir_attack: 5, sir_release: 600, sir_tone: 6000, sir_level: -18 }),
+  mixer: () => ({ mix_a_level: 0, mix_b_level: 0, mix_c_level: 0, mix_sir_level: 0, mix_a_flt: 0, mix_a_dly: 0, mix_a_echo: 0, mix_a_rev: 0, mix_b_flt: 0, mix_b_dly: 0, mix_b_echo: 0, mix_b_rev: 0, mix_c_flt: 0, mix_c_dly: 0, mix_c_echo: 0, mix_c_rev: 0, mix_sir_flt: 0, mix_sir_dly: 0, mix_sir_echo: 50, mix_sir_rev: 30, mix_flt_ret: 0, mix_dly_ret: 0, mix_echo_ret: 0, mix_rev_ret: 0, mix_a_mute: 0, mix_b_mute: 0, mix_c_mute: 0, mix_sir_mute: 0, mix_flt_mute: 0, mix_dly_mute: 0, mix_echo_mute: 0, mix_rev_mute: 0 }),
   echo: () => ({ echo_level: 20, echo_time: 350, echo_fb: 30, echo_tone: 6000, echo_ping: 0, rev_level: 25, rev_size: 60, rev_time: 2, rev_damp: 40, rev_pre: 20 }),
   eq10: () => Object.fromEntries(GEQF.map((_, i) => ["geq_" + (i + 1), 0])),
   peq: () => { const p = { gain: 0 }; for (let i = 1; i <= 4; i++) Object.assign(p, { [`b${i}_gain`]: 0, [`b${i}_kill`]: 0, [`b${i}_byp`]: 0 }); return p; },
@@ -2264,10 +2299,10 @@ function renderEq() {
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
   const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
   $("#sirWarn").hidden = !!zl.length;
-  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#dlySt", "#fxSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
+  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
   if (EQV.flt_type !== undefined) renderFx();
 }
-cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#dlyCard", "#fxCard"]) cardDeco($(id));
+cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
 
 /* ---------- filtre double, sirène, délai, écho et réverbération (plugins), appliqués aux mêmes zones que les égaliseurs */
 const fmtPct = v => [String(Math.round(v)), "%"];
@@ -2661,6 +2696,101 @@ function sirLive() {                       // sirène qui sonne : relevé du mot
   for (const b of $("#chipPads").children) b.setAttribute("aria-pressed", CHIP.on && +b.dataset.chip === EQV?.chp_sel);
 }
 
+/* ---------- mixage (plugin) : quatre voies (sources A, B et C de la zone, sirène), leurs départs vers les effets, un retour par effet */
+const MXR_OFF = -40, MXR_MAX = 6;                       // fader tout en bas : fermé
+const MXR_CH = [
+  { id: "a", name: "Source A", of: "de la source A", c: "#2dd4bf" },
+  { id: "b", name: "Source B", of: "de la source B", c: "#38bdf8" },
+  { id: "c", name: "Source C", of: "de la source C", c: "#a3e635" },
+  { id: "sir", name: "Sirène", of: "de la sirène", c: "#fb7185" },
+];
+const MXR_FX = [
+  { id: "flt", name: "Filtre", to: "le filtre résonant", of: "du filtre résonant", c: "#f472b6", plug: "Filtre résonant" },
+  { id: "dly", name: "Délai", to: "le délai", of: "du délai", c: "#fbbf24", plug: "Délai analogique" },
+  { id: "echo", name: "Écho", to: "l'écho", of: "de l'écho", c: "#a78bfa", plug: "Écho et réverbération" },
+  { id: "rev", name: "Réverb", to: "la réverbération", of: "de la réverbération", c: "#22d3ee", plug: "Écho et réverbération" },
+];
+// Effet : plugin activé, en service (sorti de son bypass), et ce qui le met en service ou en bypass
+const MXR_ST = {
+  flt: [() => EQV.flt_on, () => EQV.flt_on && !(EQV.flt_bypass && EQV.flt2_bypass), on => on ? { flt_bypass: 0 } : { flt_bypass: 1, flt2_bypass: 1 }],
+  dly: [() => EQV.dly_on, () => EQV.dly_on && !EQV.dly_bypass, on => ({ dly_bypass: on ? 0 : 1 })],
+  echo: [() => EQV.fx_on, () => EQV.fx_on && !EQV.fx_bypass, on => ({ fx_bypass: on ? 0 : 1 })],
+};
+MXR_ST.rev = MXR_ST.echo;                               // l'écho et la réverbération ont le même bypass
+// Course d'une table : 0 dB aux quatre cinquièmes, de plus en plus serrée vers le bas
+const MXR_TAPER = Array.from({ length: MXR_MAX - MXR_OFF + 1 }, (_, i) => [MXR_OFF + i, Math.pow(i / (MXR_MAX - MXR_OFF), 1.6)]);
+const MXR_VU = [];                                      // vumètres, dans l'ordre du relevé du moteur : voies puis retours
+{
+  const mute = (k, aria) => `<button class="kill" type="button" data-mxr="${k}" aria-pressed="false" aria-label="${esc(aria)}">Couper</button>`;
+  const fader = k => `<div class="mfad"><div data-ke="${k}"></div><div class="vus">${vuHtml(1)}</div></div>`;
+  $("#mxrCh").innerHTML = MXR_CH.map(c => `<div class="mst" id="mst-${c.id}" style="--c:${c.c}">
+      <div class="msth"><h3>${c.name}</h3><small class="mnote" hidden></small></div>
+      <div class="mstb"><div class="msnd" role="group" aria-label="${esc(`Départs ${c.of}`)}">${MXR_FX.map(e => `<div data-ke="mix_${c.id}_${e.id}" style="--c:${e.c}"></div>`).join("")}</div>${fader(`mix_${c.id}_level`)}</div>
+      ${mute(`mix_${c.id}_mute`, `Couper la voie ${c.of}`)}</div>`).join("");
+  $("#mxrRet").innerHTML = MXR_FX.map(e => `<div class="mst" id="mst-${e.id}" style="--c:${e.c}">
+      <div class="msth"><h3>${e.name}</h3><button class="led" type="button" role="switch" data-mxrfx="${e.id}"></button></div>
+      <div class="mstb">${fader(`mix_${e.id}_ret`)}</div><small class="mnote" hidden></small>
+      ${mute(`mix_${e.id}_mute`, `Couper le retour ${e.of}`)}</div>`).join("");
+  const db = (k, aria) => {
+    KE[k] = Fader(keHost(k), { small: true, aria, min: MXR_OFF, max: MXR_MAX, step: .5, def: 0, taper: MXR_TAPER, marks: [6, 0, -6, -12, -24, MXR_OFF],
+      markFmt: m => m === MXR_OFF ? "−∞" : m > 0 ? "+" + m : String(m).replace("-", "−"), fmt: v => v <= MXR_OFF ? ["−∞", "dB"] : fmtDb(v), change: v => setEq({ [k]: v }) });
+    MXR_VU.push(keHost(k).parentElement.querySelector(".vu"));
+  };
+  for (const c of MXR_CH) {
+    db(`mix_${c.id}_level`, `Niveau ${c.of} dans le mixage`);
+    for (const e of MXR_FX)
+      FXK(`mix_${c.id}_${e.id}`, { label: e.name, aria: `Départ ${c.of} vers ${e.to}`, small: true, min: 0, max: 100, step: 1, def: c.id === "sir" ? { echo: 50, rev: 30 }[e.id] || 0 : 0, fmt: fmtPct });
+  }
+  for (const e of MXR_FX) db(`mix_${e.id}_ret`, `Retour ${e.of}`);
+  $$("[data-mxr]").forEach(b => b.onclick = () => setEq({ [b.dataset.mxr]: EQV[b.dataset.mxr] ? 0 : 1 }));
+  $$("[data-mxrfx]").forEach(b => b.onclick = () => { const st = MXR_ST[b.dataset.mxrfx]; setEq(st[2](!st[1]())); });
+  $("#mxrByp").onclick = () => setEq({ mix_bypass: EQV.mix_bypass ? 0 : 1 });
+  $("#mxrRoute").onclick = e => {          // le routage se règle dans le plugin : sa carte, relue à l'ouverture de l'onglet
+    e.preventDefault();
+    showTab("plugins");
+    let n = 20;
+    (function open() { if ($("#pl-mixer")) go("pl-mixer"); else if (n--) setTimeout(open, 150); })();
+  };
+}
+function mxrMeters(zs) {                   // le plus fort de toutes les zones où le mixage est en service
+  const ms = zs.map(z => z.mixer).filter(Array.isArray);
+  MXR_VU.forEach((el, i) => vuSet(el, Math.max(-120, ...ms.map(m => m[i] ?? -120))));
+}
+function mxrRouting() {                    // routage en service, en clair
+  const pre = MXR_CH.filter(c => EQV[`mix_${c.id}_pre`]), out = [];
+  out.push(pre.length === MXR_CH.length ? "Départs avant les faders" : pre.length ? `Départs avant le fader : ${pre.map(c => c.name.toLowerCase().replace(/ [abc]$/, x => x.toUpperCase())).join(", ")}` : "Départs après les faders");
+  if (EQV.mix_flt_pos) out.push(EQV.mix_flt_pos === 1 ? "filtre en série sur le son de la zone" : "filtre en série sur la sirène");
+  MXR_FX.forEach((a, i) => MXR_FX.slice(i + 1).forEach(b => { if (EQV[`mix_${a.id}_${b.id}`] && !(a.id === "flt" && EQV.mix_flt_pos)) out.push(`retour ${a.of} dans ${b.to}`); }));
+  return out.join(" · ");
+}
+function mxrRender() {
+  const c = $("#mxrCard"), on = !!EQV.mix_on && !EQV.mix_bypass;
+  c.classList.toggle("byp", !!EQV.mix_bypass);
+  $("#mxrByp").setAttribute("aria-checked", !!EQV.mix_bypass);
+  for (const k of ["dly_mix", "echo_level", "rev_level"]) {        // cartes des effets : réglages que le mixage remplace
+    keHost(k).classList.toggle("bymix", on);
+    keHost(k).title = on ? "Mixage en service : ce réglage est remplacé par ses départs et ses retours" : "";
+  }
+  if (!EQV.mix_on) return;
+  const note = (el, txt) => { const n = el.querySelector(".mnote"); n.hidden = !txt; n.textContent = txt; };
+  c.querySelectorAll("[data-mxr]").forEach(b => b.setAttribute("aria-pressed", !!EQV[b.dataset.mxr]));
+  $("#mst-sir").classList.toggle("off", !EQV.sir_on);
+  note($("#mst-sir"), EQV.sir_on ? "" : "plugin arrêté");
+  for (const e of MXR_FX) {
+    const el = $("#mst-" + e.id), led = el.querySelector(".led"), [has, run] = MXR_ST[e.id].slice(0, 2).map(f => !!f()), ser = e.id === "flt" && !!EQV.mix_flt_pos;
+    el.classList.toggle("off", !run);
+    el.classList.toggle("ser", ser);
+    led.disabled = !has;
+    led.setAttribute("aria-checked", run);
+    led.textContent = !has ? "—" : run ? "ON" : "BYP";
+    led.title = !has ? `Plugin « ${e.plug} » arrêté` : run ? "En service ; un appui : bypass" : "En bypass, l'effet reste muet ; un appui : en service";
+    led.setAttribute("aria-label", `Mise en service ${e.of}`);
+    note(el, ser ? (EQV.mix_flt_pos === 1 ? "en série sur la zone" : "en série sur la sirène") : "");
+    for (const ch of MXR_CH) keHost(`mix_${ch.id}_${e.id}`).classList.toggle("off", !run || ser);
+  }
+  $("#mxrInfo").textContent = mxrRouting();
+}
+
 function renderFx() {
   const press = (box, k, v) => box.querySelectorAll(`[data-${k}]`).forEach(b => b.setAttribute("aria-pressed", +b.dataset[k] === v));
   $("#fltCard").classList.toggle("byp", !!EQV.flt_bypass && !!EQV.flt2_bypass);
@@ -2676,6 +2806,7 @@ function renderFx() {
   press($("#dlyCard"), "dmode", EQV.dly_mode ? 1 : 0);
   $("#fxCard").classList.toggle("byp", !!EQV.fx_bypass); $("#fxByp").setAttribute("aria-checked", !!EQV.fx_bypass);
   press($("#fxCard"), "eping", EQV.echo_ping ? 1 : 0);
+  mxrRender();
   if (!$("#fltCard").hidden) drawFlt();
   if (!$("#dlyCard").hidden) drawDly();
   if ($("#fxCard").hidden || !fresh("fx", [XW, fxSpan && 1, keysOf("fx_", "echo_", "rev_")])) return;
@@ -2689,7 +2820,7 @@ const PL_ICON = SVG('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="1
 const FOLDB = $(".zfold").outerHTML;
 /* plugin hors catalogue : examiné d'abord (droits, paquets, empreinte), installé seulement après confirmation */
 const API_TXT = { eq: "régler les traitements du son et déclencher la sirène", zones: "modifier les zones (sources, volumes)", plugins: "voir les autres plugins et lancer leurs actions" };
-const DSP_TXT = { peq: "égaliseur paramétrique", geq10: "égaliseur 10 bandes", filter: "filtre résonant double", siren: "sirène dub", delay: "délai analogique", echo: "écho et réverbération" };
+const DSP_TXT = { peq: "égaliseur paramétrique", geq10: "égaliseur 10 bandes", filter: "filtre résonant double", siren: "sirène dub", delay: "délai analogique", echo: "écho et réverbération", mixer: "mixage (départs et retours d'effets)" };
 const plImg = p => p.image ? `<img class="plimg" src="/api/plugins/image?id=${encodeURIComponent(p.id)}&amp;v=${encodeURIComponent(p.image)}" width="320" height="200" alt="" draggable="false">`
   : `<span class="zi">${PL_ICON}</span>`;                         // illustration du plugin (image.svg), sinon une icône
 const plRights = p => [(p.dsp || []).length && "Ajoute à la console : " + p.dsp.map(x => DSP_TXT[x] || x).join(", "),
@@ -2832,7 +2963,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");

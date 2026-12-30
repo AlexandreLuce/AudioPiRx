@@ -3,7 +3,8 @@
  * fichier, mêmes plugins « Filtre résonant » et « Écho et réverbération »). Inclus par eq.h, après eq_t.
  *
  * Chaîne d'une zone : égaliseur paramétrique -> 10 bandes -> filtre 1 -> filtre 2 -> sirène (siren.h) -> délai
- * analogique (delay.h) -> écho -> réverbération -> limiteur (limiter.h).
+ * analogique (delay.h) -> écho -> réverbération -> limiteur (limiter.h). Plugin « Mixage » en service : les effets sont en
+ * départ et retour (mixer.h), à la place de cette suite.
  *
  * Filtre résonant : filtre à variables d'état à intégrateurs trapézoïdaux (A. Simper, « Linear trapezoidal
  * integrated SVF ») : même réponse que les passe-bas, passe-haut et passe-bande du « Audio EQ Cookbook », mais son
@@ -158,7 +159,7 @@ static inline fset_t fset(const eq_t *e, int i)
     return (fset_t){ e->flt2_bypass, e->flt2_type, e->flt2_slope, e->flt2_kill, e->flt2_freq, e->flt2_res, e->flt2_gain };
 }
 
-/* Au repos : réglages pris tels quels, états à zéro (le filtre entrera en fondu). */
+/* Au repos : réglages pris tels quels, états à zéro (le filtre entrera en fondu ; voir fltu_seat). */
 static inline void fltu_rest(fltu_t *u, const fset_t *t)
 {
     memset(u, 0, sizeof *u);
@@ -166,6 +167,16 @@ static inline void fltu_rest(fltu_t *u, const fset_t *t)
     u->mwarm = 1000000000L;
     u->glin = pow(10.0, t->gain / 20.0);
     u->dirty = 1;
+}
+
+/* Au repos, mais déjà en place si le filtre est en service (on : plugin activé) : le son qui arrive y passe sans fondu. */
+static inline void fltu_seat(fltu_t *u, const fset_t *t, int on)
+{
+    fltu_rest(u, t);
+    u->mix = on && !t->bypass ? 1.0 : 0.0;
+    u->kmix = u->mix != 0.0 && t->kill ? 1.0 : 0.0;
+    u->kwarm = u->kmix != 0.0 ? 1000000000L : 0;
+    u->mwarm = u->kmix != 0.0 ? 0 : 1000000000L;
 }
 
 static inline void fltu_design(fltu_t *u, double fs)
@@ -383,13 +394,15 @@ static inline int fx_active(const fx_t *x, const eq_t *t)
 
 static inline int fx_running(const fx_t *x) { return x->ok && (x->eact || x->ract); }
 
-/* Écho sur n trames (y0 gauche, y1 droite, en place) : son direct, plus le retour. 1 si le son a été traité.
+/* Écho sur n trames : in (gauche, droite) y entre, son retour s'ajoute à y ; in et y sont le même son (effets en série)
+ * ou deux sons distincts (mixage). send_t : envoi demandé (0 à 1, voir fx_send). 1 si le son a été traité.
  * silent : rien n'arrive (trames nulles) ; une fois les répétitions éteintes, l'écho s'arrête aussi, envoi ouvert,
  * et repart au premier son (lignes vides, envoi rouvert en 10 ms). */
-static inline int echo_block(fx_t *x, const eq_t *t, double fs, double *y0, double *y1, int n, int silent)
+static inline int echo_block(fx_t *x, const eq_t *t, double fs, double *const in[2], double *const y[2], int n, double send_t,
+                             int silent)
 {
     const double ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
-    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->echo_level);
+    const double fade = FX_SUB / (0.020 * fs);
     const double dt = dsp_clamp(round(t->echo_time * fs / 1000.0), 1.0, x->emax);
     double peak = 0.0;
     int out_t, s0, i;
@@ -429,7 +442,7 @@ static inline int echo_block(fx_t *x, const eq_t *t, double fs, double *y0, doub
         g /= 1.0 + g;
         for (i = 0; i < len; i++) {
             const double u = (i + 1) * inv, es = e0 + (e1 - e0) * u, p = p0 + (p1 - p0) * u, o = o0 + (o1 - o0) * u;
-            const double xl = y0[s0 + i], xr = y1[s0 + i], dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
+            const double xl = in[0][s0 + i], xr = in[1][s0 + i], dd = d0 == d1 ? d0 : d0 + (d1 - d0) * u;
             double tl = dl_read(&x->el[0], dd), tr = dl_read(&x->el[1], dd), v, wl, wr;
             v = (tl - x->es[0]) * g; tl = v + x->es[0]; x->es[0] = tl + v;   /* tonalité : passe-bas trapézoïdal */
             v = (tr - x->es[1]) * g; tr = v + x->es[1]; x->es[1] = tr + v;
@@ -441,8 +454,8 @@ static inline int echo_block(fx_t *x, const eq_t *t, double fs, double *y0, doub
             }
             dl_write(&x->el[0], wl);
             dl_write(&x->el[1], wr);
-            y0[s0 + i] = xl + o * tl;
-            y1[s0 + i] = xr + o * tr;
+            y[0][s0 + i] += o * tl;
+            y[1][s0 + i] += o * tr;
             v = fmax(fabs(tl), fabs(tr));
             if (v > peak)
                 peak = v;
@@ -505,15 +518,16 @@ static inline void rl_read(const dline_t *l, double d0, double d1, int len, doub
         }
 }
 
-/* Réverbération sur n trames (en place) : son direct, plus le retour. 1 si le son a été traité. silent : comme
- * pour l'écho, la réverbération s'arrête une fois la traîne éteinte et repart au premier son (répétitions du délai ou
- * de l'écho comprises : l'appelant ne la dit pas « silent » tant qu'il en vient). */
-static inline int rev_block(fx_t *x, const eq_t *t, double fs, double *y0, double *y1, int n, int silent)
+/* Réverbération sur n trames : in, y et send_t comme pour l'écho. 1 si le son a été traité. silent : comme pour
+ * l'écho, la réverbération s'arrête une fois la traîne éteinte et repart au premier son (répétitions du délai ou de l'écho
+ * comprises : l'appelant ne la dit pas « silent » tant qu'il en vient). */
+static inline int rev_block(fx_t *x, const eq_t *t, double fs, double *const in[2], double *const y[2], int n, double send_t,
+                            int silent)
 {
     const double ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
-    const double fade = FX_SUB / (0.020 * fs), send_t = fx_send(t, t->rev_level), sc = rev_scale(t->rev_size) * fs / 1000.0;
+    const double fade = FX_SUB / (0.020 * fs), sc = rev_scale(t->rev_size) * fs / 1000.0;
     const double pre_t = fmax(1.0, round(t->rev_pre * fs / 1000.0)), H = 0.35355339059327373;
-    double peak = 0.0, lt[REV_N], *y[2] = { y0, y1 };
+    double peak = 0.0, lt[REV_N];
     int out_t, s0, i, j, k, c;
 
     for (i = 0; i < REV_N; i++)
@@ -559,7 +573,7 @@ static inline int rev_block(fx_t *x, const eq_t *t, double fs, double *y0, doubl
         for (c = 0; c < 2; c++) {
             dline_t *l = &x->rp[c];
             for (j = 0; j < len; j++)
-                l->buf[(l->w + j) & l->mask] = (float)((e0 + (e1 - e0) * (j + 1) * inv) * y[c][s0 + j]);
+                l->buf[(l->w + j) & l->mask] = (float)((e0 + (e1 - e0) * (j + 1) * inv) * in[c][s0 + j]);
             rl_read(l, p0, p1, len, u[c]);
             l->w += len;
         }

@@ -171,13 +171,17 @@ KEYS = """() => {                              // élément qui a le focus clavi
     || [...el.querySelectorAll(".fcap")].some(shadow);
   return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
 }"""
-CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "delay": "dlyCard", "echo": "fxCard"}
+CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "delay": "dlyCard", "echo": "fxCard",
+         "mixer": "mxrCard"}
 
 
 def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
     sent, siren, chip = [], [], []
+    with open(P("run", "eq"), "w", encoding="utf-8") as f:         # traitements en service, comme avec leurs plugins en marche
+        f.write("MIX_ON=1\nFLT_ON=1\nDLY_ON=1\nFX_ON=1\nSIR_ON=1\n")
+    LEVEL["zones"][0]["mixer"] = [-12.0, -20.0, -120.0, -120.0, -120.0, -18.0, -120.0, -30.0]
     pre = {"preset": 1, **{f"p{i}": f"Essai {i}" for i in range(1, 6)}}
     snd = {f"s{i}": f"{n}|wave={i % 6},pitch={200 * i},slide={5 * i - 20},seq={i - 1},rate=14,len={150 * i},hold=40"
            for i, n in enumerate(("Pièce", "Saut", "Laser", "Explosion", "Bonus", "Victoire", "Alarme", "Mon son 8"), 1)}
@@ -217,6 +221,16 @@ def console(page, errs, width):
         return s.scrollWidth > s.clientWidth + 1 || !d || /NaN|undefined/.test(d); }).map(b => b.textContent)""")
     check(page.locator(".chpad").count() == 8 and not cut, f"sons 8 bits ({width} px) : huit touches, nom entier et forme dessinée"
           + (f" ({cut})" if cut else ""))
+    if SHOTS:
+        page.locator("#mxrCard").screenshot(path=os.path.join(SHOTS, f"{width}-mixage.png"))
+    out = page.evaluate("""() => $$("#mxrCard .mst").flatMap(m => { const a = m.getBoundingClientRect();
+        return [...m.querySelectorAll("*")].filter(x => { const r = x.getBoundingClientRect(); return r.width && (r.right > a.right + 1 || r.left < a.left - 1); })
+          .map(x => m.id + " " + (x.className || x.tagName)); })""")
+    n = [page.locator(s).count() for s in ("#mxrCh .mst", "#mxrRet .mst", "#mxrCh .msnd [role=slider]", "#mxrCard .fd", "#mxrCard .vu")]
+    names = page.locator("#mxrCh h3").all_inner_texts()
+    check(n == [4, 4, 16, 8, 8] and names == ["Source A", "Source B", "Source C", "Sirène"] and not out,
+          f"mixage ({width} px) : quatre voies, seize départs, quatre retours, rien ne sort des tranches ({n}, {names})"
+          + (f" ({out[:4]})" if out else ""))
     if width != 1280:
         return
     a = page.evaluate(A11Y, "#tab-mix")
@@ -270,6 +284,45 @@ def console(page, errs, width):
     e = eq()
     check(e["flt2_freq"] > 300 and e["flt2_res"] > 40 and e["flt_freq"] == 1000, f"point du filtre 2 glissé : {e['flt2_freq']:g} Hz, "
           f"résonance {e['flt2_res']:g} % (filtre 1 inchangé)")
+
+    # mixage : bypass, départ, fader, coupure, mise en service d'un effet, vumètres, routage ; réglages remplacés grisés
+    look = lambda: [page.evaluate("() => $('#mxrCard').classList.contains('byp')"),                        # noqa: E731
+                    page.evaluate("() => $$('.bymix').map(x => x.dataset.ke).sort().join()")]
+    st = look()
+    page.click("#mxrByp")
+    page.focus('[data-ke="mix_b_dly"] [role=slider]')
+    for _ in range(5):
+        page.keyboard.press("PageUp")
+    page.focus('[data-ke="mix_a_level"] [role=slider]')
+    page.keyboard.press("Home")
+    page.click('[data-mxr="mix_c_mute"]')
+    page.click('[data-mxrfx="dly"]')
+    page.evaluate("() => setEq({ mix_a_pre: 1, mix_flt_pos: 1, mix_dly_rev: 1 })")
+    page.wait_for_timeout(1500)
+    e, st = eq(), st + look()
+    leds = [page.locator(f'[data-mxrfx="{x}"]').inner_text() for x in ("dly", "echo")]
+    check(st == [True, "", False, "dly_mix,echo_level,rev_level"] and leds == ["ON", "BYP"]
+          and (e["mix_bypass"], e["mix_a_level"], e["mix_c_mute"], e["dly_bypass"]) == (0, -40, 1, 0) and e["mix_b_dly"] > 0
+          and page.locator('[data-mxr="mix_c_mute"]').get_attribute("aria-pressed") == "true"
+          and "−∞" in page.locator('[data-ke="mix_a_level"] .kval').inner_text(),
+          f"mixage : bypass, départ, fader, coupure et mise en service du délai envoyés ({st}, {leds}, départ {e['mix_b_dly']:g} %)")
+    info = page.locator("#mxrInfo").inner_text()
+    h = page.evaluate("() => $$('#mxrCard .vu .m').map(x => 100 - parseFloat(x.style.height) > 1)")
+    check(info == "Départs avant le fader : source A · filtre en série sur le son de la zone · retour du délai dans la réverbération"
+          and h == [True, True, False, False, False, True, False, True] and page.locator("#mst-flt .mnote").is_visible(),
+          f"mixage : routage écrit en clair, vumètres des voies et des retours ({info} ; {h})")
+    if SHOTS:
+        page.locator("#mxrCard").screenshot(path=os.path.join(SHOTS, "1280-mixage-service.png"))
+    r = page.locator('[data-rst="mixer"]')
+    r.click()
+    r.click()
+    page.wait_for_timeout(300)
+    e = eq()
+    check([e[k] for k in ("mix_b_dly", "mix_a_level", "mix_c_mute", "mix_sir_echo", "mix_bypass", "mix_flt_pos")] == [0, 0, 0, 50, 0, 1],
+          "mixage : réglages par défaut, bypass et routage gardés")
+    page.click("#mxrByp")
+    page.evaluate("() => setEq({ mix_a_pre: 0, mix_flt_pos: 0, mix_dly_rev: 0, dly_bypass: 1 })")
+    page.wait_for_timeout(200)
 
     r = page.locator('[data-rst="filter"]')                        # réglages par défaut : deux appuis
     r.click()
