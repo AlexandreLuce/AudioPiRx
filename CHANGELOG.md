@@ -6,6 +6,10 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Corrections
+
+- **Matrice de sortie** : la colonne « Niveau » montre de nouveau le niveau de chaque voie (style perdu depuis la 0.3.0).
+
 ## 0.4.0 — 2026-12-30
 
 ### Nouveautés
