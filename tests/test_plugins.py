@@ -4,7 +4,8 @@ bornage (audiopirx_web.eq_clean) en mémoire.
 Vérifie : manifestes (catégorie, illustration, exécutable) ; préréglages d'usine et réglages par défaut dans les bornes
 de la page, rappelés et reconnus, enregistrés, relus après un redémarrage ; fichier abîmé ; préréglages du filtre d'une
 version 1.x repris ; réglages par défaut identiques dans la console (page) et dans le plugin ; surface MIDI : filtre 2,
-kills, délai, sirène tenue, renouvelée puis relâchée dans l'ordre ; égaliseur automatique (si numpy est là).
+kills, délai, sirène tenue, renouvelée puis relâchée dans l'ordre, sons 8 bits, mixage, messages du contrôleur ;
+égaliseur automatique (si numpy est là).
 
     python3 tests/test_plugins.py
 """
@@ -32,6 +33,7 @@ def check(ok, what):
 
 EQ = w.eq_clean({})
 CALLS = []                                               # (instant, chemin, corps) des demandes à la page
+CHIP_HELD = [False]                                      # son 8 bits maintenu
 
 
 def api(method, path, body=None, timeout=5):
@@ -45,10 +47,12 @@ def api(method, path, body=None, timeout=5):
             EQ.update(w.eq_clean({**EQ, **body}))
         return dict(EQ)
     if path == "/api/siren" and "chip" in (body or {}):
+        CHIP_HELD[0] = not CHIP_HELD[0] if body.get("mode") == "toggle" else CHIP_HELD[0] and body.get("mode") != "stop"
+        EQ["chp_sel"] = body["chip"] or EQ["chp_sel"]
         return {k: v for k, v in EQ.items() if k.startswith("chp_")}
     if path == "/api/siren":
         on = bool((body or {}).get("gate") or (body or {}).get("toggle"))
-        return {"gate": on, "mode": (body or {}).get("mode") if on else None, "left": 2.0}
+        return {"gate": on, "mode": (body or {}).get("mode") if on else None, "left": 2.0, "chip": CHIP_HELD[0]}
     raise ap.ApiError(f"pas d'essai pour {path}")
 
 
@@ -212,9 +216,76 @@ time.sleep(1.2)
 g2 = [c[2].get("gate") for c in CALLS if c[1] == "/api/siren"]
 check(g[0] == 1 and g.count(1) >= 2 and g[-1] == 0 and g2 == g, f"MIDI : sirène tenue ({g.count(1)} demandes), relâchée, plus rien ensuite")
 CALLS.clear()
-M.button({"type": "pc", "ch": 0, "num": 3, "fn": "sir_play"}, "sir_play", True)
-time.sleep(0.15)
-check([c[2] for c in CALLS] == [{"toggle": 1}] and not M.SIREN["held"], "MIDI : sirène sur un changement de programme : maintenue, pas tenue sans fin")
+pc = {"type": "pc", "ch": 0, "num": 3, "fn": "sir_play"}                      # aucun relâchement n'arrivera
+M.button(pc, "sir_play", True)
+time.sleep(0.2)
+sounding = M.SIREN["held"]
+time.sleep(M.TAP_S + 0.4)
+g = [c[2].get("gate") for c in CALLS]
+check(sounding and g[0] == 1 and g[-1] == 0 and g.count(0) == 1 and not M.SIREN["held"],
+      f"MIDI : sirène sur un changement de programme : coup bref, relâchée seule ({g})")
+CALLS.clear()
+M.button(pc, "sir_play", True)
+M.button(pad, "sir_play", True)                          # puis un pad tenu
+time.sleep(M.TAP_S + 0.3)
+check(M.SIREN["held"] and 0 not in [c[2].get("gate") for c in CALLS], "MIDI : sirène au pad tenue, même après un coup bref")
+M.button(pad, "sir_play", False)
+asked, press = [], M.press
+M.press = asked.append
+M.button({"fn": "bypass", "type": "pc", "ch": 0, "num": 4, "btn": "follow"}, "bypass", True)
+M.press = press
+check(asked == ["bypass"], "MIDI : changement de programme réglé sur « Suit la commande » : bascule, sinon jamais éteint")
+got = (M.fmt_value("sir_rate", 0.35), M.fmt_value("sir_rate", 12.5), M.short_value("sir_rate", {"sir_rate": 0.35}), M.fmt_value("sir_pitch", 600))
+check(got == ("0,35 Hz", "12,5 Hz", "0.35", "600 Hz"), f"MIDI : vitesse de la sirène, décimales affichées {got}")
+
+# sons 8 bits
+time.sleep(0.2)
+CALLS.clear()
+M.PLUG["siren"] = {"s3": "Laser|wave=0,pitch=2400"}
+for typ, down in (("note", True), ("note", False), ("pc", True)):
+    M.button({"fn": "chip_3", "type": typ, "ch": 0, "num": 9}, "chip_3", down)
+M.button({"fn": "chip_hold", "type": "note", "ch": 0, "num": 10}, "chip_hold", True)
+time.sleep(0.3)
+got = [c[1:] for c in CALLS]
+check(got == [("/api/siren", {"chip": 3, "mode": "pad"})] * 2 + [("/api/siren", {"chip": 0, "mode": "toggle"})],
+      f"MIDI : sons 8 bits, une demande par appui, dans l'ordre, rien au relâchement ({got})")
+check(M.S["last"][1] == "Son 8 bits 3 (Laser) maintenu" and M.fn_state("chip_hold", {"chp_sel": 3}) and M.fn_state("chip_3", {"chp_sel": 3})
+      and M.fn_state("chip_4", {"chp_sel": 3}) is None and not M.fn_state("chip_hold", {"chp_gate": 0}),
+      f"MIDI : sons 8 bits, nom du son, maintien, voyants ({M.S['last'][1]})")
+
+# mixage
+F = M.FUNCS["mix_a_level"]
+check(abs(M.to_pos(F, 0) - (40 / 46) ** 1.6) < 1e-9 and M.to_value(F, 0) == -40 and M.to_value(F, 1) == 6
+      and M.fmt_value("mix_a_level", -40) == "fermé" and M.fmt_value("mix_a_level", -6.5) == "−6,5 dB"
+      and all(abs(M.to_value(F, M.to_pos(F, v / 2)) - v / 2) < 1e-9 for v in range(-80, 13)),
+      "MIDI : faders du mixage, même course que ceux de la console, fermés tout en bas")
+for act, want in ((lambda: M.knob("mix_b_level", ("cc", 0, 20), 1.0), {"mix_b_level": 6.0}),
+                  (lambda: M.knob("mix_sir_echo", ("cc", 0, 21), 0.25), {"mix_sir_echo": 25.0}),
+                  (lambda: M.press("mix_c_mute"), {"mix_c_mute": 1}), (lambda: M.press("mix_c_mute"), {"mix_c_mute": 0})):
+    CALLS.clear()
+    act()
+    time.sleep(0.3)
+    got = [c[1:] for c in CALLS]
+    check(got == [("/api/eq", want)] and all(EQ[k] == v for k, v in want.items()), f"MIDI : mixage, envoyé {got}")
+EQ["mix_a_level"] = M.EQC["eq"]["mix_a_level"] = -40.0
+for _ in range(130):
+    M.knob_rel("mix_a_level", 1)
+time.sleep(0.3)
+check(EQ["mix_a_level"] == 6, f"MIDI : fader du mixage à l'encodeur relatif, du bas en haut sans rester bloqué ({EQ['mix_a_level']:g} dB)")
+bad = [i for i, f in M.FUNCS.items() if f["kind"] == "knob" and not i.startswith("sel_") and i not in M.ABBR]
+check(not bad and all(len(v) <= 6 and v.isascii() for v in M.ABBR.values()), f"MIDI : noms de 6 caractères pour l'écran Mackie {bad or ''}")
+
+# messages du contrôleur : deux commandes bougées ensemble ne font pas un CC de 14 bits
+cc = lambda ch, n, v: (0xB0, ch, n, v)                   # noqa: E731
+M.CTL, M.MIDX = {("cc", 0, 0): {"ch": 0}, ("cc", 0, 32): {"ch": 0}, ("cc", -1, 49): {"ch": -1}}, {}
+M.HI14.clear()
+two = [cc(0, 0, 100), cc(0, 32, 127), cc(5, 17, 3), cc(5, 49, 9)]
+check(M.pair14(two) == two and not M.HI14, "MIDI : curseur et bouton S du nanoKONTROL2 ensemble : deux messages")
+check(M.pair14([cc(1, 7, 64), cc(1, 39, 5), cc(1, 39, 6)]) == [("cc14", 1, 7, 64 << 7 | 5), ("cc14", 1, 7, 64 << 7 | 6)],
+      "MIDI : vrai CC de 14 bits reconnu")
+p = M.Parser()
+p.feed(b"\xf0" + b"\x01" * 100000)
+check(not p.sysex and p.feed(b"\xb0\x07\x40") == [(0xB0, 0, 7, 0x40)], "MIDI : SysEx sans fin abandonné, messages suivants lus")
 
 # ------------------------------------------------------------------ égaliseur automatique
 try:

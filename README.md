@@ -301,7 +301,7 @@ d'AudioPiTx.
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
 | WLED Audio Sync           | rubans LED au rythme de la musique                                               |
-| Surface de contrôle MIDI  | volumes, sourdines, sources A, B et C et leurs niveaux, égaliseurs, filtres et kills, sirène, délai, effets, limiteur, préréglages |
+| Surface de contrôle MIDI  | volumes, sourdines, sources A, B et C et leurs niveaux, égaliseurs, filtres et kills, sirène, sons 8 bits, délai, effets, mixage, limiteur, préréglages |
 
 ## Fichiers
 
