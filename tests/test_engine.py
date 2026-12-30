@@ -482,6 +482,44 @@ try:
               + ("début non trouvé" if lost is None else
                  f"{lost * 1000 / RATE:.1f} ms perdues, pleine valeur après {(i1 - i0) * 1000 / RATE:.1f} ms"))
 
+    # Niveaux par bande des égaliseurs : mesurés seulement si une page les demande, dans la première zone traitée qui
+    # joue ; le son reste identique au bit près (égaliseurs en service, à plat)
+    def ask_bands(secs):
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            w.bands_ask()
+            time.sleep(0.1)
+        return level()
+    w.EQSTORE.set(w.eq_clean({"eq_on": 1, "geq_on": 1}))
+    settings(zone1_source="vban", zone1_eq=1)
+    settle()
+    idle = level()
+    lv = ask_bands(1.5)
+    fr, _ = tail(1.0)
+    check(idle.get("bands", 0) is None and idle.get("pbands", 0) is None and idle.get("bands_zone") == 0
+          and len(lv.get("bands") or []) == 10 and len(lv.get("pbands") or []) == 4 and lv.get("bands_zone") == 1
+          and all(-120 <= x < 0 for x in lv["bands"] + lv["pbands"]), "niveaux par bande : rien sans demande, puis mesurés dans la zone 1")
+    print(f"info  charge du moteur : {idle.get('load')} sans mesure, {lv.get('load')} avec", flush=True)
+    count_ok(fr, "niveaux par bande mesurés : son identique au bit près", 500)
+    # le son d'essai (droite = -gauche) n'a rien dans (G + D) / 2 : les valeurs se lisent sur la sirène, sinus à 1 kHz
+    w.EQSTORE.set(w.eq_clean({"eq_on": 1, "geq_on": 1, "sir_on": 1, "sir_wave": 0, "sir_pitch": 1000, "sir_depth": 0,
+                              "sir_attack": 1, "sir_release": 50, "sir_level": -12}))
+    time.sleep(0.3)
+    w.SIREN.set(1)
+    b = ask_bands(0.8).get("bands") or [0]
+    w.SIREN.set(0)
+    check(b.index(max(b)) == 5 and -20 < b[5] < -10 and b[4] < b[5] - 10 and b[6] < b[5] - 10,
+          f"niveaux par bande : sinus à 1 kHz dans la bande 1 kHz ({b})")
+    settings(zones=2, zone1_source="vban", zone1_eq=0, zone2_source="sendspin", zone2_eq=1)
+    lv = ask_bands(1.0)
+    check(lv.get("bands_zone") == 2 and len(lv.get("bands") or []) == 10,
+          f"zone 1 sans traitement : zone 2 mesurée ({lv.get('bands_zone')})")
+    time.sleep(4.5)
+    lv = level()
+    check(lv.get("bands", 0) is None and lv.get("bands_zone") == 0, "plus de demande depuis 4 s : mesure arrêtée")
+    w.EQSTORE.set(w.eq_clean({}))
+    settings(zone1_source="vban")
+
     # Sirène dub : sonne dans une zone silencieuse tant qu'elle est tenue, se tait d'elle-même si on ne la renouvelle plus
     fa.pause = True
     w.EQSTORE.set(w.eq_clean({"sir_on": 1, "sir_attack": 1, "sir_release": 50, "sir_level": -12}))

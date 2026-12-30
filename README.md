@@ -286,8 +286,8 @@ d'AudioPiTx.
 
 | Plugin                    | Rôle                                                                            |
 |---------------------------|---------------------------------------------------------------------------------|
-| Égaliseur paramétrique    | 4 bandes (plateaux grave et aigu), kill et bypass par bande, gain de sortie      |
-| Égaliseur 10 bandes       | 31 Hz à 16 kHz, ±12 dB                                                           |
+| Égaliseur paramétrique    | 4 bandes (plateaux grave et aigu), kill et bypass par bande, gain de sortie ; courbe à points glissables, niveau par bande |
+| Égaliseur 10 bandes       | 31 Hz à 16 kHz, ±12 dB, niveau par bande                                         |
 | Égaliseur automatique     | écoute la zone 1, compare à une courbe visée et règle l'égaliseur 10 bandes une fois |
 | Filtre résonant           | deux filtres en série : passe-bas, passe-haut, passe-bande, 12 ou 24 dB/oct, résonance, kill, balayage DJ (MIDI) |
 | Sirène dub                | sirène jouable en direct (oscillateur, modulation, glissé) et huit sons 8 bits de jeu vidéo, envoyés dans le délai et l'écho |
@@ -308,6 +308,7 @@ d'AudioPiTx.
 | `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, limiteur     |
 | `/run/audiopirx-web/siren`           | déclenchement de la sirène (jamais enregistré)                          |
 | `/run/audiopirx-web/chip`            | son 8 bits demandé, ou maintenu (jamais enregistré)                     |
+| `/run/audiopirx-web/bands`           | niveaux par bande demandés au moteur : touché tant qu'une page les affiche |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
 | `/var/lib/audiopirx-page/web-auth.json` | accès à la page : empreinte du mot de passe, sessions (frontal seul) |
 | `*.bak` à côté de chaque réglage     | copie de secours, reprise si le fichier est vide après une coupure      |

@@ -3,12 +3,13 @@
  *
  *   gcc -O3 -fno-math-errno -Wall -o bench_dsp engine/bench_dsp.c -lm
  *   ./bench_dsp                  # les deux cas : temps par période et part du temps réel
- *   ./bench_dsp simple|max       # un seul cas (tests/test_bench.py le compte sous callgrind)
+ *   ./bench_dsp simple|bandes|max   # un seul cas (tests/test_bench.py compte simple et max sous callgrind)
  *
  * Chaque période (256 trames à 48 kHz, 5,33 ms) passe comme dans le moteur : mélange des sources A, B, C de chaque
  * zone avec leurs correcteurs (mix_run), égaliseurs, filtre et effets de la zone (eq_process), puis matrice de
  * sortie et filtres des voies (dsp_process_z).
  *   simple : 1 zone, une source, stéréo au bit près (rien à calculer : le cas le plus courant) ;
+ *   bandes : simple, avec la mesure du niveau des 4 + 10 bandes (page ouverte sur les égaliseurs, bandmeter.h) ;
  *   max    : 4 zones, chacune avec ses 3 sources et leurs correcteurs, égaliseur paramétrique (4 bandes) et 10
  *            bandes, deux filtres résonants 24 dB, sirène qui sonne, délai à puces, écho, réverbération et limiteur ;
  *            8 voies en 2 × 4 voies, filtres LR8, retards, subsonique : le plus lourd que la page permette.
@@ -20,6 +21,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "bandmeter.h"
 #include "dsp.h"
 #include "eq.h"
 #include "mix.h"
@@ -43,20 +45,27 @@ static void noise(int32_t *b, int n)                 /* bruit à -12 dBFS enviro
 }
 
 typedef struct {
-    int nz, nsrc;
+    int nz, nsrc, bands;
+    bandm_t bm;
+    eq_t bt;                                         /* réglages vus par la mesure : les deux égaliseurs activés */
     mixz_t mg[4];
     eqp_t eqp[4];
     dsp_t d;
     double tg[4][MIX_NS], tone[4][MIX_NS][TONE_NB], k;
 } bench_t;
 
-static void setup(bench_t *b, int max)
+static void setup(bench_t *b, int max, int bands)
 {
     dsp_cfg_t c;
     eq_t e;
     int z, s, j, i;
     memset(b, 0, sizeof *b);
     b->nz = max ? 4 : 1;
+    b->bands = bands;
+    bm_init(&b->bm, RATE);
+    bm_zone(&b->bm, 0);
+    eq_default(&b->bt);
+    b->bt.eq_on = b->bt.geq_on = 1;
     b->nsrc = max ? 3 : 1;
     b->k = mix_coef(PERIOD, RATE);
     eq_default(&e);
@@ -110,6 +119,8 @@ static void period(bench_t *b)
         mix_run(&b->mg[z], zbuf[z], b->nsrc > 1 ? src_buf[z][1] : NULL, b->nsrc > 2 ? src_buf[z][2] : NULL, PERIOD,
                 b->tg[z], (const double (*)[TONE_NB])b->tone[z], b->k);
         eq_process(&b->eqp[z], zbuf[z], PERIOD);
+        if (b->bands && z == 0)
+            bm_run(&b->bm, &b->bt, zbuf[z], PERIOD);
         for (i = 0; i < PERIOD; i++) {
             din[(i * b->nz + z) * 2] = zbuf[z][2 * i];
             din[(i * b->nz + z) * 2 + 1] = zbuf[z][2 * i + 1];
@@ -125,7 +136,7 @@ __attribute__((noinline)) void bench_run(bench_t *b, int n)
         period(b);
 }
 
-static double run_case(const char *name, int max)
+static double run_case(const char *name, int max, int bands)
 {
     static bench_t b;
     struct timespec t0, t1;
@@ -134,7 +145,7 @@ static double run_case(const char *name, int max)
     for (z = 0; z < 4; z++)
         for (s = 0; s < 3; s++)
             noise(src_buf[z][s], 2 * PERIOD);
-    setup(&b, max);
+    setup(&b, max, bands);
     for (z = 0; z < WARM; z++)
         period(&b);
     clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -152,14 +163,16 @@ static double run_case(const char *name, int max)
 int main(int argc, char **argv)
 {
     const char *only = argc > 1 ? argv[1] : "";
-    if (*only && strcmp(only, "simple") && strcmp(only, "max")) {
-        fprintf(stderr, "usage : %s [simple|max]\n", argv[0]);
+    if (*only && strcmp(only, "simple") && strcmp(only, "bandes") && strcmp(only, "max")) {
+        fprintf(stderr, "usage : %s [simple|bandes|max]\n", argv[0]);
         return 2;
     }
     printf("périodes mesurées : %d (après %d de mise en route)\n", MEASURE, WARM);
     if (!*only || !strcmp(only, "simple"))
-        run_case("simple", 0);
+        run_case("simple", 0, 0);
+    if (!*only || !strcmp(only, "bandes"))
+        run_case("bandes", 0, 1);
     if (!*only || !strcmp(only, "max"))
-        run_case("max", 1);
+        run_case("max", 1, 0);
     return 0;
 }

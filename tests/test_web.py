@@ -66,8 +66,19 @@ e = w.eq_clean({"flt2_type": 0.4, "dly_fb": 500, "sir_lfo": 3.7, "sir_sweep": -9
 check((e["flt2_type"], e["dly_fb"], e["sir_lfo"], e["sir_sweep"], e["lim_on"], e["dly_mode"], e["sir_rate"]) == (0, 110, 4, -36, 1, 1, 0.05),
       "filtre 2, délai, sirène, limiteur : bornes, entiers et interrupteurs")
 
-# Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
+# Niveaux par bande des égaliseurs : demande au moteur (fichier touché), deux fois par seconde au plus
 import time  # noqa: E402
+w.bands_ask()
+first = os.stat(w.BANDS)
+os.utime(w.BANDS, (1, 1))
+w.bands_ask()
+soon = os.stat(w.BANDS).st_mtime
+time.sleep(0.55)
+w.bands_ask()
+check(first.st_size == 0 and abs(first.st_mtime - time.time()) < 5 and soon == 1 and abs(os.stat(w.BANDS).st_mtime - time.time()) < 5,
+      "niveaux par bande : demande écrite pour le moteur, renouvelée au plus deux fois par seconde")
+
+# Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
 S = w.Siren()
 S.HOLD_S = 0.3
 st = S.set(1)

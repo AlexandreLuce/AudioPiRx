@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "bandmeter.h"
 #include "dsp.h"
 #include "eq.h"
 #include "mix.h"
@@ -1390,6 +1391,95 @@ static void test_mix(void)
     check(same && !memcmp(a, ref, sizeof a), "correcteur remis à plat : de nouveau intact au bit près (périodes)", (double)p);
 }
 
+/* Niveaux par bande (bandmeter.h) : bonne bande, bonne valeur, son jamais touché. */
+static void test_bands(void)
+{
+    enum { L = 48000, HALF = L / 2 };
+    static int32_t a[2 * L], b[2 * L];
+    static eqp_t p, q;
+    static const double sine_db = -15.05;             /* sinus à 0,25 : RMS */
+    char js[256];
+    bandm_t m;
+    eq_t e;
+    int i, r, best = 0;
+    double v;
+    printf("\nNiveaux par bande des égaliseurs\n");
+    eq_default(&e);
+    e.eq_on = e.geq_on = 1;
+    e.b[2].freq = 1000.0;                             /* B1 plateau 100 Hz, B2 400 Hz, B3 1 kHz, B4 plateau 8 kHz */
+    for (i = 0; i < L; i++)
+        a[2 * i] = a[2 * i + 1] = (int32_t)lrint(0.25 * sin(2 * M_PI * 1000.0 * i / 48000.0) * 2147483647.0);
+    bm_init(&m, 48000);
+    check(m.ng == EQ_NG && bm_json(&m, js, sizeof js) > 0 && !strcmp(js, "\"bands_zone\":0,\"pbands\":null,\"bands\":null"),
+          "aucune zone mesurée : null dans le relevé", 0);
+    bm_zone(&m, 0);
+    bm_run(&m, &e, a, HALF);
+    bm_clear(&m);                                     /* filtres établis */
+    bm_run(&m, &e, a + 2 * HALF, HALF);
+    for (i = 0; i < EQ_NG; i++)
+        if (bm_db(&m, 1, i) > bm_db(&m, 1, best))
+            best = i;
+    v = bm_db(&m, 1, 5);
+    check(best == 5 && fabs(v - sine_db) < 0.1, "sinus 1 kHz : bande 1 kHz du 10 bandes la plus forte (dBFS)", v);
+    check(fmax(bm_db(&m, 1, 4), bm_db(&m, 1, 6)) < v - 10 && fmax(bm_db(&m, 1, 3), bm_db(&m, 1, 7)) < v - 25,
+          "  voisines 10 dB plus bas, à deux octaves 25 dB", fmax(bm_db(&m, 1, 4), bm_db(&m, 1, 6)) - v);
+    check(fabs(bm_db(&m, 0, 2) - sine_db) < 0.1, "  paramétrique : bande 3 (1 kHz) (dBFS)", bm_db(&m, 0, 2));
+    check(bm_db(&m, 0, 1) < v - 10 && bm_db(&m, 0, 0) < v - 25 && bm_db(&m, 0, 3) < v - 25,
+          "  bande 2 (400 Hz) 10 dB plus bas, plateaux 25 dB", bm_db(&m, 0, 1) - v);
+    r = bm_json(&m, js, sizeof js);
+    check(r > 0 && r < 200 && strstr(js, "\"bands_zone\":1,\"pbands\":[") && js[r - 1] == ']', "  relevé écrit (octets)", r);
+    check(bm_json(&m, js, 40) < 0, "  tampon trop petit : refusé", 0);
+    e.b[3].freq = 1000.0;                             /* plateau aigu à 1 kHz : passe-haut deux fois, -6 dB à sa fréquence */
+    bm_run(&m, &e, a, HALF);
+    bm_clear(&m);
+    bm_run(&m, &e, a + 2 * HALF, HALF);
+    check(fabs(bm_db(&m, 0, 3) - sine_db + 6.02) < 0.1, "fréquence d'un plateau changée : sa mesure suit (dBFS)", bm_db(&m, 0, 3));
+    memset(b, 0, sizeof b);                           /* silence : le niveau s'éteint */
+    bm_run(&m, &e, b, L);
+    bm_clear(&m);
+    bm_run(&m, &e, b, L);
+    for (v = -999, i = 0; i < EQ_NG; i++)
+        v = fmax(v, fmax(bm_db(&m, 1, i), bm_db(&m, 0, i % EQ_NB)));
+    check(v == BM_FLOOR, "silence : toutes les bandes au plancher (dBFS)", v);
+    bm_run(&m, &e, a, HALF);
+    bm_zone(&m, 1);
+    check(bm_db(&m, 1, 5) == BM_FLOOR && m.s[2].p1[1] == 0.0f, "changement de zone : mesure repartie de zéro", bm_db(&m, 1, 5));
+    e.geq_on = 0;
+    bm_run(&m, &e, a, HALF);
+    check(bm_json(&m, js, sizeof js) > 0 && strstr(js, "\"bands\":null") && !strstr(js, "\"pbands\":null") && m.e[2][1] == 0.0,
+          "10 bandes désactivé : pas mesuré, paramétrique oui", 0);
+    bm_init(&m, 32000);
+    check(m.ng == 9, "32 kHz : la bande 16 kHz n'est pas mesurable", m.ng);
+
+    /* même son, mêmes réglages, avec et sans mesure : sortie identique au bit près, traitements en service ou non */
+    for (r = 0; r < 2; r++) {
+        eq_default(&e);
+        if (r) {
+            e.eq_on = e.geq_on = 1;
+            e.b[0].gain = 5;
+            e.b[2].gain = -4;
+            e.geq[4] = 6;
+        }
+        for (i = 0; i < 2 * L; i++)
+            a[i] = b[i] = rnd24() / 4;
+        eq_init(&p, 48000, &e);
+        eq_init(&q, 48000, &e);
+        e.eq_on = e.geq_on = 1;
+        bm_init(&m, 48000);
+        bm_zone(&m, 0);
+        for (i = 0; i < L; i += 128) {
+            eq_process(&p, a + 2 * i, 128);
+            eq_process(&q, b + 2 * i, 128);
+            bm_run(&m, &e, b + 2 * i, 128);
+        }
+        check(!memcmp(a, b, sizeof a) && !memcmp(&p.st, &q.st, sizeof p.st) && m.frames >= L && bm_db(&m, 1, 5) > -60,
+              r ? "égaliseurs en service : son identique au bit près, mesuré ou non" : "sans traitement : son identique au bit près, mesuré ou non",
+              bm_db(&m, 1, 5));
+        eq_free(&p);
+        eq_free(&q);
+    }
+}
+
 int main(void)
 {
     static const double e1[1] = { 120.0 }, e2[2] = { 300.0, 3000.0 }, e3[3] = { 100.0, 800.0, 5000.0 };
@@ -1418,6 +1508,7 @@ int main(void)
     test_quant();
     test_latency();
     test_mix();
+    test_bands();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);
     return failures ? 1 : 0;
 }
