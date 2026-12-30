@@ -42,6 +42,7 @@ main{max-width:1080px;margin:0 auto;padding:0 16px 32px}
 .tabs{display:flex;gap:6px;margin:22px 0 18px;padding:5px;border:1px solid var(--line);border-radius:14px;overflow-x:auto;
   position:sticky;top:8px;z-index:15;background:rgba(13,19,33,.84);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
   box-shadow:0 10px 28px -12px rgba(0,0,0,.7)}
+.tabs,.flow{scrollbar-width:none}.tabs::-webkit-scrollbar,.flow::-webkit-scrollbar{display:none}
 .tabs button{flex:1;min-width:max-content;border:0;background:none;color:var(--muted);font-weight:600;padding:10px 14px;border-radius:10px;cursor:pointer;transition:.2s;
   display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .tabs button svg{width:17px;height:17px;flex:none;opacity:.7;transition:.2s}
@@ -277,7 +278,7 @@ body.grabbing, body.grabbing * { cursor:grabbing !important; }
 .zchip { --z:var(--acc); display:inline-flex; align-items:center; gap:8px; padding:6px 13px; border-radius:999px; border:1px solid var(--line); background:var(--in);
   color:var(--dim); font:600 13px system-ui, sans-serif; cursor:pointer; transition:.2s; }
 .zchip::before { content:""; width:8px; height:8px; border-radius:50%; background:#3a4252; transition:.2s; }
-.zchip small { font:500 11px var(--mono); color:var(--faint); }
+.zchip { white-space:nowrap; } .zchip small { font:500 11px var(--mono); color:var(--faint); white-space:normal; text-align:left; }
 .zchip[aria-pressed=true] { color:var(--txt); border-color:color-mix(in srgb, var(--z) 60%, var(--line)); box-shadow:0 0 12px color-mix(in srgb, var(--z) 22%, transparent); }
 .zchip[aria-pressed=true]::before { background:var(--z); box-shadow:0 0 7px var(--z); }
 .zchip[aria-pressed=true] small { color:var(--dim); }
@@ -430,7 +431,9 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .fd.h .fmid { position:absolute; left:50%; top:8px; bottom:8px; width:1px; background:rgba(255,255,255,.25); }
 /* vumètres verticaux */
 .vus { display:flex; gap:4px; align-items:stretch; }
-.vu { position:relative; width:10px; height:230px; border-radius:3px; overflow:hidden; flex:none;
+/* le dégradé reste à 1 px des bords : posé sur le fond, il dépassait du cache d'un filet coloré quand la barre tombe entre deux pixels */
+.vu { position:relative; width:10px; height:230px; border-radius:3px; overflow:hidden; flex:none; background:#0c1220; }
+.vu::before { content:""; position:absolute; inset:0 1px;
   background:linear-gradient(0deg, #15803d 0%, #22c55e 45%, #84cc16 68%, #eab308 82%, #f97316 91%, #ef4444 97%); }
 .vu.sm { height:120px; }
 .vu::after { content:""; position:absolute; inset:0; z-index:3; background:repeating-linear-gradient(0deg, transparent 0 4px, rgba(7,11,21,.9) 4px 5px); }
@@ -547,7 +550,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; transition:background .08s, box-shadow .08s; }
 .chpad svg { width:44px; height:18px; flex:none; fill:none; stroke:var(--c); stroke-width:2.4; stroke-linejoin:round; }
 .chpad span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media (max-width:420px) { .chpads .chpad { padding:0 1px; font-size:10.5px; letter-spacing:-.2px; } }   /* téléphone : « Explosion » entier, quelle que soit la police */
+@media (max-width:420px) { .pband h3 { font-size:9.5px; letter-spacing:0; gap:4px; } .pband .bhead { gap:3px; } .pband .bhead .led { padding:5px; gap:0; font-size:0; }
+  .chpads .chpad { padding:0 1px; font-size:10.5px; letter-spacing:-.2px; } }   /* téléphone : « Explosion » entier, quelle que soit la police */
 .chpad:hover, .chpad[aria-current=true] { border-color:var(--c); } .chpad[aria-current=true] { background:linear-gradient(180deg, #4a1f2c, #2a121a); }
 .chpad.edited::after { content:""; position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--c); }
 .chpad:active, .chpad[aria-pressed=true] { background:var(--c); color:#26060c; box-shadow:0 0 18px rgba(251,113,133,.55); }
@@ -1959,7 +1963,7 @@ function zoneShow() {
   const nz = DSP ? DSP.zones : 0, zs = ST?.engine?.zones || [];
   const h = Array.from({ length: nz }, (_, i) => {
     const z = i + 1, zi = zs[i] || {}, on = !MIX_ST.hidden.includes(z);
-    const now = [zi.source, zi.mix].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || "silence";
+    const now = [zi.source, zi.mix, zi.mix2].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || "silence";
     return `<button class="zchip" type="button" data-zs="${z}" aria-pressed="${on}" style="--z:${ZCOL[i]}" title="${on ? "Masquer" : "Afficher"} la zone ${z} dans la console">Zone ${z} <small>${esc(now)}</small></button>`;
   }).join("");
   if ($("#zSel").innerHTML !== h) $("#zSel").innerHTML = h;     // redessinées seulement si elles changent (clic gardé)
@@ -2218,7 +2222,8 @@ function limRender() {                    // par zone : interrupteur et réducti
   b.hidden = !sat; b.textContent = "SATURE"; b.classList.toggle("sat", sat);
   for (let z = 1; z <= (DSP?.zones || 0); z++) {
     const el = $(`#mz${z} [data-lim]`), g = zs[z - 1]?.lim || 0;
-    if (el) { el.hidden = g < .1; el.textContent = `limiteur −${nf(g, 1)} dB`; }
+    if (el) { const on = zs[z - 1]?.lim_on ?? !!DSP[`zone${z}_lim`]; el.hidden = g < .1; el.textContent = `${on ? "limiteur" : "protection"} −${nf(g, 1)} dB`;
+      el.title = on ? "Réduction en cours du limiteur dans cette zone" : "Limiteur éteint : le son traité est retenu juste sous la pleine échelle"; }
   }
 }
 const PBANDS = [{ i: 1, name: "Graves", lo: 20, hi: 2000, side: true, color: "#fbbf24" }, { i: 2, name: "Bas-médium", lo: 40, hi: 8000, side: false, color: "#fb923c" },

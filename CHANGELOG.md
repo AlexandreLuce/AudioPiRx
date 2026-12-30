@@ -9,6 +9,11 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 ### Corrections
 
 - **Matrice de sortie** : la colonne « Niveau » montre de nouveau le niveau de chaque voie (style perdu depuis la 0.3.0).
+- **Vumètres** : plus de filet coloré d'un pixel sur le bord de certaines barres (console, égaliseurs, mixage).
+- **Zones affichées** : la pastille d'une zone cite aussi sa troisième source.
+- **Limiteur** : limiteur éteint, la pastille de réduction dit « protection » (le son traité reste retenu sous la pleine échelle).
+- **Téléphone** : le nom des bandes de l'égaliseur paramétrique tient en entier, la pastille de zone ne se coupe plus, et les onglets
+  et la chaîne du signal défilent sans barre visible.
 
 ## 0.4.0 — 2026-12-30
 
