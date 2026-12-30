@@ -6,7 +6,8 @@ groupe de ce frontal. Le frontal, utilisateur audiopirx-page sans autre droit qu
 - vérifie le nom d'hôte (« DNS rebinding »), renvoie vers la page en point d'accès de secours (portail captif) ;
 - tient l'accès (audiopirx_auth.py : mot de passe, sessions, essais limités ; il est seul à écrire leur fichier) ;
 - sert la page elle-même (index.html), les vumètres de la console (/api/level, 8 fois par seconde : fichier du
-  moteur lisible par tous, sans passer par root) et répond aux pages des plugins (/api/auth) ;
+  moteur lisible par tous, sans passer par root ; avec ?bands=1, une demande par seconde passe, pour que la page
+  réclame au moteur les niveaux par bande) et répond aux pages des plugins (/api/auth) ;
 - vérifie le mot de passe redemandé pour permettre l'installation hors catalogue et pour les réglages d'usine
   (en-tête X-AudioPiRx-Password) ;
 - transmet le reste au service de la page, une requête admise à la fois : sans cookie ni en-tête Authorization, avec
@@ -15,7 +16,7 @@ groupe de ce frontal. Le frontal, utilisateur audiopirx-page sans autre droit qu
 Une requête du réseau n'atteint donc root qu'une fois admise, et jamais avec des en-têtes mal formés, un corps plus
 grand que permis ou une connexion laissée ouverte.
 """
-import http.client, json, os, signal, socket, sys, threading
+import http.client, json, os, signal, socket, sys, threading, time
 from http.server import ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +53,7 @@ class UnixConnection(http.client.HTTPConnection):
 
 class Front(web.H):
     BEHIND = False
+    bands_t = -10.0                             # dernière demande de niveaux par bande passée à la page (toutes connexions)
 
     def check_token(self, tok):
         return True                             # vérifié par le service de la page, qui tient les jetons
@@ -59,10 +61,13 @@ class Front(web.H):
     def do_GET(self):
         if self.captive() or not self.guard():
             return
-        path = self.path.split("?", 1)[0]
+        path, _, qs = self.path.partition("?")
         if path in LOCAL_GET:
             return super().do_GET()
         if path == "/api/level" and not self.headers.get("X-AudioPiRx-Token"):   # jeton : vérifié par la page
+            if "bands=1" in qs.split("&") and time.monotonic() - Front.bands_t >= 1:
+                Front.bands_t = time.monotonic()
+                return self.forward(None)       # même réponse ; seule la page (root) écrit la demande pour le moteur
             return self.send(200, web.level_reply())
         return self.forward(None)
 

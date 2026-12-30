@@ -171,6 +171,20 @@ def front_checks():
     check(code == 200 and isinstance(b, dict), "vumètres servis par le frontal, avec session")
     code, _, _ = req("GET", "/api/level")
     check(code == 401, "vumètres : session exigée")
+    flag = P("run", "bands")
+    time.sleep(1.1)                         # une demande passe à la page par seconde
+    if os.path.exists(flag):
+        os.remove(flag)
+    req("GET", "/api/level", cookie=ck)
+    code, _, _ = req("GET", "/api/level?bands=1")
+    quiet = not os.path.exists(flag)
+    code2, b, _ = req("GET", "/api/level?bands=1", cookie=ck)
+    made = os.path.exists(flag)
+    if made:
+        os.remove(flag)
+    code3, b3, _ = req("GET", "/api/level?bands=1", cookie=ck)
+    check(quiet and code == 401 and code2 == code3 == 200 and set(b) == set(b3) and made and not os.path.exists(flag),
+          "niveaux par bande à travers le frontal : session exigée, demande passée à la page, une fois par seconde au plus")
     code, _, _ = req("GET", "/api/level", headers={"X-AudioPiRx-Token": "faux-jeton"})
     check(code == 403, "vumètres avec un jeton faux : transmis, refusé par la page")
     code, b, r = req("GET", "/api/diagnostic", cookie=ck)
@@ -253,6 +267,10 @@ try:
     check(code == 409 and "Sirène" in b.get("error", ""), "sirène sans son plugin : refusée, rien ne sonne")
     _, b, _ = req("GET", "/api/level", cookie=ck)
     check(b.get("siren") is False, "relevé rapide de la console : état de la sirène")
+    before = os.path.exists(P("run", "bands"))
+    code, b2, _ = req("GET", "/api/level?bands=1", cookie=ck)
+    check(not before and code == 200 and set(b2) == set(b) and os.path.exists(P("run", "bands")),
+          f"relevé avec ?bands=1 : même réponse, niveaux par bande demandés au moteur ({code})")
     code, _, _ = req("POST", "/api/siren", {"chip": 0}, cookie=ck)
     check(code == 409 and not os.path.exists(P("run", "chip")), "son 8 bits sans le plugin : refusé, rien de joué")
     with open(P("run", "eq"), "w", encoding="utf-8") as f:             # comme si le plugin était en marche

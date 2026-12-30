@@ -45,6 +45,7 @@ CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 DSP_LIVE, DSP_SAVED = os.path.join(RUN, "dsp"), os.environ.get("AUDIOPIRX_DSP_SAVED", "/etc/default/audiopirx-dsp")
 EQ_LIVE, EQ_SAVED = os.path.join(RUN, "eq"), os.environ.get("AUDIOPIRX_EQ_SAVED", "/etc/default/audiopirx-eq")
 LEVEL = os.environ.get("AUDIOPIRX_LEVEL", "/dev/shm/audiopirx-level")
+BANDS = os.path.join(RUN, "bands")          # touché tant qu'une page affiche les niveaux par bande des égaliseurs
 VBAN_STATUS = "/run/audiopirx-vban/status.json"
 # Lecteurs Sendspin (trois lecteurs de Music Assistant, une source chacun) : état publié par chaque lecteur, et demandes
 # de la page (appairage, lecture / pause), lues par lui (sans droits)
@@ -577,6 +578,24 @@ def level_reply():
     return {**(read_json(LEVEL, max_age=2.5) or {}), "siren": siren_gate()}
 
 
+_BANDS = {"t": -10.0}
+
+
+def bands_ask():
+    """/api/level?bands=1 : une carte d'égaliseur est ouverte. Le moteur ne mesure le niveau de chaque bande que si ce
+    fichier a moins de 3 s : touché deux fois par seconde au plus, même avec plusieurs pages ouvertes."""
+    now = time.monotonic()
+    if now - _BANDS["t"] < 0.5:
+        return
+    _BANDS["t"] = now
+    try:
+        with open(BANDS, "w"):
+            pass
+        os.utime(BANDS)
+    except OSError:                          # pas de bargraphes, les vumètres restent
+        pass
+
+
 # ---------------------------------------------------------------- Mises à jour
 
 _UPD = {"t": 0.0, "v": None}
@@ -995,6 +1014,8 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/update":
                 return self.send(200, update.summary())
             if path == "/api/level":          # vumètres de la console (Mixage) : relevé du moteur seul, léger
+                if query.get("bands") == "1":
+                    bands_ask()
                 return self.send(200, level_reply())
             if path == "/api/zones":
                 d = read_dsp()

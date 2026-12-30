@@ -481,6 +481,22 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .pband.killed { border-top-color:var(--bad); box-shadow:inset 0 2px 18px -8px rgba(239,68,68,.6); } .pband.killed .kn { opacity:.55; }
 .pband.out { justify-content:center; }
 .byp .pband, .byp .gfd { opacity:.5; filter:saturate(.3); }
+/* courbe du paramétrique : une couleur par bande, leur somme, un point à glisser par bande */
+#peqSvg { display:block; width:100%; height:auto; margin-bottom:14px; border-radius:14px; background:var(--ink); border:1px solid var(--line); box-shadow:inset 0 2px 10px rgba(0,0,0,.6);
+  touch-action:none; user-select:none; -webkit-user-select:none; }
+#peqSvg .gl { stroke:rgba(255,255,255,.055); stroke-width:1; } #peqSvg .gl.z { stroke:rgba(255,255,255,.2); }
+#peqGrid text { fill:var(--faint); font:11px var(--mono); }
+#peqCurve { fill:none; stroke:url(#peqCg); stroke-width:2.6; filter:drop-shadow(0 0 4px rgba(45,212,191,.55)); transition:opacity .3s; }
+#peqArea { fill:url(#peqAg); transition:opacity .3s; }
+.pone { fill:none; stroke-width:1.3; opacity:.55; transition:opacity .3s; }
+.pdot { cursor:grab; outline:none; } .pdot:active { cursor:grabbing; }
+.pdot .hit { fill:transparent; } .pdot .pt { stroke:var(--ink); stroke-width:2.5; } .pdot:hover .pt, .pdot:focus-visible .pt { stroke:#fff; }
+.pdot text { fill:var(--ink); font:800 11px system-ui, sans-serif; pointer-events:none; }
+.pdot.off { opacity:.35; } .pdot.kill .pt { stroke:var(--bad); stroke-width:3.5; }
+#peqCard.byp #peqCurve, #peqCard.byp #peqArea { opacity:.25; } #peqCard.byp .pone { opacity:.12; }
+/* niveau du son autour de chaque bande, à côté de son gain (mêmes couleurs que les vumètres) */
+.lvrow { display:flex; align-items:flex-start; justify-content:center; gap:8px; } .vu.bl { height:96px; margin-top:2px; } .vu.bl .m { transition:none; }
+.gfd .lvrow { gap:4px; } .gfd .vu.bl { width:8px; height:118px; margin-top:16px; }
 /* filtre double : courbe commune, un point par filtre, une section de réglages par filtre */
 #fltSvg { display:block; width:100%; height:auto; border-radius:14px; background:var(--ink); border:1px solid var(--line); box-shadow:inset 0 2px 10px rgba(0,0,0,.6);
   touch-action:none; user-select:none; -webkit-user-select:none; cursor:crosshair; }
@@ -596,7 +612,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .gfd .kval { font-size:12px; }
 @media (max-width:1000px) { .pbands { grid-template-columns:repeat(4, minmax(0,1fr)); } .pband.out { grid-column:1 / -1; } .gbands { grid-template-columns:repeat(5, minmax(0,1fr)); } }
 @media (max-width:760px) { .mixer { grid-template-columns:1fr; }
-  .pbands { grid-template-columns:repeat(2, minmax(0,1fr)); } .knob { width:84px; height:84px; } .knob.sm { width:50px; height:50px; } .grip { left:-16px; width:16px; } }
+  .pbands { grid-template-columns:repeat(2, minmax(0,1fr)); } .gfd .lvrow { gap:1px; } .gfd .vu.bl { width:6px; } .pband .vu.bl { height:84px; } .knob { width:84px; height:84px; } .knob.sm { width:50px; height:50px; } .grip { left:-16px; width:16px; } }
 </style>
 </head>
 <body>
@@ -751,6 +767,10 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <div class="hpre" data-plug="peq" role="group" aria-label="Préréglages de l'égaliseur paramétrique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="peq"></span>
           <button class="rst" type="button" data-rst="peq" title="Remise à zéro : quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées) (deux appuis : le premier arme, le second remet)" aria-label="Remise à zéro : quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées) (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <button class="sw" type="button" role="switch" aria-checked="false" id="peqByp"><i></i>Bypass</button></div></div>
+      <svg id="peqSvg" viewBox="0 0 760 220" aria-label="Courbe de réponse de l'égaliseur paramétrique : glisser un point pour régler la fréquence (horizontalement) et le gain (verticalement) de sa bande">
+        <defs><linearGradient id="peqCg" gradientUnits="userSpaceOnUse" x1="34" x2="750" y1="0" y2="0"><stop offset="0" stop-color="#fbbf24"/><stop offset=".5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+          <linearGradient id="peqAg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="12" y2="198"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".22"/><stop offset=".5" stop-color="#2dd4bf" stop-opacity=".04"/><stop offset="1" stop-color="#2dd4bf" stop-opacity=".22"/></linearGradient></defs>
+        <g id="peqGrid"></g><g id="peqOne"></g><path id="peqArea"/><path id="peqCurve"/><g id="peqDots"></g></svg>
       <div class="pbands" id="pbands"></div>
     </div>
     <div class="card" id="geqCard" hidden>
@@ -2160,7 +2180,7 @@ function renderMix() {
   mixMeters();
   if (EQV) renderEq();
 }
-let LV = null;
+let LV = null, LVT = 0;                    // dernier relevé, et son heure
 function mixMeters() {
   const e = LV || ST?.engine, zs = e?.zones || [], es = {};
   (e?.sources || []).forEach(x => es[x.name] = x);
@@ -2181,7 +2201,9 @@ function mixMeters() {
 }
 async function pollLevel() {              // vumètres de la console, 8 fois par seconde tant qu'elle est affichée
   if ($("#tab-mix").hidden || document.hidden) return;
-  try { LV = await api("/api/level"); mixMeters(); } catch (_) { /* moteur arrêté */ }
+  const bands = bandsShown();
+  try { LV = await api("/api/level" + (bands ? "?bands=1" : "")); LVT = performance.now(); mixMeters(); } catch (_) { /* moteur arrêté */ }
+  if (bands) bandsRun();
 }
 
 /* ---------- égaliseurs (plugins Égaliseur paramétrique et 10 bandes), appliqués aux zones choisies */
@@ -2201,15 +2223,49 @@ const PBANDS = [{ i: 1, name: "Graves", lo: 20, hi: 2000, side: true, color: "#f
 const GEQF = ["31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const GCOL = ["#f87171", "#fb923c", "#fbbf24", "#a3e635", "#34d399", "#2dd4bf", "#22d3ee", "#38bdf8", "#818cf8", "#c084fc"];
 const KE = {};
+const BLV = k => `<div class="vu bl" data-bl="${k}"><i class="m"></i><i class="h"></i></div>`;
 $("#pbands").innerHTML = PBANDS.map(b => `<div class="pband" id="pb${b.i}" style="--c:${b.color}">
     <div class="bhead"><h3 title="${b.name}"><b>${b.i}</b>${b.name}</h3>
       <button class="led" type="button" role="switch" data-byp="${b.i}" title="Bande en service (ON) ou hors service (BYP, réglages gardés)"></button></div>
     ${b.side ? `<div class="shape" role="group" aria-label="Forme de la bande ${b.i}"><button type="button" data-shape="${b.i}" data-v="1">Plateau</button><button type="button" data-shape="${b.i}" data-v="0">Cloche</button></div>`
              : `<div class="shape"><span>Cloche</span></div>`}
-    <div class="kn"><div data-ke="b${b.i}_gain"></div><div class="sub-k"><div data-ke="b${b.i}_freq"></div><div data-ke="b${b.i}_q"></div></div></div>
+    <div class="kn"><div class="lvrow"><div data-ke="b${b.i}_gain"></div>${BLV("p" + b.i)}</div><div class="sub-k"><div data-ke="b${b.i}_freq"></div><div data-ke="b${b.i}_q"></div></div></div>
     <button class="kill" type="button" data-kill="${b.i}" aria-pressed="false" title="Coupe la bande ; ses réglages sont gardés">Kill</button></div>`).join("")
   + `<div class="pband out" style="--c:#e2e8f0"><div class="bhead"><h3 style="justify-content:center">Sortie</h3></div><div data-ke="gain"></div></div>`;
-$("#gbands").innerHTML = GEQF.map((f, i) => `<div class="gfd" style="--c:${GCOL[i]}"><h3>${f}</h3><div data-ke="geq_${i + 1}"></div></div>`).join("");
+$("#gbands").innerHTML = GEQF.map((f, i) => `<div class="gfd" style="--c:${GCOL[i]}"><h3>${f}</h3><div class="lvrow"><div data-ke="geq_${i + 1}"></div>${BLV("g" + (i + 1))}</div></div>`).join("");
+/* Niveau du son par bande : mesuré par le moteur à la sortie des traitements d'une zone (relevé : pbands, bands, et
+ * bands_zone, la première zone aux traitements en service qui joue), seulement si une carte d'égaliseur est ouverte
+ * (?bands=1). Montée immédiate, retombée de 30 dB/s, repère de crête gardé 1,5 s, comme AudioPiTx. */
+const BL_MIN = -66, BL_MAX = -6;           // dBFS, valeur efficace d'une octave
+const BLS = [["pbands", "p", 4], ["bands", "g", 10]].flatMap(([k, c, n]) => Array.from({ length: n }, (_, i) => ({ k, i, el: $(`[data-bl="${c}${i + 1}"]`), v: BL_MIN, h: BL_MIN, ht: 0 })));
+const bandsShown = () => !$("#tab-mix").hidden && ["#peqCard", "#geqCard"].some(id => !$(id).hidden && !$(id).classList.contains("folded"));
+let blOn = false, blT = 0, blZone = -1;
+function bandsRun() {
+  const z = LV?.bands_zone || 0;
+  if (z !== blZone) {
+    blZone = z;
+    const t = "Niveau du son autour de cette bande, à la sortie des traitements" + (z ? ` de la zone ${z}` : "") + " (première zone aux traitements en service qui joue)";
+    for (const b of BLS) b.el.title = t;
+  }
+  if (!blOn) { blOn = true; blT = performance.now(); requestAnimationFrame(bandsDraw); }
+}
+function bandsDraw(t) {
+  const live = performance.now() - LVT < 1500, fall = clamp((t - blT) / 1000, 0, .25) * 30;    // moteur ou page muets : tout retombe
+  let busy = false;
+  blT = t;
+  for (const b of BLS) {
+    const v = Math.max(BL_MIN, (live && LV?.[b.k]?.[b.i]) ?? BL_MIN);
+    b.v = v > b.v ? v : Math.max(v, b.v - fall);
+    if (b.v >= b.h || t - b.ht > 1500) { b.h = b.v; b.ht = t; }
+    const p = x => clamp((x - BL_MIN) / (BL_MAX - BL_MIN), 0, 1) * 100;
+    b.el.firstElementChild.style.height = (100 - p(b.v)).toFixed(1) + "%";
+    b.el.lastElementChild.style.bottom = `calc(${p(b.h).toFixed(1)}% - 1px)`;
+    b.el.lastElementChild.style.opacity = b.h > BL_MIN + 1 ? 1 : 0;
+    busy = busy || b.h > BL_MIN;
+  }
+  blOn = busy && bandsShown();             // silence : plus rien à dessiner jusqu'au prochain relevé
+  if (blOn) requestAnimationFrame(bandsDraw);
+}
 const keHost = k => document.querySelector(`[data-ke="${k}"]`);
 for (const b of PBANDS) {
   KE[`b${b.i}_gain`] = Knob(keHost(`b${b.i}_gain`), { label: "Gain", aria: `Gain, ${b.name}`, min: -12, max: 12, step: .5, def: 0, bip: true, fmt: fmtDb, change: v => setEq({ [`b${b.i}_gain`]: v }) });
@@ -2294,6 +2350,7 @@ function renderEq() {
     c.querySelectorAll("[data-shape]").forEach(x => x.setAttribute("aria-pressed", +x.dataset.v === +sh));
     if (b.side) KE[`b${b.i}_q`].range(.3, sh ? 2 : 5);
   }
+  drawPeq();
   $("#peqCard").classList.toggle("byp", !!EQV.bypass); $("#geqCard").classList.toggle("byp", !!EQV.geq_bypass);
   $("#peqByp").setAttribute("aria-checked", !!EQV.bypass); $("#geqByp").setAttribute("aria-checked", !!EQV.geq_bypass);
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
@@ -2383,6 +2440,89 @@ function drawFlt() {
     c.setAttribute("cx", x); c.setAttribute("cy", y); t.setAttribute("x", x); t.setAttribute("y", y);
     for (const [k, v] of [["x1", x], ["x2", x], ["y1", yc], ["y2", y]]) l.setAttribute(k, v);
     g.classList.toggle("off", !!EQV[u.p + "bypass"]); g.classList.toggle("kill", !!EQV[u.p + "kill"] && !EQV[u.p + "bypass"]);
+  });
+}
+/* Courbe de l'égaliseur paramétrique : réponse de chaque bande et leur somme (gain de sortie à part). Même calcul que
+ * le moteur (eq_h2, engine/eqfit.h) : courbe analogique, que ses filtres suivent à 0,5 dB près au pire. Dessin à
+ * l'échelle 1:1 de la largeur affichée : textes et points gardent leur taille sur un téléphone. */
+let PW = 760, PH = 220;
+const PXL = 34, PXR = 10, PXT = 12, PXB = 22, PDB = 15, PKILL = -40;
+const pfx = f => PXL + Math.log(f / FL) / Math.log(FR / FL) * (PW - PXL - PXR), pfy = db => PXT + (PDB - db) / (2 * PDB) * (PH - PXT - PXB);
+const pxf = x => FL * Math.pow(FR / FL, (x - PXL) / (PW - PXL - PXR)), pyd = y => PDB - (y - PXT) / (PH - PXT - PXB) * 2 * PDB;
+function peqDb(type, f0, db, q, f) {       // gain (dB) d'une bande à la fréquence f : "pk" cloche, "ls" et "hs" plateaux
+  if (!db) return 0;
+  const A = Math.pow(10, db / 40), x2 = (f / f0) * (f / f0);
+  if (type === "pk") {
+    const e = (1 - x2) * (1 - x2);
+    return 10 * Math.log10((e + x2 * A * A / (q * q)) / (e + x2 / (A * A * q * q)));
+  }
+  const e = A * x2 / (q * q), n = (A - x2) * (A - x2) + e, m = (1 - A * x2) * (1 - A * x2) + e;
+  return db / 2 + 10 * Math.log10(type === "ls" ? n / m : m / n);
+}
+$("#peqOne").innerHTML = PBANDS.map(b => `<path class="pone" data-pc="${b.i}" stroke="${b.color}"/>`).join("");
+$("#peqDots").innerHTML = PBANDS.map(b => `<g class="pdot" data-pd="${b.i}" tabindex="0" role="button" aria-label="Point de la bande ${b.i} (${b.name}) : glisser, ou flèches, pour régler la fréquence et le gain"><circle class="hit" r="18"/><circle class="pt" r="10" fill="${b.color}"/><text dominant-baseline="central" text-anchor="middle">${b.i}</text></g>`).join("");
+function peqGrid() {
+  $("#peqGrid").innerHTML = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].map(f => `<line class="gl" x1="${pfx(f)}" x2="${pfx(f)}" y1="${PXT}" y2="${PH - PXB}"/><text x="${pfx(f)}" y="${PH - 7}" text-anchor="${f === 20 ? "start" : f === 20000 ? "end" : "middle"}">${f === 10000 && PW < 420 ? "" : f >= 1000 ? f / 1000 + "k" : f}</text>`).join("")
+    + [-12, -6, 0, 6, 12].map(d => `<line class="gl${d ? "" : " z"}" x1="${PXL}" x2="${PW - PXR}" y1="${pfy(d)}" y2="${pfy(d)}"/><text x="${PXL - 6}" y="${pfy(d)}" text-anchor="end" dominant-baseline="central">${d > 0 ? "+" + d : d}</text>`).join("");
+  $("#peqCg").setAttribute("x2", PW - PXR); $("#peqAg").setAttribute("y2", PH - PXB);
+}
+peqGrid();
+function drawPeq() {
+  const fs = outRate();
+  if (!fresh("peq", [PW, PH, fs, PBANDS.map(b => ["gain", "freq", "q", "kill", "byp", "shelf"].map(k => EQV[`b${b.i}_${k}`]))])) return;
+  const N = 200, sum = [], one = PBANDS.map(() => []), y = db => pfy(clamp(db, -PDB, PDB)).toFixed(1);   // un kill (-40 dB) reste au bas de la grille
+  const C = PBANDS.map(b => {
+    const g = k => EQV[`b${b.i}_${k}`];
+    return [b.side && g("shelf") ? (b.i === 1 ? "ls" : "hs") : "pk", Math.min(g("freq"), fs * .45), g("byp") ? 0 : g("kill") ? PKILL : g("gain"), g("q")];
+  });
+  for (let i = 0; i <= N; i++) {
+    const f = FL * Math.pow(FR / FL, i / N), x = pfx(f).toFixed(1), d = C.map(c => peqDb(...c, f));
+    d.forEach((v, j) => one[j].push(x + " " + y(v)));
+    sum.push(x + " " + y(d.reduce((a, v) => a + v, 0)));
+  }
+  $("#peqCurve").setAttribute("d", "M" + sum.join("L"));
+  $("#peqArea").setAttribute("d", `M${PXL} ${pfy(0)}L${sum.join("L")}L${PW - PXR} ${pfy(0)}Z`);
+  PBANDS.forEach((b, j) => {
+    const g = $(`[data-pd="${b.i}"]`);
+    $(`[data-pc="${b.i}"]`).setAttribute("d", C[j][2] ? "M" + one[j].join("L") : "");      // bande neutre ou hors service : rien
+    g.setAttribute("transform", `translate(${pfx(EQV[`b${b.i}_freq`]).toFixed(1)} ${pfy(EQV[`b${b.i}_gain`]).toFixed(1)})`);
+    g.classList.toggle("off", !!EQV[`b${b.i}_byp`]); g.classList.toggle("kill", !!EQV[`b${b.i}_kill`] && !EQV[`b${b.i}_byp`]);
+  });
+}
+new ResizeObserver(() => {
+  const w = Math.round($("#peqSvg").clientWidth);
+  if (!w || w === PW) return;
+  PW = w; PH = clamp(Math.round(w * .24), 190, 250);
+  $("#peqSvg").setAttribute("viewBox", `0 0 ${PW} ${PH}`);
+  peqGrid();
+  if (EQV) drawPeq();
+}).observe($("#peqSvg"));
+for (const b of PBANDS) {                  // point d'une bande : glisser, molette (gain ; Maj : largeur Q), flèches
+  const h = $(`[data-pd="${b.i}"]`), F = `b${b.i}_freq`, G = `b${b.i}_gain`, Q = `b${b.i}_q`;
+  const put = (f, g) => { f = snapHz(clamp(f, b.lo, b.hi)); g = clamp(Math.round(g * 2) / 2, -12, 12); if (f !== EQV[F] || g !== EQV[G]) setEq({ [F]: f, [G]: g }); };
+  let off = null;                          // écart entre le doigt et le centre du point : il ne saute pas à l'appui
+  const at = e => { const r = $("#peqSvg").getBoundingClientRect(); return [(e.clientX - r.left) / r.width * PW, (e.clientY - r.top) / r.height * PH]; };
+  h.addEventListener("pointerdown", e => {
+    if (e.button || !EQV) return;
+    const [x, y] = at(e);
+    off = [x - pfx(EQV[F]), y - pfy(EQV[G])];
+    h.setPointerCapture(e.pointerId); dragging = true; e.preventDefault(); h.focus({ preventScroll: true });
+  });
+  h.addEventListener("pointermove", e => { if (off && h.hasPointerCapture(e.pointerId)) { const [x, y] = at(e); put(pxf(x - off[0]), pyd(y - off[1])); } });
+  const end = () => { off = null; dragging = false; };
+  h.addEventListener("pointerup", end); h.addEventListener("pointercancel", end);
+  h.addEventListener("wheel", e => {
+    if (!EQV) return;
+    e.preventDefault();
+    const d = e.deltaY < 0 ? 1 : -1;
+    if (e.shiftKey) setEq({ [Q]: clamp(snapQ(EQV[Q] * Math.pow(1.1, d)), .3, b.side && EQV[`b${b.i}_shelf`] ? 2 : 5) });
+    else put(EQV[F], EQV[G] + d * .5);
+  }, { passive: false });
+  h.addEventListener("keydown", e => {
+    const m = { ArrowUp: [0, .5], ArrowDown: [0, -.5], ArrowRight: [1, 0], ArrowLeft: [-1, 0] }[e.key];
+    if (!m || !EQV) return;
+    e.preventDefault();
+    put(EQV[F] * Math.pow(1.06, m[0]), EQV[G] + m[1]);
   });
 }
 /* interrupteur de direct : appui bref = enclenché jusqu'au prochain appui ; appui long (0,3 s ou plus) = le temps de l'appui */

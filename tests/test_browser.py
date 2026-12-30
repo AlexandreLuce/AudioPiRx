@@ -175,6 +175,102 @@ CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sir
          "mixer": "mxrCard"}
 
 
+CURVE = """() => {                             // courbe du paramétrique : somme à 100 et 1000 Hz (dB), tracés et points
+  const P = $("#peqCurve").getAttribute("d").slice(1).split("L").map(p => p.split(" ").map(Number));
+  const at = f => Math.round(pyd(P.reduce((a, b) => Math.abs(b[0] - pfx(f)) < Math.abs(a[0] - pfx(f)) ? b : a)[1]) * 10) / 10;
+  return { n: P.length, bad: P.flat().some(v => !isFinite(v)), db: [at(100), at(1000)],
+    one: $$(".pone").map(p => p.getAttribute("d") ? 1 : 0).join(""), dots: $$(".pdot").map(d => d.getAttribute("class").slice(5)).join() };
+}"""
+PEQ_FITS = """() => {                          // dessin à l'échelle 1:1, textes dans le cadre
+  const r = $("#peqSvg").getBoundingClientRect(), v = $("#peqSvg").viewBox.baseVal;
+  return r.height >= 180 && Math.abs(r.width - v.width) < 3
+    && $$("#peqSvg text").every(t => { const q = t.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; });
+}"""
+BANDS = """() => $$("[data-bl]").map(e => {       // hauteur de chaque bargraphe, 0 à 100 : 4 bandes, puis 10
+  const h = e.getBoundingClientRect().height, m = e.firstElementChild.getBoundingClientRect().height;
+  return Math.round(100 - m / h * 100); })"""
+
+
+def equalisers(page, eq, width):
+    """Courbe du paramétrique (bandes, somme, points) et bargraphes des deux égaliseurs, aux deux largeurs."""
+    flag = P("run", "bands")
+    page.evaluate("""() => setEq({ b1_shelf: 1, b1_gain: 0, b2_gain: 6, b2_freq: 1000, b2_q: 1, b3_gain: -4, b3_freq: 5000, b4_gain: 0 })""")
+    page.wait_for_timeout(200)
+    a = page.evaluate(CURVE)
+    page.evaluate("() => setEq({ b2_byp: 1, b3_kill: 1 })")
+    page.wait_for_timeout(200)
+    b = page.evaluate(CURVE)
+    # à 1 kHz : les +6 dB de la bande 2, moins le peu que la cloche de 5 kHz y retire ; bande 2 hors service : elle seule reste
+    check(a["n"] == 201 and not a["bad"] and 5.5 < a["db"][1] <= 6 and abs(a["db"][0]) < .2 and a["one"] == "0110"
+          and a["dots"] == ",,," and b["one"] == "0010" and b["db"][1] < 0 and b["dots"] == ",off,kill," and page.evaluate(PEQ_FITS),
+          f"courbe du paramétrique ({width} px) : bandes et somme tracées, hors service et kill marqués ({a}, {b})")
+    page.evaluate("() => setEq({ b2_byp: 0, b3_kill: 0, b2_gain: 0, b3_gain: 0 })")
+    page.wait_for_timeout(200)
+
+    pt = page.locator('.pdot[data-pd="2"] .pt')                    # point glissé : fréquence et gain, sur le serveur aussi
+    pt.scroll_into_view_if_needed()
+    r = pt.bounding_box()
+    x, y = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 40, y - 40, steps=6)
+    mid = page.evaluate(CURVE)["one"]                              # la courbe suit pendant le geste
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    e = eq()
+    page.locator('.pdot[data-pd="2"]').focus()
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(300)
+    e2 = eq()
+    check(e["b2_freq"] > 1100 and 3 <= e["b2_gain"] <= 12 and mid == "0100" and e2["b2_gain"] == e["b2_gain"] - .5,
+          f"point de la bande 2 glissé ({width} px) : {e['b2_freq']:g} Hz, {e['b2_gain']:g} dB, courbe en direct ; "
+          f"flèche bas : {e2['b2_gain']:g} dB")
+
+    # bargraphes : à plat sans mesure, à la hauteur du relevé (-66 à -6 dBFS), puis retombée douce
+    zero = page.evaluate(BANDS)
+    LEVEL.update(bands_zone=2, pbands=[-36, -21, -120, -6], bands=[-66 + 6 * i for i in range(10)])
+    try:
+        page.wait_for_function("""() => $('[data-bl="p4"] .m').style.height === "0.0%" """, timeout=4000)
+    except Exception:                                              # signalé par la vérification qui suit
+        pass
+    up, title = page.evaluate(BANDS), page.locator('[data-bl="g1"]').get_attribute("title") or ""
+    if SHOTS:
+        page.evaluate("() => setEq({ b1_gain: 4, b3_gain: -5, b4_gain: 3 })")
+        page.wait_for_timeout(500)
+        for c in ("peqCard", "geqCard"):
+            page.locator("#" + c).screenshot(path=os.path.join(SHOTS, f"{width}-{c}.png"))
+        page.evaluate("() => setEq({ b1_gain: 0, b3_gain: 0, b4_gain: 0 })")
+    want = [50, 75, 0, 100] + [10 * i for i in range(10)]
+    check(not any(zero) and len(up) == 14 and all(abs(u - v) <= 2 for u, v in zip(up, want)) and "zone 2" in title and os.path.exists(flag),
+          f"bargraphes des 4 et 10 bandes ({width} px) : hauteur du relevé, zone dite ({up}, « {title} »)")
+    LEVEL.update(pbands=[-120] * 4, bands=[-120] * 10)
+    seen = []
+    for _ in range(80):                                            # 60 dB à 30 dB/s : 2 s, après le relevé suivant (1 s)
+        seen.append(page.evaluate(BANDS)[3])
+        if not seen[-1]:
+            break
+        page.wait_for_timeout(60)
+    check(seen[-1] == 0 and len([v for v in seen if 5 < v < 95]) >= 5 and seen == sorted(seen, reverse=True)
+          and not any(page.evaluate(BANDS)), f"bargraphes ({width} px) : retombée progressive jusqu'à rien ({seen[::6]})")
+    for c in ("peqCard", "geqCard"):                               # cartes repliées : plus de demande au moteur
+        page.evaluate("c => mixFold($('#' + c), true)", c)
+    page.wait_for_timeout(700)
+    if os.path.exists(flag):
+        os.remove(flag)
+    page.wait_for_timeout(1300)
+    shut = not os.path.exists(flag)
+    for c in ("peqCard", "geqCard"):
+        page.evaluate("c => mixFold($('#' + c), false)", c)
+    page.wait_for_timeout(1000)
+    check(shut and os.path.exists(flag), f"bargraphes ({width} px) : mesure demandée seulement cartes ouvertes")
+    for k in ("bands_zone", "pbands", "bands"):
+        LEVEL.pop(k, None)
+    over = page.evaluate(OVERFLOW)
+    check(not over, f"égaliseurs ({width} px) : rien ne dépasse en largeur" + (f" ({'; '.join(over[:4])})" if over else ""))
+    page.evaluate("() => setEq({ b2_gain: 0, b2_freq: 400, b3_freq: 2500 })")
+    page.wait_for_timeout(200)
+
+
 def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
@@ -191,11 +287,21 @@ def console(page, errs, width):
         b = route.request.post_data_json
         if "chip" in b:                                            # son 8 bits : réglages du son renvoyés, comme le serveur
             chip.append((b["chip"], b.get("mode")))
+            if b["chip"]:
+                chosen.update(chp_sel=b["chip"])
             route.fulfill(json={"chp_sel": b["chip"], "chp_pitch": 200 * b["chip"]} if b["chip"] else {})
             return
         siren.append((time.monotonic(), b.get("gate"), b.get("mode")))
         route.fulfill(json={"gate": bool(b.get("gate")), "mode": b.get("mode") if b.get("gate") else None, "left": 2})
     page.route("**/api/siren", on_siren)
+
+    def on_eq(route):                                              # relevé des réglages : le son choisi y est, comme sur le Pi
+        if route.request.method != "GET" or not chosen:
+            return route.continue_()
+        r = route.fetch()
+        route.fulfill(response=r, json={**r.json(), **chosen})
+    chosen = {}
+    page.route("**/api/eq", on_eq)
     page.on("request", lambda r: r.method == "POST" and r.url.endswith("/api/eq") and sent.append((time.monotonic(), r.post_data_json)))
     eq = lambda: page.evaluate("() => fetch('/api/eq').then(r => r.json())")           # noqa: E731
     dsp = lambda: page.evaluate("() => fetch('/api/zones').then(r => r.json())")      # noqa: E731
@@ -231,6 +337,7 @@ def console(page, errs, width):
     check(n == [4, 4, 16, 8, 8] and names == ["Source A", "Source B", "Source C", "Sirène"] and not out,
           f"mixage ({width} px) : quatre voies, seize départs, quatre retours, rien ne sort des tranches ({n}, {names})"
           + (f" ({out[:4]})" if out else ""))
+    equalisers(page, eq, width)
     if width != 1280:
         return
     a = page.evaluate(A11Y, "#tab-mix")

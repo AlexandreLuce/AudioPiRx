@@ -91,8 +91,19 @@ check((on["mix_on"], on["mix_a_dly"], on["mix_bypass"]) == (1, 40, 0) and off["e
       "mixage : en service avec son plugin ; plugin retiré, réglages par défaut (ceux des autres gardés)")
 w.EQSTORE.set(w.eq_clean({}))
 
-# Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
+# Niveaux par bande des égaliseurs : demande au moteur (fichier touché), deux fois par seconde au plus
 import time  # noqa: E402
+w.bands_ask()
+first = os.stat(w.BANDS)
+os.utime(w.BANDS, (1, 1))
+w.bands_ask()
+soon = os.stat(w.BANDS).st_mtime
+time.sleep(0.55)
+w.bands_ask()
+check(first.st_size == 0 and abs(first.st_mtime - time.time()) < 5 and soon == 1 and abs(os.stat(w.BANDS).st_mtime - time.time()) < 5,
+      "niveaux par bande : demande écrite pour le moteur, renouvelée au plus deux fois par seconde")
+
+# Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
 S = w.Siren()
 S.HOLD_S = 0.3
 st = S.set(1)

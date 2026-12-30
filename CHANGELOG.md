@@ -36,6 +36,13 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 - **LED de saturation** au-dessus du fader master de chaque zone (gauche et droite) : orange quand le limiteur retient
   une crête, rouge quand le son a dépassé la pleine échelle et a été arrondi.
+- **Courbe de l'égaliseur paramétrique**, comme dans AudioPiTx : réponse de chaque bande et leur somme, en direct pendant
+  un réglage. Chaque bande a son point à glisser (fréquence et gain ; molette ou flèches aussi) ; bande hors service et
+  kill s'y voient.
+- **Bargraphes par bande** sur les égaliseurs paramétrique (4) et 10 bandes : niveau du son autour de chaque bande, à la
+  sortie des traitements de la première zone aux traitements en service qui joue. Le moteur ne les mesure que tant
+  qu'une page affiche une de ces cartes, et le son reste identique au bit près. Relevé : `bands`, `pbands`, `bands_zone`
+  (`/api/level?bands=1`).
 - **Page épurée** : textes d'explication retirés de la Console, des en-têtes de cartes et du catalogue ; les aides
   s'ouvrent d'un appui sur une icône, les détails d'un plugin se lisent au survol.
 

@@ -40,6 +40,8 @@
  *   égaliseurs (/run/audiopirx-web/eq, sinon /etc/default/audiopirx-eq), écrits par la page web. Les égaliseurs
  *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) et de ses sons
  *   8 bits (/run/audiopirx-web/chip) : relu à chaque période.
+ * - Niveau de chaque bande des égaliseurs (bandmeter.h), pour les bargraphes de la console : mesuré seulement tant
+ *   qu'une page le demande (/run/audiopirx-web/bands, touché chaque seconde), dans une zone, sans toucher au son.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
  *   et le son de la zone 1 après les égaliseurs dans le flux audio commun (/run/audiopirx/audio).
  *
@@ -67,6 +69,7 @@
 #endif
 
 #include "audiobus.h"
+#include "bandmeter.h"
 #include "dsp.h"
 #include "eq.h"
 #include "mix.h"
@@ -85,6 +88,9 @@
 #define EQ_SAVED    "/etc/default/audiopirx-eq"
 #define SIR_FILE    CTL_DIR "/siren"                  /* déclenchement de la sirène, jamais enregistré */
 #define CHP_FILE    CTL_DIR "/chip"                   /* son 8 bits demandé, de même */
+#define BANDS_FILE  CTL_DIR "/bands"                  /* touché tant qu'une page affiche les niveaux par bande */
+#define BANDS_MS    200                                /* demande relue tous les... */
+#define BANDS_AGE   3                                  /* s : demande plus ancienne, plus personne ne regarde */
 #define LEVEL_FILE  "/dev/shm/audiopirx-level"
 #define SOUND_DB    (-70.0)                            /* au-dessus : la source a du son */
 #define HOLD_MS     5000                               /* silence toléré avant de lâcher une source */
@@ -1246,7 +1252,38 @@ typedef struct {
     int bitperfect;
     unsigned long held[NZ];                          /* relevés où le limiteur a retenu des crêtes */
     int own;                                         /* zone 1 : son né des traitements, sans source (sirène, traînes) */
+    bandm_t bm;                                      /* niveaux par bande des égaliseurs (bandmeter.h) */
 } stats_t;
+
+/* Une page affiche-t-elle les niveaux par bande ? */
+static int bands_wanted(void)
+{
+    struct stat st;
+    long age;
+    if (stat(BANDS_FILE, &st) != 0)
+        return 0;
+    age = (long)(time(NULL) - st.st_mtim.tv_sec);
+    return age >= -1 && age <= BANDS_AGE;
+}
+
+/* Zone dont les bandes sont mesurées : la première aux traitements en service qui joue, sinon la première aux traitements
+ * en service (sirène, traînes) ; -1 : aucune. */
+static int bands_zone(const srcs_t *S, const outcfg_t *oc, int64_t t)
+{
+    int z, j, first = -1;
+    for (z = 0; z < S->nz; z++) {
+        int on = S->active[z] >= 0 && sounding(&S->s[S->active[z]], t);
+        if (!oc->eq[z])
+            continue;
+        for (j = 0; j < NMX; j++)
+            on |= S->mixact[z][j] >= 0 && sounding(&S->s[S->mixact[z][j]], t);
+        if (on)
+            return z;
+        if (first < 0)
+            first = z;
+    }
+    return first;
+}
 
 static int json_meter(char *o, size_t len, const meter_t *m, int n, unsigned long fr, int silent)
 {
@@ -1291,7 +1328,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[21000], eqs[5200], srcs[3000], zones[4400], dacl[400], in0[100], out0[100], xo[1400];
+    char buf[22000], eqs[5200], srcs[3000], zones[4400], dacl[400], in0[100], out0[100], xo[1400], bands[256];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, nosrc = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0;
     int stall = nosrc && !st->own, nch = d->cfg.n_out, sact = 0;
@@ -1340,7 +1377,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, nosrc) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0
-        || xo_json(xo, sizeof xo, rate) < 0)
+        || xo_json(xo, sizeof xo, rate) < 0 || bm_json(&st->bm, bands, sizeof bands) < 0)
         return;
     clock_gettime(CLOCK_REALTIME, &ts);
     /* rate, bits, ch, stall, in, out, eq : comme AudioPiTx, pour les plugins (zone 1 ; out : après les égaliseurs,
@@ -1350,17 +1387,18 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"eq\":%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
-        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, eqs, in0, out0, dacl);
+        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, eqs, bands, in0, out0, dacl);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(LEVEL_FILE, buf, n);
     memset(st->in, 0, sizeof st->in);
     memset(st->out, 0, sizeof st->out);
     memset(&st->dac, 0, sizeof st->dac);
+    bm_clear(&st->bm);
     for (z = 0; z < NZ; z++) {
         eqp[z].lim_gr = 0.0;
         memset(mg[z].pk, 0, sizeof mg[z].pk);
@@ -1441,7 +1479,8 @@ int main(int argc, char **argv)
     double *tap;                        /* plugin « Mixage » : sources A, B, C de la zone, chacune seule */
     void *dacbuf;
     uint32_t rng = 22222;
-    int64_t t_poll = 0, t_level = 0, t_busy = 0;
+    int64_t t_poll = 0, t_level = 0, t_busy = 0, t_bands = 0;
+    int bands = 0;               /* une page affiche les niveaux par bande */
     int kick = 1, npoll, ipoll = 0;
     char why[200];
 
@@ -1548,6 +1587,7 @@ int main(int argc, char **argv)
     if (!bus_ok)
         logmsg("Flux audio commun %s non créé : %s (plugins sans son)", BUS_PATH, strerror(errno));
     memset(&st, 0, sizeof st);
+    bm_init(&st.bm, rate);
     st.bitperfect = 1;
     flush_denormals();
     {   /* mémoire verrouillée : la boucle audio n'attend jamais le disque (mémoire à venir seulement sans limite) */
@@ -1698,6 +1738,11 @@ int main(int argc, char **argv)
 
         gate = eq_cur.sir_on ? sir_poll(&wsir, SIR_FILE) : 0;
         own = 0;
+        if (t - t_bands >= BANDS_MS) {
+            t_bands = t;
+            bands = bands_wanted();
+        }
+        bm_zone(&st.bm, bands ? bands_zone(&S, &oc, t) : -1);
 
         /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres ; zone 1 -> flux commun */
         for (z = 0; z < nz_run; z++) {
@@ -1761,6 +1806,8 @@ int main(int argc, char **argv)
                     logmsg("Zone %d : calcul instable (valeur non finie, %lu fois), traitements remis à zéro", z + 1, st.blown);
             }
             meter(&st.out[z], zbuf[z], period, 2, 0, 2, 1.0);
+            if (z == st.bm.zone)
+                bm_run(&st.bm, &eqp[z].tgt, zbuf[z], (long)period);
             for (i = 0; i < (int)period; i++) {
                 din[(i * nz_run + z) * 2] = zbuf[z][2 * i];
                 din[(i * nz_run + z) * 2 + 1] = zbuf[z][2 * i + 1];
