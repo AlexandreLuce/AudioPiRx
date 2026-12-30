@@ -30,6 +30,11 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   dans le plugin ; trois préréglages. Un seul réglage, appliqué dans chaque zone traitée à ses propres sources (`MIX_*`) ;
   les départs sont pris avant les égaliseurs. En bypass à l'activation : le son ne change pas tant que le mixage n'est pas
   mis en service. L'égaliseur automatique (1.0.1) en tient compte : un effet n'empêche la mesure que si une source y va.
+- **Surface MIDI 2.5.0**, alignée sur celle d'AudioPiTx : les huit sons 8 bits se jouent aux pads, une fois ou maintenus,
+  avec niveau, hauteur et vitesse aux boutons ; le mixage se règle (faders des sources A, B et C et de la sirène, départs,
+  retours, coupures, bypass, préréglages), avec la course des faders de la console. Sirène sur un changement de
+  programme : un coup bref, au lieu d'un son maintenu. Curseur et bouton S du nanoKONTROL2 bougés ensemble : deux
+  commandes distinctes. Vitesse de la sirène affichée avec ses décimales, page du plugin plus robuste.
 - **Plugins Alerte de signal 1.0.2 et WLED 1.0.3**, alignés sur ceux d'AudioPiTx : une adresse sans `http://` est
   refusée avec un message clair, l'adresse (souvent porteuse d'un jeton) n'est plus écrite au journal ; WLED n'écoute que
   son groupe et supporte la réponse inattendue d'un module.
