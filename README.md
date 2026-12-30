@@ -280,6 +280,9 @@ allumé, tant que leur plugin est activé. Chaîne : paramétrique, 10 bandes, d
 réverbération, puis le limiteur (à -0,1 dBFS dès qu'un traitement agit, à -1 dBFS et sur tous les sons de la zone avec
 son interrupteur « Limiteur », même si ses traitements sont hors service). Un traitement éteint ne coûte rien et ne touche
 pas au son. La sirène ne sonne que sur un geste : elle se tait seule si la page ou la surface MIDI disparaît.
+Avec le plugin Mixage en service, les effets ne se suivent plus : chaque source de la zone et la sirène ont leurs départs
+vers le filtre, le délai, l'écho et la réverbération, qui reviennent chacun par leur propre fader. Un seul réglage sert à
+toutes les zones traitées, chacune avec ses sources ; les départs sont pris avant les égaliseurs.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
 flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux
 d'AudioPiTx.
@@ -293,6 +296,7 @@ d'AudioPiTx.
 | Sirène dub                | sirène jouable en direct (oscillateur, modulation, glissé) et huit sons 8 bits de jeu vidéo, envoyés dans le délai et l'écho |
 | Délai analogique          | écho à bande ou BBD : saturation, pleurage, auto-oscillation, tap tempo           |
 | Écho et réverbération     | écho (ping-pong, tap tempo), réverbération 8 lignes, 5 préréglages               |
+| Mixage                    | quatre voies (sources A, B et C, sirène) : fader, coupure, un départ vers chaque effet, un retour par effet, 3 préréglages |
 | Analyse audio             | spectre, niveaux crête et RMS, page de mesure                                    |
 | Télécommande infrarouge   | allume l'ampli quand le son arrive, l'éteint après un silence ; Home Assistant (MQTT) |
 | Alerte de signal          | webhook Home Assistant quand le son arrive ou se tait                            |
@@ -305,7 +309,7 @@ d'AudioPiTx.
 |--------------------------------------|-------------------------------------------------------------------------|
 | `/etc/default/audiopirx`             | matériel, sources, latence (`conf/audiopirx.conf`)                      |
 | `/etc/default/audiopirx-dsp`         | zones (sources, mixage, traitements, limiteur) et matrice de sortie (écrit par la page web) |
-| `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, limiteur     |
+| `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, mixage, limiteur |
 | `/run/audiopirx-web/siren`           | déclenchement de la sirène (jamais enregistré)                          |
 | `/run/audiopirx-web/chip`            | son 8 bits demandé, ou maintenu (jamais enregistré)                     |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |

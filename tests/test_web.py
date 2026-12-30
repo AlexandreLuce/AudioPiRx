@@ -60,11 +60,36 @@ known = {t[0] for t in w.EQ.values()}
 check(set(kv) == known, f"clés de conf/audiopirx-eq.conf : celles de la page ({sorted(set(kv) ^ known)})")
 check(w.eq_clean({k: kv[t[0]] for k, t in w.EQ.items() if t[0] in kv}) == w.eq_clean({}), "conf/audiopirx-eq.conf : valeurs par défaut de la page")
 eng = open(os.path.join(ROOT, "engine", "eq.h"), encoding="utf-8").read()
-miss = sorted(k for k in known if f'"{k}"' not in eng and not re.match(r"(EQ_B\d_|GEQ_\d+$|FLT2?_|DLY_|SIR_|ECHO_|REV_)", k))
+# Mixage : clés composées par le moteur (mx_key) à partir des noms de voies et d'effets de eq.h
+cn, fn = (re.findall(r'"(\w+)"', re.search(rf"MX_{x}N\[.*?\}}", eng, re.S).group(0)) for x in "CF")
+mix = {"MIX_ON", "MIX_BYPASS", "MIX_FLT_POS"} | {f"MIX_{c}_{k}" for c in cn for k in ["LEVEL", "MUTE", "PRE", *fn]}
+mix |= {f"MIX_{e}_{k}" for i, e in enumerate(fn) for k in ["RET", "MUTE", *fn[i + 1:]]}
+odd = sorted(mix ^ {k for k in known if k.startswith("MIX_")})
+check(not odd and len(mix) == 3 + 4 * 7 + 4 * 2 + 6, f"mixage : {len(mix)} clés, les mêmes dans la page et le moteur ({odd})")
+miss = sorted(k for k in known - mix if f'"{k}"' not in eng and not re.match(r"(EQ_B\d_|GEQ_\d+$|FLT2?_|DLY_|SIR_|ECHO_|REV_)", k))
 check(not miss, f"clés de la page lues par le moteur ({miss})")
 e = w.eq_clean({"flt2_type": 0.4, "dly_fb": 500, "sir_lfo": 3.7, "sir_sweep": -99, "lim_on": 7, "dly_mode": 1, "sir_rate": 0.001})
 check((e["flt2_type"], e["dly_fb"], e["sir_lfo"], e["sir_sweep"], e["lim_on"], e["dly_mode"], e["sir_rate"]) == (0, 110, 4, -36, 1, 1, 0.05),
       "filtre 2, délai, sirène, limiteur : bornes, entiers et interrupteurs")
+e = w.eq_clean({"mix_a_level": -99, "mix_c_level": 40, "mix_b_echo": 250, "mix_sir_flt": -3, "mix_flt_pos": 1.6, "mix_dly_rev": 3,
+                "mix_rev_ret": 9, "mix_b_mute": 1, "mix_b_pre": 2})
+check([e[k] for k in ("mix_a_level", "mix_c_level", "mix_b_echo", "mix_sir_flt", "mix_flt_pos", "mix_dly_rev", "mix_rev_ret",
+                      "mix_b_mute", "mix_b_pre")] == [-40, 6, 100, 0, 2, 1, 6, 1, 1], "mixage : bornes, entier et interrupteurs")
+d0 = {k: v for k, v in w.eq_clean({}).items() if k.startswith("mix_")}
+check({k: v for k, v in d0.items() if v} == {"mix_bypass": 1, "mix_sir_echo": 50, "mix_sir_rev": 30} and "mix_on" in w.EQ_SERVER
+      and "mixer" in w.CONSOLE, "mixage : par défaut en bypass, faders à 0 dB, seule la sirène part vers l'écho et la réverbération")
+st0, w.plugins.dsp_state = w.plugins.dsp_state, lambda block: (True, block == "mixer")
+w.EQSTORE.set(w.eq_clean({"mix_bypass": 0, "mix_a_dly": 40, "echo_time": 500}))
+w.dsp_sync()
+on = w.read_eq()
+w.plugins.dsp_state = lambda block: (block != "mixer", False)
+w.dsp_sync()
+off = w.read_eq()
+w.plugins.dsp_state = st0
+check((on["mix_on"], on["mix_a_dly"], on["mix_bypass"]) == (1, 40, 0) and off["echo_time"] == 500
+      and {k: v for k, v in off.items() if k.startswith("mix_")} == d0,
+      "mixage : en service avec son plugin ; plugin retiré, réglages par défaut (ceux des autres gardés)")
+w.EQSTORE.set(w.eq_clean({}))
 
 # Sirène : fichier lu par le moteur (instant de fin sur l'horloge monotone), relâchée seule sans nouvelle du client
 import time  # noqa: E402

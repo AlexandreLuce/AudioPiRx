@@ -531,6 +531,38 @@ try:
     check(alive > 0.2 and late == 0 and stale == 0, "son 8 bits : coupé à son échéance ; demande de plus d'une seconde ignorée")
     fa.pause = False
 
+    # Mixage : en bypass, la source ressort au bit près, traitements en service ; en service, voies au relevé, départ et
+    # retour du délai, puis source coupée : silence exact
+    def mix(**kw):
+        w.EQSTORE.set(w.eq_clean({"mix_on": 1, "mix_sir_echo": 0, "mix_sir_rev": 0, **kw}))
+        time.sleep(0.8)
+
+    def mixer():
+        return level().get("zones", [{}])[0].get("mixer", "absent")
+    mix(mix_bypass=1)
+    settle()
+    run, byp = longest_count_run(tail(1.5)[0]), mixer()
+    check(run >= 500 and byp is None, f"mixage en bypass : source au bit près sur {run} trames d'affilée, aucune voie au relevé ({byp})")
+    dly = {"mix_bypass": 0, "dly_on": 1, "dly_bypass": 0, "dly_time": 20, "dly_fb": 0}
+    mix(**dly)
+    dry, m0 = top(0.3), mixer()
+    sir = {"sir_on": 1, "chp_wave": 2, "chp_seq": 0, "chp_pitch": 440, "chp_len": 300, "chp_hold": 100, "chp_level": -12,
+           "mix_a_mute": 1, "mix_sir_dly": 100, "mix_sir_pre": 1}   # le compteur, presque continu, ne passe pas le coupe-bas du délai
+    w.SIREN.LATCH_S = 600
+    mix(**dly, **sir, mix_sir_level=-40)
+    w.SIREN.chip(0, "latch")
+    time.sleep(1.2)
+    wet, m1 = top(0.3), mixer()
+    mix(**dly, **sir, mix_sir_mute=1)
+    time.sleep(1.5)
+    mute, gate = top(0.3), level().get("eq", {}).get("chp_gate")
+    w.SIREN.chip(0, "stop")
+    check(isinstance(m0, list) and len(m0) == 8 and m0[0] > -20 and max(m0[1:]) <= -119 and 0.1 < dry < 1,
+          f"mixage en service : source A seule au relevé des voies ({m0}, crête {dry:.2f})")
+    check(isinstance(m1, list) and m1[5] > -30 and max(m1[:5] + m1[6:]) <= -119 and wet > 0.05,
+          f"mixage : sirène au fader fermé, départ avant lui, seul le retour du délai s'entend ({m1}, crête {wet:.3f})")
+    check(mute == 0 and gate == 1, f"mixage : source A et sirène coupées alors qu'elles sonnent, silence exact (crête {mute})")
+
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)
     try:

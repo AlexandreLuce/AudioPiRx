@@ -203,12 +203,16 @@ def compute(sp, eq, target, strength, limit):
 # ---------------------------------------------------------------- écoute
 
 def blocker(eq):
-    """Traitement en service qui fausserait la mesure, ou None."""
-    if eq.get("flt_on") and not (eq.get("flt_bypass", 1) and eq.get("flt2_bypass", 1)):
+    """Traitement en service qui fausserait la mesure, ou None. Mixage en service : un effet ne compte que si une source de
+    la zone y passe (départ ouvert, ou filtre en série sur le son de la zone)."""
+    mix = eq.get("mix_on") and not eq.get("mix_bypass", 1)
+    sent = lambda *fx: not mix or any(eq.get(f"mix_{c}_{e}", 0) > 0 for c in "abc" for e in fx)     # noqa: E731
+    flt = eq.get("mix_flt_pos") == 1 if mix and eq.get("mix_flt_pos") else sent("flt")
+    if flt and eq.get("flt_on") and not (eq.get("flt_bypass", 1) and eq.get("flt2_bypass", 1)):
         return "Mesure impossible : filtre résonant en service (le mettre en bypass)"
-    if eq.get("fx_on") and not eq.get("fx_bypass", 1):
+    if sent("echo", "rev") and eq.get("fx_on") and not eq.get("fx_bypass", 1):
         return "Mesure impossible : écho ou réverbération en service (mettre en bypass)"
-    if eq.get("dly_on") and not eq.get("dly_bypass", 1):
+    if sent("dly") and eq.get("dly_on") and not eq.get("dly_bypass", 1):
         return "Mesure impossible : délai analogique en service (le mettre en bypass)"
     if eq.get("sir_gate") or eq.get("sir_act"):
         return "Mesure impossible : la sirène sonne"

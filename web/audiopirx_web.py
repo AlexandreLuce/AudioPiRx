@@ -219,15 +219,38 @@ CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_l
 # limiteur commun à toutes les zones traitées, gardé pour reprendre les réglages d'avant (read_dsp)
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
-EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel"}   # valeurs entières (choix)
-EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on"}   # d'après les plugins, jamais pris d'une requête
+# Mixage (plugin « Mixage »), à la place des effets en série : quatre voies (a, b, c : les sources de la zone, sir : la
+# sirène) avec fader (dB, -40 = fermé), coupure et un départ par effet (%, après le fader, ou avant : pre) ; un retour par
+# effet (fader et coupure). Un seul réglage, appliqué dans chaque zone traitée à ses propres sources. Routage : filtre en
+# départ (0), en série sur le son de la zone (1) ou sur la sirène (2) ; retour d'un effet envoyé dans un effet suivant,
+# jamais dans un précédent (pas de boucle). En bypass par défaut : activer le plugin ne change rien
+MIX_FX = ("flt", "dly", "echo", "rev")      # dans l'ordre de la chaîne
+EQ["mix_on"] = ("MIX_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
+EQ["mix_bypass"] = ("MIX_BYPASS", 0, 1, 1)
+EQ["mix_flt_pos"] = ("MIX_FLT_POS", 0, 2, 0)
+EQ_FLAGS |= {"mix_on", "mix_bypass"}
+for _c, _s in (("a", {}), ("b", {}), ("c", {}), ("sir", {"echo": 50.0, "rev": 30.0})):
+    EQ[f"mix_{_c}_level"] = (f"MIX_{_c.upper()}_LEVEL", -40, 6, 0.0)
+    for _k in ("mute", "pre"):
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
+        EQ_FLAGS |= {f"mix_{_c}_{_k}"}
+    for _k in MIX_FX:
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 100, _s.get(_k, 0.0))
+for _i, _c in enumerate(MIX_FX):
+    EQ[f"mix_{_c}_ret"] = (f"MIX_{_c.upper()}_RET", -40, 6, 0.0)
+    for _k in ("mute",) + MIX_FX[_i + 1:]:
+        EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
+        EQ_FLAGS |= {f"mix_{_c}_{_k}"}
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel", "mix_flt_pos"}   # valeurs entières (choix)
+EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "mix_on"}   # d'après les plugins, jamais pris d'une requête
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
             "filter": ("flt_on", [k for k in EQ if k.startswith(("flt_", "flt2_")) and k != "flt_on"]),
             "echo": ("fx_on", ["fx_bypass"] + [k for k in EQ if k.startswith(("echo_", "rev_"))]),
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
-            "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"])}
-CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren")    # plugins qui ont une carte dans la console
+            "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"]),
+            "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
+CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren", "mixer")    # plugins qui ont une carte dans la console
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"   # image de plugin : ni script ni lien
 
 
@@ -439,8 +462,8 @@ RATE_WAIT_S = float(os.environ.get("AUDIOPIRX_RATE_WAIT", "8"))   # le DAC doit 
 
 def dsp_sync():
     """Égaliseur paramétrique (« dsp » : peq), 10 bandes (geq10), filtre résonant (filter), écho et réverbération
-    (echo), délai analogique (delay) et sirène dub (siren) en service tant qu'un plugin qui les déclare est activé ; plus aucun plugin installé : leurs réglages
-    repartent par défaut."""
+    (echo), délai analogique (delay), sirène dub (siren) et mixage (mixer) en service tant qu'un plugin qui les déclare
+    est activé ; plus aucun plugin installé : leurs réglages repartent par défaut."""
     with LOCK:
         eq = read_eq()
         new = dict(eq)

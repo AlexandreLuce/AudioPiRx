@@ -165,15 +165,19 @@ static inline void dly_lfo(dly_t *x, double fs, int mode, double tms, int len, d
 /* v rejoint t d'au plus step. */
 static inline double dly_step(double v, double t, double step) { return v < t ? fmin(t, v + step) : fmax(t, v - step); }
 
-/* Délai sur n trames (y0 gauche, y1 droite, en place). 1 si le son a été traité. silent : rien n'arrive (trames nulles,
- * sirène muette) ; une fois les répétitions éteintes, il s'arrête, même hors bypass, et repart au premier son. */
-static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, double *y1, int n, int silent)
+/* Délai sur n trames : in[0] gauche, in[1] droite. 1 si le son a été traité. silent : rien n'arrive (trames nulles, sirène
+ * muette, départs du mixage fermés) ; une fois les répétitions éteintes, il s'arrête, même hors bypass, et repart au
+ * premier son.
+ * Effets en série (dry NULL) : y et in sont le même son, mélangé en place au son retardé.
+ * Mixage (dry : n valeurs, voir mixer.h) : y reçoit le son retardé seul, et dry le gain à donner au son direct : 1, sauf
+ * pendant le fondu avec les effets en série, où le mélange du délai le règle. mixer : 1 = réglage visé celui du mixage. */
+static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *const in[2], double *const y[2], int n, int silent,
+                            double *dry, int mixer)
 {
     const double ks = 1.0 - exp(-FX_SUB / (0.010 * fs)), kd = 1.0 - exp(-FX_SUB / (0.050 * fs));
     const double fade = FX_SUB / (0.020 * fs);
     const double dt = dsp_clamp(t->dly_time * fs / 1000.0, 2.0, x->dmax - DLY_MOD_MS * fs / 1000.0 - 2.0);
     const int want = dly_want(t), mode = t->dly_mode, two = mode == DLY_BBD;
-    double *y[2] = { y0, y1 };
     float peak = 0.0f;
     int s0, i, c, st, idle;
 
@@ -197,8 +201,8 @@ static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, doub
         x->m[0] = x->m[1] = 0.0;
         x->quiet = x->trail = 0;
         x->send = x->dsil ? 1.0 : 0.0;               /* après un silence : le son commence, pas de fondu */
-        x->dry = x->dsil ? cos(x->mix / 100.0 * M_PI_2) : 1.0;
-        x->wet = x->dsil ? sin(x->mix / 100.0 * M_PI_2) : 0.0;
+        x->dry = x->dsil && !mixer ? cos(x->mix / 100.0 * M_PI_2) : 1.0;
+        x->wet = mixer ? 1.0 : x->dsil ? sin(x->mix / 100.0 * M_PI_2) : 0.0;
         x->dsil = 0;
     }
     x->trail = x->send == 0.0 && !want ? x->trail + n : 0;
@@ -217,8 +221,8 @@ static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, doub
         a = x->mix / 100.0 * M_PI_2;
         x->send = dly_step(e0, want ? 1.0 : 0.0, fade);
         /* répétitions laissées s'éteindre en bypass, coupées au bout de FX_TRAIL_S ; plugin désactivé : coupées */
-        x->wet = dly_step(w0, t->dly_on && x->trail < FX_TRAIL_S * fs ? sin(a) : 0.0, fade);
-        x->dry = dly_step(r0, want ? cos(a) : 1.0, fade);
+        x->wet = dly_step(w0, t->dly_on && x->trail < FX_TRAIL_S * fs ? (mixer ? 1.0 : sin(a)) : 0.0, fade);
+        x->dry = dly_step(r0, want && !mixer ? cos(a) : 1.0, fade);
         x->dd = fx_glide(d0, dt, len, kd);
         tms = x->dd * 1000.0 / fs;
         dly_lfo(x, fs, mode, tms, len, mt);
@@ -257,9 +261,11 @@ static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, doub
         des = (float)((x->send - e0) * inv);
         for (i = 0; i < len; i++) {
             ws += dws; rs += drs; es += des;
+            if (dry)
+                dry[s0 + i] = rs;
             for (c = 0; c < 2; c++) {
                 dline_t *l = &x->l[c];
-                const double xin = y[c][s0 + i];
+                const double xin = in[c][s0 + i];
                 const float r = dl_read4f(l, dsp_clamp(pos[c] += dpos[c], 2.0, x->dmax));
                 float v = es * (float)xin + ffb * r, lo, lp;
                 lo = (v - hs[c]) * fgl;              /* coupe-bas : passe-haut trapézoïdal à un pôle */
@@ -275,7 +281,7 @@ static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, doub
                 }
                 v = (dly_softf(fg * (v + fbias)) - fz0) * fnz;   /* saturation douce, pente 1 au repos */
                 dl_write(l, v);
-                y[c][s0 + i] = rs * xin + ws * r;
+                y[c][s0 + i] = dry ? ws * r : rs * xin + ws * r;
                 if (fabsf(r) > peak)
                     peak = fabsf(r);
             }
@@ -291,7 +297,7 @@ static inline int dly_block(dly_t *x, const eq_t *t, double fs, double *y0, doub
     /* fin : plus rien n'entre et ligne éteinte depuis un tour complet (ou retour coupé, son direct revenu) */
     idle = x->send == 0.0 && !want && x->dry == 1.0;
     x->quiet = (idle || silent) && peak < FX_QUIET ? x->quiet + n : 0;
-    if ((idle && x->wet == 0.0) || x->quiet > x->dd + DLY_MOD_MS * fs / 1000.0 + n) {
+    if ((idle && x->wet == 0.0) || (x->quiet > x->dd + DLY_MOD_MS * fs / 1000.0 + n && (!dry || x->dry == 1.0))) {
         x->act = 0;
         x->dsil = silent && want;
     }

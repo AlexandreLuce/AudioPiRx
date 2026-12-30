@@ -83,9 +83,10 @@ check(not bad and not noimg, f"{len(ids)} plugins : catégorie connue, illustrat
 # ------------------------------------------------------------------ préréglages et réglages par défaut
 page = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
 RST = {}
-for pid, body in re.findall(r"^  (filter|delay|siren|echo): \(\) => \(\{ (.*?) \}\),$", page, re.M):
+for pid, body in re.findall(r"^  (filter|delay|siren|echo|mixer): \(\) => \(\{ (.*?) \}\),$", page, re.M):
     RST[pid] = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", body)}
-for pid, dsp in (("filter", "filter"), ("delay", "delay"), ("siren", "siren"), ("echo", "echo"), ("eq10", "geq10"), ("peq", "peq")):
+for pid, dsp in (("filter", "filter"), ("delay", "delay"), ("siren", "siren"), ("echo", "echo"), ("mixer", "mixer"),
+                 ("eq10", "geq10"), ("peq", "peq")):
     m = load(pid)
     P, keys = m.PRESETS, set(w.DSP_KEYS[dsp][1])
     out = [n for n, v in P.factory if any(abs(float(w.eq_clean({**EQ, k: x})[k]) - float(x)) > 1e-6 for k, x in v.items())]
@@ -93,7 +94,7 @@ for pid, dsp in (("filter", "filter"), ("delay", "delay"), ("siren", "siren"), (
     for n in range(1, len(P.factory) + 1):               # rappel : la page l'applique, le plugin le reconnaît
         P.command(f"preset{n}")
         back.append(P.current(ap.eq()))
-    first = next(k for k in P.keys if k.endswith(("_freq", "_time", "_pitch")) or k in ("geq_1",))
+    first = next(k for k in P.keys if k.endswith(("_freq", "_time", "_pitch")) or k in ("geq_1", "mix_a_level"))
     api("POST", "/api/eq", {first: EQ[first] * 1.31 + 1})
     changed = P.current(ap.eq())
     P.command("save2")
@@ -142,6 +143,32 @@ with open(m.PRESETS.file, "w", encoding="utf-8") as f:
 v = m.PRESETS.load()[0]
 check(v["name"] == "Ancien" and v["values"]["flt_freq"] == 220 and v["values"]["flt_bypass"] == 0 and v["values"]["flt2_bypass"] == 1,
       "filtre : préréglage d'une version 1.x repris (filtre 1 en service, filtre 2 en bypass)")
+
+# mixage : routage choisi dans les réglages du plugin, appliqué au moteur ; état publié ; boutons
+SETS = {"B_SENDS": "pre", "SIREN_SENDS": "pre", "FILTER": "zone", "DLY_REV": "1"}
+os.environ.update(SETS)
+m = load("mixer")
+for k in SETS:
+    del os.environ[k]
+EQ.update(w.eq_clean({}), mix_on=1)
+said = []
+status0, ap.status = ap.status, lambda text, ok=True, data=None, **kv: said.append((text, ok, data, kv))
+m.show(ap.eq())
+got = {k: EQ[k] for k in m.ROUTING if EQ[k]}
+check(got == {"mix_b_pre": 1, "mix_sir_pre": 1, "mix_flt_pos": 1, "mix_dly_rev": 1}, f"mixage : routage des réglages du plugin appliqué ({got})")
+m.bypass(None)
+api("POST", "/api/eq", {"mix_a_dly": 60, "mix_c_mute": 1, "mix_echo_ret": -6, "mix_rev_mute": 1})
+m.show(ap.eq())
+text, ok, data, kv = said[-1]
+check(text == "En service" and ok and data["bypass"] is False and (kv["Source A"], kv["Source B"], kv["Source C"]) == ("0 dB, délai 60 %", "0 dB", "coupée")
+      and kv["Sirène"] == "0 dB, écho 50 %, réverb 30 %" and kv["Retours"] == "écho −6 dB, réverb coupé", f"mixage : état publié voie par voie ({kv})")
+m.reset(None)
+check(EQ["mix_bypass"] == 1 and all(EQ[k] == v for k, v in m.DEFAULT.items()), "mixage : réglages par défaut, en bypass")
+CALLS.clear()
+m.show({k: v for k, v in EQ.items() if not k.startswith("mix_")})
+check(said[-1][1] is False and "redémarrer" in said[-1][0] and not CALLS, "mixage : moteur d'avant signalé, rien d'envoyé")
+ap.status = status0
+EQ.update(w.eq_clean({}))
 
 # ------------------------------------------------------------------ surface MIDI
 M = load("midi")
@@ -197,6 +224,23 @@ except ImportError:
     print("info  numpy absent : égaliseur automatique non essayé")
 if np is not None:
     A = load("autoeq")
+    # traitements qui faussent la mesure ; mixage en service : un effet ne compte que si une source de la zone y passe
+    fx = {"flt_on": 1, "flt_bypass": 0, "fx_on": 1, "fx_bypass": 0, "dly_on": 1, "dly_bypass": 0}
+    each = {name: {k: v for k, v in fx.items() if k.startswith(p)} for name, p in (("filtre", "flt"), ("écho", "fx"), ("délai", "dly"))}
+    why = lambda **kv: A.blocker({**w.eq_clean({}), **kv}) or ""                 # noqa: E731
+    mx = {"mix_on": 1, "mix_bypass": 0}
+    check(all(n in why(**v) and n in why(**v, mix_on=1) and n in why(**v, mix_bypass=0) for n, v in each.items()),
+          "égaliseur automatique : effet en série, mesure refusée (mixage arrêté ou en bypass)")
+    check(not why(**fx, **mx) and not why(**fx, **mx, mix_sir_dly=80, mix_sir_flt=50) and not why(**fx, **mx, mix_flt_pos=2, mix_a_flt=50),
+          "égaliseur automatique : mixage en service, effets nourris par la sirène seule, mesure possible")
+    check(all(n in why(**fx, **mx, **{f"mix_{c}_{e}": 10}) for c in "abc"
+              for e, n in (("flt", "filtre"), ("dly", "délai"), ("echo", "écho"), ("rev", "écho"))) and "filtre" in why(**fx, **mx, mix_flt_pos=1),
+          "égaliseur automatique : source A, B ou C envoyée à un effet, ou filtre en série sur la zone, mesure refusée")
+    level0, ap.level = ap.level, lambda: {"zones": [{"eq": 0}]}
+    off = A.zone_off()
+    ap.level = lambda: {"zones": [{"eq": 1}]}
+    check("zone 1" in (off or "") and A.zone_off() is None, "égaliseur automatique : zone 1 sans traitements, mesure refusée")
+    ap.level = level0
     rate, n = 48000, 48000 * 12
     f = np.fft.rfftfreq(n, 1 / rate)
     f[0] = 1

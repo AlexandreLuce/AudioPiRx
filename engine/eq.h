@@ -21,6 +21,8 @@
  *                                                                                    (plugin « Délai analogique »)
  *   FX_ON FX_BYPASS ECHO_LEVEL ECHO_TIME ECHO_FB ECHO_TONE ECHO_PING
  *   REV_LEVEL REV_SIZE REV_TIME REV_DAMP REV_PRE                              (plugin « Écho et réverbération »)
+ *   MIX_ON MIX_BYPASS MIX_v_LEVEL MIX_v_MUTE MIX_v_PRE MIX_v_e (départ) MIX_e_RET MIX_e_MUTE MIX_FLT_POS
+ *   MIX_e_f (retour de l'effet e dans f) ; voies v : A B C SIR ; effets e, f : FLT DLY ECHO REV     (plugin « Mixage »)
  *   LIM_ON                                                       (limiteur, bouton de la console, sans plugin)
  *
  * Calcul par blocs (au plus EQ_BLK trames) et par étages : chaque filtre passe sur toute une tranche, son état
@@ -45,6 +47,15 @@
 #define EQ_KILL_DB (-40.0)
 #define EQ_SUB     32              /* trames entre deux calculs des coefficients pendant un glissement */
 #define EQ_BLK     256             /* trames traitées d'un bloc */
+
+/* Mixage (mixer.h) : voies, effets dans l'ordre où l'un peut alimenter le suivant, et place des filtres résonants */
+enum { MX_A, MX_B, MX_C, MX_SIR, MX_CH };
+enum { MX_FLT, MX_DLY, MX_ECHO, MX_REV, MX_FX };
+enum { MXF_SEND, MXF_ZONE, MXF_SIR };                 /* départ et retour, ou en série : son de la zone, sirène */
+#define MX_NSRC    MX_SIR                             /* sources de la zone : A, B, C */
+#define MX_OFF_DB  (-40.0)                            /* fader ou retour tout en bas : fermé (silence) */
+#define MX_MAX_DB  6.0
+_Static_assert(MX_NSRC == MIX_NS, "une voie de mixage par source de la zone");
 
 typedef struct {
     int    shelf, kill, byp;
@@ -74,11 +85,17 @@ typedef struct {
     int       dly_on, dly_bypass, dly_mode;                /* délai analogique : DLY_TAPE, DLY_BBD */
     double    dly_time, dly_fb, dly_mix, dly_tone, dly_low, dly_drive, dly_mod;   /* ms, 0 à 110 %, %, Hz, Hz, %, % */
     int       lim_on;                                      /* limiteur, en dernier */
+    int       mix_on, mix_bypass, mix_flt;                 /* mixage ; place des filtres : MXF_… */
+    double    mix_level[MX_CH], mix_send[MX_CH][MX_FX];    /* fader de chaque voie, dB ; départ vers chaque effet, 0 à 100 % */
+    int       mix_mute[MX_CH], mix_pre[MX_CH];             /* voie coupée, départs compris ; départs pris avant le fader */
+    double    mix_ret[MX_FX];                              /* retour de chaque effet, dB */
+    int       mix_rmute[MX_FX], mix_feed[MX_FX][MX_FX];    /* retour coupé ; [a][b] : retour de a aussi dans b (b après a) */
 } eq_t;
 
 #include "fx.h"
 #include "siren.h"
 #include "delay.h"
+#include "mixer.h"
 #include "limiter.h"
 
 static const double EQ_GEQ_F[EQ_NG] = { 31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000 };
@@ -140,11 +157,14 @@ static inline void eq_default(eq_t *e)
     e->dly_low = 80.0;
     e->dly_drive = 20.0;
     e->dly_mod = 20.0;
+    e->mix_bypass = 1;                               /* mixage : faders et retours à 0 dB, sirène vers écho et réverbération */
+    e->mix_send[MX_SIR][MX_ECHO] = 50.0;
+    e->mix_send[MX_SIR][MX_REV] = 30.0;
 }
 
 static inline void eq_sanitize(eq_t *e, double fs)
 {
-    int i;
+    int i, j;
     e->eq_on = !!e->eq_on;
     e->bypass = !!e->bypass;
     e->gain = dsp_clamp(e->gain, -24.0, 12.0);
@@ -219,13 +239,64 @@ static inline void eq_sanitize(eq_t *e, double fs)
     e->dly_drive = dsp_clamp(e->dly_drive, 0.0, 100.0);
     e->dly_mod = dsp_clamp(e->dly_mod, 0.0, 100.0);
     e->lim_on = !!e->lim_on;
+    e->mix_on = !!e->mix_on;
+    e->mix_bypass = !!e->mix_bypass;
+    e->mix_flt = e->mix_flt == MXF_ZONE || e->mix_flt == MXF_SIR ? e->mix_flt : MXF_SEND;
+    for (i = 0; i < MX_CH; i++) {
+        e->mix_level[i] = dsp_clamp(e->mix_level[i], MX_OFF_DB, MX_MAX_DB);
+        e->mix_mute[i] = !!e->mix_mute[i];
+        e->mix_pre[i] = !!e->mix_pre[i];
+        for (j = 0; j < MX_FX; j++)
+            e->mix_send[i][j] = dsp_clamp(e->mix_send[i][j], 0.0, 100.0);
+    }
+    for (i = 0; i < MX_FX; i++) {
+        e->mix_ret[i] = dsp_clamp(e->mix_ret[i], MX_OFF_DB, MX_MAX_DB);
+        e->mix_rmute[i] = !!e->mix_rmute[i];
+        for (j = 0; j < MX_FX; j++)                  /* jamais vers lui-même ni en arrière : pas de boucle possible */
+            e->mix_feed[i][j] = j > i && e->mix_feed[i][j];
+    }
 }
 
 /* Tous les traitements hors service (zone sans traitement : ZONEz_EQ=0) ; en jouant, ils sortent en fondu. Le limiteur
  * de la zone est réglé ensuite par le moteur (ZONEz_LIM), à part. */
 static inline void eq_all_off(eq_t *e)
 {
-    e->eq_on = e->geq_on = e->flt_on = e->fx_on = e->sir_on = e->dly_on = e->lim_on = 0;
+    e->eq_on = e->geq_on = e->flt_on = e->fx_on = e->sir_on = e->dly_on = e->lim_on = e->mix_on = 0;
+}
+
+static const char *const MX_CN[MX_CH] = { "A", "B", "C", "SIR" }, *const MX_FN[MX_FX] = { "FLT", "DLY", "ECHO", "REV" };
+
+/* Clé du mixage, sans « MIX_ » : <voie>_LEVEL, _MUTE, _PRE et _<effet> (départ) ; <effet>_RET, _MUTE et _<effet> (l'un
+ * dans l'autre) ; ON, BYPASS, FLT_POS. 1 si elle est connue. */
+static inline int mx_key(eq_t *e, const char *k, double x)
+{
+    const char *p = strchr(k, '_');
+    int i, j;
+    if (!strcmp(k, "ON")) { e->mix_on = x != 0.0; return 1; }
+    if (!strcmp(k, "BYPASS")) { e->mix_bypass = x != 0.0; return 1; }
+    if (!strcmp(k, "FLT_POS")) { e->mix_flt = (int)lrint(dsp_clamp(x, -1.0, 9.0)); return 1; }
+    if (!p)
+        return 0;
+    for (i = 0; i < MX_CH; i++) {
+        if (strlen(MX_CN[i]) != (size_t)(p - k) || strncmp(k, MX_CN[i], (size_t)(p - k)))
+            continue;
+        if (!strcmp(p, "_LEVEL")) { e->mix_level[i] = x; return 1; }
+        if (!strcmp(p, "_MUTE")) { e->mix_mute[i] = x != 0.0; return 1; }
+        if (!strcmp(p, "_PRE")) { e->mix_pre[i] = x != 0.0; return 1; }
+        for (j = 0; j < MX_FX; j++)
+            if (!strcmp(p + 1, MX_FN[j])) { e->mix_send[i][j] = x; return 1; }
+        return 0;
+    }
+    for (i = 0; i < MX_FX; i++) {
+        if (strlen(MX_FN[i]) != (size_t)(p - k) || strncmp(k, MX_FN[i], (size_t)(p - k)))
+            continue;
+        if (!strcmp(p, "_RET")) { e->mix_ret[i] = x; return 1; }
+        if (!strcmp(p, "_MUTE")) { e->mix_rmute[i] = x != 0.0; return 1; }
+        for (j = 0; j < MX_FX; j++)
+            if (!strcmp(p + 1, MX_FN[j])) { e->mix_feed[i][j] = x != 0.0; return 1; }
+        return 0;
+    }
+    return 0;
 }
 
 /* Une ligne KEY=VALUE du fichier de réglage ; 1 si la clé est connue. */
@@ -296,6 +367,7 @@ static inline int eq_parse_kv(eq_t *e, const char *k, const char *v)
     else if (!strcmp(k, "DLY_DRIVE")) e->dly_drive = x;
     else if (!strcmp(k, "DLY_MOD")) e->dly_mod = x;
     else if (!strcmp(k, "LIM_ON")) e->lim_on = (int)x;
+    else if (!strncmp(k, "MIX_", 4)) return mx_key(e, k + 4, x);
     else if (sscanf(k, "GEQ_%d", &n) == 1 && n >= 1 && n <= EQ_NG) e->geq[n - 1] = x;
     else if (sscanf(k, "EQ_B%d_", &n) == 1 && n >= 1 && n <= EQ_NB) {
         eq_band_t *b = &e->b[n - 1];
@@ -326,6 +398,7 @@ typedef struct {
     sir_t      sir;                       /* sirène dub et sons 8 bits (sir.gate : posé par le moteur à chaque période) */
     dly_t      dly;                       /* délai analogique */
     fx_t       fx;                        /* écho et réverbération */
+    mixer_t    mx;                        /* mixage : départs et retours d'effets */
     lim_t      lim;                       /* limiteur */
     int        prot;                      /* un traitement modifie le son : limiteur en service, bouton éteint ou non */
     double     lim_gr;                    /* plus forte réduction du limiteur (0 à 1) depuis le dernier relevé */
@@ -375,6 +448,7 @@ static inline void eq_reset(eqp_t *p)
     p->sir.gate = i;
     p->dly.act = p->fx.eact = p->fx.ract = 0;
     p->prot = 0;
+    mx_init(&p->mx, &p->tgt);
     lim_init(&p->lim, p->fs, p->tgt.lim_on);
 }
 
@@ -384,6 +458,7 @@ static inline void eq_init(eqp_t *p, double fs, const eq_t *e0)
     memset(p, 0, sizeof *p);
     p->fs = fs;
     p->tgt = *e0;
+    p->mx.pad = 1.0;
     eq_sanitize(&p->tgt, fs);
     fx_alloc(&p->fx, fs);
     dly_alloc(&p->dly, fs);
@@ -400,6 +475,8 @@ static inline void eq_set(eqp_t *p, const eq_t *e)
 {
     p->tgt = *e;
     eq_sanitize(&p->tgt, p->fs);
+    p->mx.dirty = 1;
+    p->mx.rest = 0;
 }
 
 /* Rapproche v de t : en dB, pas de 0,25 dB ; en fréquence ou en Q, 5 % (logarithmique). 1 si v a bougé. */
@@ -424,12 +501,17 @@ static inline int eq_active(const eqp_t *p)
     const eq_t *t = &p->tgt;
     return p->mix > 0.0 || p->gmix > 0.0 || p->fu[0].mix > 0.0 || p->fu[1].mix > 0.0 || (t->eq_on && !t->bypass) ||
            (t->geq_on && !t->geq_bypass) || (t->flt_on && (!t->flt_bypass || !t->flt2_bypass)) || sir_want(&p->sir, t) ||
-           dly_active(&p->dly, t) || fx_active(&p->fx, t) || lim_active(&p->lim, t->lim_on);
+           dly_active(&p->dly, t) || fx_active(&p->fx, t) || lim_active(&p->lim, t->lim_on) || mx_active(&p->mx, t) ||
+           p->mx.pad != 1.0;
 }
 
-/* Un traitement (limiteur et sirène à part) est en service. */
+/* Un traitement (limiteur et sirène à part) est en service ; mixage : un effet n'agit que si une source y part. */
 static inline int eq_wanted(const eq_t *t)
 {
+    if (mx_want(t))
+        return (t->eq_on && !t->bypass) || (t->geq_on && !t->geq_bypass) || (dly_want(t) && mx_sent(t, MX_DLY)) ||
+               (t->flt_on && (!t->flt_bypass || !t->flt2_bypass) && (t->mix_flt == MXF_ZONE || mx_sent(t, MX_FLT))) ||
+               (t->fx_on && !t->fx_bypass && (mx_sent(t, MX_ECHO) || mx_sent(t, MX_REV)));
     return (t->eq_on && !t->bypass) || (t->geq_on && !t->geq_bypass) || (t->flt_on && (!t->flt_bypass || !t->flt2_bypass)) ||
            dly_want(t) || fx_send(t, t->echo_level) > 0.0 || fx_send(t, t->rev_level) > 0.0;
 }
@@ -537,17 +619,17 @@ static inline int32_t eq_out(double v, double m)
     return (int32_t)lrint(s);
 }
 
-/* Au plus EQ_BLK trames : égaliseurs par tranches de EQ_SUB trames, filtres, sirène, délai, écho, réverbération,
- * limiteur. Silence qui arrive (trames nulles), filtres éteints, sirène muette et effets sans traîne : rien n'est
+/* Au plus EQ_BLK trames : égaliseurs par tranches de EQ_SUB trames, filtres, sirène, délai, écho, réverbération (ou, à
+ * leur place, le mixage), limiteur. off : place du bloc dans la période. Silence qui arrive (trames nulles), filtres éteints, sirène muette et effets sans traîne : rien n'est
  * calculé, le silence reste exact. */
-static inline int eq_block(eqp_t *p, int32_t *buf, int n)
+static inline int eq_block(eqp_t *p, int32_t *buf, int n, long off)
 {
-    const double s = 1.0 / 2147483648.0, mstep = 1.0 / (0.02 * p->fs);
+    const double s = p->mx.pad / 2147483648.0, mstep = 1.0 / (0.02 * p->fs);
     const double mt = p->tgt.eq_on && !p->tgt.bypass, gmt = p->tgt.geq_on && !p->tgt.geq_bypass;
     const long wmax = (long)(EQ_WARM * p->fs);
     const eq_t *t = &p->tgt;
-    double y[2][EQ_BLK];
-    int i, j, s0, mod = 0, silent = 1, bad = 0, lim;
+    double y[2][EQ_BLK], *yp[2] = { y[0], y[1] };
+    int i, j, s0, mod = p->mx.pad != 1.0, silent = 1, bad = 0, lim;
     double m0, m1;
 
     for (i = 0; i < 2 * n; i++)
@@ -555,10 +637,12 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
             silent = 0;
             break;
         }
-    if (silent && !sir_want(&p->sir, t) && !p->dly.act && !fx_running(&p->fx) &&
+    if (silent && !mx_live(&p->mx) && !sir_want(&p->sir, t) && !p->dly.act && !fx_running(&p->fx) &&
         (!lim_active(&p->lim, t->lim_on) || lim_quiet(&p->lim)) && eq_states_quiet(p)) {
-        p->fx.esil = fx_send(t, t->echo_level) > 0.0;   /* au premier son : envois en place, limiteur déjà en service */
-        p->fx.rsil = fx_send(t, t->rev_level) > 0.0;
+        const int mx = mx_want(t);                   /* mixage : envois ouverts en grand, les départs les règlent */
+        mx_rest(&p->mx, t, p->fu);
+        p->fx.esil = fx_send(t, mx ? 100.0 : t->echo_level) > 0.0;   /* au premier son : envois en place, limiteur déjà en service */
+        p->fx.rsil = fx_send(t, mx ? 100.0 : t->rev_level) > 0.0;
         p->dly.dsil = dly_want(t);
         p->prot = (p->prot || p->fx.esil || p->fx.rsil || p->dly.dsil) && eq_wanted(t);
         lim = t->lim_on || p->prot;
@@ -611,19 +695,23 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n)
                 memset(p->gst, 0, sizeof p->gst);
         }
     }
-    for (j = 0; j < 2; j++) {
-        const fset_t f = fset(t, j);
-        mod |= flt_unit(&p->fu[j], &f, t->flt_on, p->fs, y[0], y[1], n);
-    }
-    if (sir_block(&p->sir, t, p->fs, y[0], y[1], n)) {
-        mod = 1;
-        silent = 0;                                  /* ce qui suit reçoit du son, même si aucune source ne joue */
-    }
-    if (dly_active(&p->dly, t))
-        mod |= dly_block(&p->dly, t, p->fs, y[0], y[1], n, silent);
-    if (fx_active(&p->fx, t)) {                      /* répétitions en cours : l'effet qui suit n'est pas au repos */
-        mod |= echo_block(&p->fx, t, p->fs, y[0], y[1], n, silent && !p->dly.act);
-        mod |= rev_block(&p->fx, t, p->fs, y[0], y[1], n, silent && !p->dly.act && !p->fx.eact);
+    if (mx_active(&p->mx, t))                        /* mixage : départs et retours, à la place des effets en série */
+        mod |= mx_block(&p->mx, t, p->fs, p->fu, &p->sir, &p->dly, &p->fx, y, n, off);
+    else {
+        for (j = 0; j < 2; j++) {
+            const fset_t f = fset(t, j);
+            mod |= flt_unit(&p->fu[j], &f, t->flt_on, p->fs, y[0], y[1], n);
+        }
+        if (sir_block(&p->sir, t, p->fs, y[0], y[1], n)) {
+            mod = 1;
+            silent = 0;                              /* ce qui suit reçoit du son, même si aucune source ne joue */
+        }
+        if (dly_active(&p->dly, t))
+            mod |= dly_block(&p->dly, t, p->fs, yp, yp, n, silent, NULL, 0);
+        if (fx_active(&p->fx, t)) {                  /* répétitions en cours : l'effet qui suit n'est pas au repos */
+            mod |= echo_block(&p->fx, t, p->fs, yp, yp, n, fx_send(t, t->echo_level), silent && !p->dly.act);
+            mod |= rev_block(&p->fx, t, p->fs, yp, yp, n, fx_send(t, t->rev_level), silent && !p->dly.act && !p->fx.eact);
+        }
     }
     p->prot = mod;
     lim = t->lim_on || mod;
@@ -663,7 +751,7 @@ static inline int eq_process(eqp_t *p, int32_t *buf, int n)
     if (!eq_active(p))
         return 0;
     for (done = 0; done < n; done += EQ_BLK)
-        mod |= eq_block(p, buf + 2 * done, n - done < EQ_BLK ? n - done : EQ_BLK);
+        mod |= eq_block(p, buf + 2 * done, n - done < EQ_BLK ? n - done : EQ_BLK, done);
     return mod;
 }
 
@@ -671,8 +759,9 @@ static inline int eq_process(eqp_t *p, int32_t *buf, int n)
  * déclenchée, sirène ou son 8 bits qui sonne (relâchement compris) dans une zone au moins ; held : son 8 bits maintenu. */
 static inline int eq_json(const eq_t *e, int gate, int act, int held, char *out, size_t len)
 {
+    static const char *const cn[MX_CH] = { "a", "b", "c", "sir" }, *const fn[MX_FX] = { "flt", "dly", "echo", "rev" };
     size_t el;
-    int i, r;
+    int i, j, r;
     r = snprintf(out, len, "{\"eq_on\":%d,\"bypass\":%d,\"gain\":%.2f", e->eq_on, e->bypass, e->gain);
     if (r < 0 || (size_t)r >= len) return -1;
     el = (size_t)r;
@@ -718,6 +807,23 @@ static inline int eq_json(const eq_t *e, int gate, int act, int held, char *out,
                  "\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d,\"chp_gate\":%d", e->chp_wave, e->chp_pitch,
                  e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel, held && e->sir_on);
     if (r < 0 || (el += (size_t)r) >= len) return -1;
+    r = snprintf(out + el, len - el, ",\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d", e->mix_on, e->mix_bypass, e->mix_flt);
+    if (r < 0 || (el += (size_t)r) >= len) return -1;
+    for (i = 0; i < MX_CH; i++) {
+        const double *q = e->mix_send[i];
+        r = snprintf(out + el, len - el, ",\"mix_%s_level\":%.2f,\"mix_%s_mute\":%d,\"mix_%s_pre\":%d,\"mix_%s_flt\":%.2f,"
+                     "\"mix_%s_dly\":%.2f,\"mix_%s_echo\":%.2f,\"mix_%s_rev\":%.2f", cn[i], e->mix_level[i], cn[i], e->mix_mute[i],
+                     cn[i], e->mix_pre[i], cn[i], q[MX_FLT], cn[i], q[MX_DLY], cn[i], q[MX_ECHO], cn[i], q[MX_REV]);
+        if (r < 0 || (el += (size_t)r) >= len) return -1;
+    }
+    for (i = 0; i < MX_FX; i++) {
+        r = snprintf(out + el, len - el, ",\"mix_%s_ret\":%.2f,\"mix_%s_mute\":%d", fn[i], e->mix_ret[i], fn[i], e->mix_rmute[i]);
+        if (r < 0 || (el += (size_t)r) >= len) return -1;
+        for (j = i + 1; j < MX_FX; j++) {
+            r = snprintf(out + el, len - el, ",\"mix_%s_%s\":%d", fn[i], fn[j], e->mix_feed[i][j]);
+            if (r < 0 || (el += (size_t)r) >= len) return -1;
+        }
+    }
     if (el + 2 > len) return -1;
     out[el++] = '}';
     out[el] = 0;

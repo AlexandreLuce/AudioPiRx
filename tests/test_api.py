@@ -271,6 +271,12 @@ try:
     os.unlink(P("run", "eq"))
     _, b, _ = req("POST", "/api/eq", {"sir_on": 1, "dly_on": 1, "lim_on": 1, "flt2_freq": 90}, cookie=ck)
     check((b["sir_on"], b["dly_on"], b["lim_on"], b["flt2_freq"]) == (0, 0, 1, 90), "traitements en service : décidés par les plugins, pas par une requête")
+    _, b, _ = req("POST", "/api/eq", {"mix_on": 1, "mix_bypass": 0, "mix_b_dly": 33, "mix_c_level": -90, "mix_flt_pos": 1}, cookie=ck)
+    _, g, _ = req("GET", "/api/eq", cookie=ck)
+    want = {"mix_on": 0, "mix_bypass": 0, "mix_b_dly": 33, "mix_c_level": -40, "mix_flt_pos": 1}
+    check({k: b[k] for k in want} == want == {k: g[k] for k in want}, "mixage : réglages bornés et relus, mise en service refusée à une requête")
+    _, b, _ = req("GET", "/api/console", cookie=ck)
+    check("mixer" in b and not b["mixer"], "console : pas de carte Mixage sans son plugin")
     code, _, _ = req("GET", "/api/status", cookie="apx_session=" + "x" * 43)
     check(code == 401, "faux cookie refusé")
     code, _, _ = req("GET", "/api/wifi/scan", cookie=ck)

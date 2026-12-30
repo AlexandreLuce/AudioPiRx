@@ -23,6 +23,12 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   glissé, motif, vitesse, durée et tenue se règlent, et chaque son modifié s'enregistre dans sa touche. Le moteur les
   joue avec la sirène, donc aussi dans le délai et l'écho, dans les zones dont les traitements sont en service
   (`CHP_*`).
+- **Plugin « Mixage »** (1.0.0), celui d'AudioPiTx avec quatre voies : les sources A, B et C de la zone et la sirène ont
+  chacune un fader, une coupure et un départ vers chaque effet (filtre résonant, délai, écho, réverbération) ; chaque
+  effet a son retour. Départs avant ou après le fader, place du filtre et retour d'un effet dans un suivant se règlent
+  dans le plugin ; trois préréglages. Un seul réglage, appliqué dans chaque zone traitée à ses propres sources (`MIX_*`) ;
+  les départs sont pris avant les égaliseurs. En bypass à l'activation : le son ne change pas tant que le mixage n'est pas
+  mis en service. L'égaliseur automatique (1.0.1) en tient compte : un effet n'empêche la mesure que si une source y va.
 - **Plugins Alerte de signal 1.0.2 et WLED 1.0.3**, alignés sur ceux d'AudioPiTx : une adresse sans `http://` est
   refusée avec un message clair, l'adresse (souvent porteuse d'un jeton) n'est plus écrite au journal ; WLED n'écoute que
   son groupe et supporte la réponse inattendue d'un module.
