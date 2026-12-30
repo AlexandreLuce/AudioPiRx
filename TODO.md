@@ -48,7 +48,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
 - [ ] **12. Wiki de documentation**
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
-- [ ] **14. Raccordement à AP-Plugins** (préparé là-bas, pas encore appliqué ici)
+- [ ] **14. Raccordement à AP-Plugins** (fait, pas encore publié dans une version)
 
 ---
 
@@ -255,5 +255,5 @@ jouent les zones :
 
 ## 14. Raccordement à AP-Plugins
 
-Suivre « Raccorder un projet » du README d'AP-Plugins : état des plugins, dépôt dans `plugins/`, correctif
-`integration/AudioPiRx.patch` (contrôle qui signale un plugin modifié ici), `release.json`, puis les essais.
+Fait : plugins et SDK déposés dans `plugins/` depuis AP-Plugins, avec leurs empreintes (`plugins/ap-plugins.json`) ;
+`tests/test_ap_plugins.py` signale un plugin modifié ici. Reste : la prochaine version, et la mise à jour des Pi.
