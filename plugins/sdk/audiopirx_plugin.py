@@ -21,10 +21,10 @@ Un plugin tourne comme service systemd « audiopirx-plugin-ID », sous un utilis
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import _thread, http.client, json, os, signal, threading, time, urllib.error, urllib.request
+import _thread, http.client, json, os, re, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.7.0"
+__version__ = "1.7.1"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -106,16 +106,20 @@ def _write_atomic(path, txt):
     os.replace(tmp, path)
 
 
-def status(text="", ok=True, data=None, **items):
+def status(text="", ok=True, data=None, choices=None, **items):
     """État affiché dans la carte du plugin : une phrase, une couleur (ok=True vert, False orange,
     None gris) et des lignes « clé : valeur ». La page le considère périmé au bout de 30 s : le
     republier régulièrement (même inchangé) si le plugin vit longtemps sans changement.
     data : petit dictionnaire (valeurs simples) lisible par les autres plugins, par exemple
-    {"recording": True} ; non affiché."""
+    {"recording": True} ; non affiché.
+    choices : listes des réglages de type texte qui déclarent "choices": true dans plugin.json, par exemple
+    {"DEVICE": [["AA:BB:CC:DD:EE:FF", "Salon · mémorisé"]]} : la page en fait une liste déroulante (50 choix max)."""
     st = {"t": time.time(), "text": str(text), "ok": ok,
           "items": [[str(k).replace("_", " "), str(v)] for k, v in items.items()]}
     if data:
         st["data"] = data
+    if choices:
+        st["choices"] = choices
     try:
         _write_atomic(STATUS, json.dumps(st, ensure_ascii=False))
     except OSError as e:
@@ -241,6 +245,53 @@ def web_guard(handler):
     if handler.command != "HEAD":
         handler.wfile.write(body)
     return False
+
+
+_LANGS = {}                                 # langue -> (dates des fichiers, balises à mettre dans la page)
+
+
+def web_lang(handler, page):
+    """La page du plugin (octets HTML, avec un <title>), écrite en français, dans la langue du visiteur : celle choisie dans
+    la page web d'AudioPiRx (cookie apx_lang), sinon celle de son navigateur. Les traductions sont dans le dossier du
+    plugin, lang/en.json, lang/de.json : {"texte affiché": "traduction"}, {0}, {1}… pour ce qui varie. Le programme de
+    la page web (lang.js) les pose dans le navigateur ; sans traduction, la page part telle quelle."""
+    folder = os.path.join(PLUGIN_DIR, "lang")
+    try:
+        known = {f[:2] for f in os.listdir(folder) if re.fullmatch(r"[a-z]{2}\.json", f)}
+    except OSError:
+        return page
+    m = re.search(r"(?:^|;)\s*apx_lang=([a-z]{2})\s*(?:;|$)", handler.headers.get("Cookie") or "")
+    lang = m.group(1) if m else ""
+    if lang != "fr" and lang not in known:
+        wanted = []
+        for i, part in enumerate((handler.headers.get("Accept-Language") or "").split(",")[:20]):
+            tag, _, q = part.strip().partition(";")
+            try:
+                weight = float(q.strip().removeprefix("q=")) if q else 1.0
+            except ValueError:
+                weight = 0.0
+            if tag and weight > 0:
+                wanted.append((-weight, i, tag[:2].lower()))
+        lang = next((t for _, _, t in sorted(wanted) if t == "fr" or t in known), "en" if wanted else "fr")
+    if lang not in known:
+        return page
+    here = os.path.dirname(os.path.abspath(__file__))
+    js = next((p for p in (os.path.join(here, "lang.js"), os.path.join(here, "..", "..", "web", "lang", "lang.js"))
+               if os.path.isfile(p)), "")       # installé à côté de ce module, ou lancé depuis le dépôt
+    words = os.path.join(folder, lang + ".json")
+    try:
+        key = (os.stat(js).st_mtime_ns, os.stat(words).st_mtime_ns)
+        if _LANGS.get(lang, (None,))[0] != key:
+            with open(words, encoding="utf-8") as f:
+                t = json.dumps({"lang": lang, "t": json.load(f)}, ensure_ascii=False, separators=(",", ":"))
+            with open(js, encoding="utf-8") as f:
+                prog = f.read()
+            _LANGS[lang] = (key, ("<script>window.APX_LANG=" + t.replace("<", "\\u003c") + ";</script>\n<script>" + prog
+                                  + '\naddEventListener("DOMContentLoaded", window.APX_LANG.start);</script>\n').encode())
+    except (OSError, ValueError) as e:              # fichier abîmé : page en français
+        log(f"Langue « {lang} » indisponible : {e}")
+        return page
+    return page.replace(b"<title", _LANGS[lang][1] + b"<title", 1)
 
 
 def eq():
