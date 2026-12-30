@@ -565,8 +565,6 @@ def engine():
         return "off", "Moteur audio arrêté"
     if "synth" not in lv:
         return "old", "Moteur audio trop ancien : il ne connaît pas le synthé, le mettre à jour"
-    if lv.get("stall"):
-        return "stall", "Moteur sans horloge de la carte son : le synthé reste muet"
     zones = lv.get("zones")
     if isinstance(zones, list) and zones and not any(z.get("eq") for z in zones if isinstance(z, dict)):
         return "zones", "Aucune zone n'a ses traitements allumés : le synthé ne s'entendra pas"

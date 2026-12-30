@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "2e930a124a21c1f0923335ddc2dd69409db30781",
+ "commit": "cade1a972bbeea975ab1e6e5995f10a48db261e6",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -47,7 +47,7 @@
   "siren/main.py": "f03c6d030f8b40c8b03c2d0ab6edb20d187688f19a32898392d5b2baf24aaf73",
   "siren/plugin.json": "935f7af85fabe0ba3fbd45d0da33dc4a5e5a26184d8043eed717f3170177ae7c",
   "synth/image.svg": "79c9746b24216763b8661b0de759534af5cb5679ee9db9b0a225bc5bfb11da49",
-  "synth/main.py": "f0fe47e63a8ce06ebc752656869184817ee2385a65f2de8be13785d027e65054",
+  "synth/main.py": "3537499dbe7eb4d63463ff28f514be145ef8404c7689c48181a0a88d246ba97c",
   "synth/page.html": "13c7d33016002cbf5d7fdb047baf38b97af0e32ab158c86bf0078b014d353258",
   "synth/panneau.css": "ef4605b3c18d3167eb7905ebe52f4b380b813ba956ff64b00b4b68066ca299b0",
   "synth/panneau.js": "21dcc1f94f6c14f37506e0b9f3a93032c67ad0c3e05fc1c49e674492f5d0baa3",
