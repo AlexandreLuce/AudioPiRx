@@ -17,9 +17,9 @@
   "plugin:ir": "1.0.1",
   "plugin:midi": "2.4.0",
   "plugin:peq": "1.2.0",
-  "plugin:signal-webhook": "1.0.1",
+  "plugin:signal-webhook": "1.0.2",
   "plugin:siren": "1.0.0",
-  "plugin:wled": "1.0.2"
+  "plugin:wled": "1.0.3"
  },
  "names": {
   "page": "page web",

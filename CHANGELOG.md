@@ -18,6 +18,9 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Limiteur zone par zone** : l'interrupteur « Limiteur » est dans la carte de chaque zone, à côté de « Traitements »,
   et agit que les traitements de la zone soient en service ou non (`ZONEz_LIM`). L'ancien bouton commun est repris :
   les zones traitées gardent leur limiteur. Surface MIDI : une touche « limiteur » par zone.
+- **Plugins Alerte de signal 1.0.2 et WLED 1.0.3**, alignés sur ceux d'AudioPiTx : une adresse sans `http://` est
+  refusée avec un message clair, l'adresse (souvent porteuse d'un jeton) n'est plus écrite au journal ; WLED n'écoute que
+  son groupe et supporte la réponse inattendue d'un module.
 
 - **LED de saturation** au-dessus du fader master de chaque zone (gauche et droite) : orange quand le limiteur retient
   une crête, rouge quand le son a dépassé la pleine échelle et a été arrondi.
