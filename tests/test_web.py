@@ -231,6 +231,21 @@ conf = {"RX_OUTPUT": "i2s", "DAC_OVERLAY": "hifiberry-dac", "DAC_DEVICE": "hw:CA
 keys, reboot = w.dac.plan(conf, "usb")
 check(keys["DAC_DEVICE"] == "hw:CARD=DAC,DEV=0" and keys["DAC_OVERLAY"] == "" and keys["RX_OUTPUT"] == "usb"
       and keys["RX_BUFSIZE"] == "1024" and not reboot, "carte USB choisie : périphérique, tampon USB, overlay retiré")
+_usb = {**conf, **keys}
+keys, _ = w.dac.plan({**_usb, "DAC_OVERLAY": ""}, "dacplus")
+check((keys.get("RX_BUFSIZE"), keys.get("RX_PERIOD")) == ("384", "128"), "de la carte USB à une carte I2S : tampon court de nouveau")
+keys, _ = w.dac.plan({**conf, "RX_BUFSIZE": "1024", "RX_PERIOD": "256"}, "dacplus")
+check("RX_BUFSIZE" not in keys, "d'une carte I2S à une autre : tampon choisi à la main gardé")
+_calls, _run, _kv, _ex = [], w.subprocess.run, w.update_kv, w.os.path.exists
+w.subprocess.run, w.update_kv = (lambda c, **k: _calls.append(c)), (lambda *a: None)
+w.os.path.exists = lambda p: True
+try:
+    w.set_source_enabled("vban", False)
+    w.set_source_enabled("vban", True)
+finally:
+    w.subprocess.run, w.update_kv, w.os.path.exists = _run, _kv, _ex
+check([c[1] for c in _calls] == ["stop", "disable", "start", "enable"] and not any("--now" in c for c in _calls),
+      f"interrupteur d'une source : service arrêté (ou lancé) d'abord, démarrage automatique ensuite ({[c[1] for c in _calls]})")
 try:
     w.dac.plan(conf, "usb", channels=6)
     check(False, "6 voies refusées sur une carte stéréo")

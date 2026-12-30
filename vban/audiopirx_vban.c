@@ -45,11 +45,13 @@
 #include "../engine/audiobus.h"
 #include "../engine/sdnotify.h"
 
-#define VERSION      "0.1.1"
+#define VERSION      "0.1.2"
 #define VBAN_HEADER  28
 #define RING         (1u << 16)                  /* trames : 1,4 s à 48 kHz, 0,7 s à 96 kHz */
 #define STATUS_FILE  "/run/audiopirx-vban/status.json"
 #define DIRECT_BUS   "/run/audiopirx-vban/audio"
+#define OUT_US       16000                       /* µs : tampon vers le Loopback, 4 pas de son horloge (4 ms, noyau à
+                                                    250 Hz) ; mesuré : 60 manques par seconde à 7,5 ms, 26 à 12, 0 à 16 */
 
 static const unsigned SR_LIST[21] = {
     6000, 12000, 24000, 48000, 96000, 192000, 384000,
@@ -247,12 +249,11 @@ static snd_pcm_t *out_open(const char *dev, unsigned rate, snd_pcm_uframes_t *pe
 {
     snd_pcm_t *p;
     int e;
-    unsigned lat = 3 * (unsigned)(1000000.0 * *period / rate);          /* µs : 3 périodes (7,5 ms) */
     if ((e = snd_pcm_open(&p, dev, SND_PCM_STREAM_PLAYBACK, 0)) < 0) {
         logmsg("pcm %s : %s", dev, snd_strerror(e));
         return NULL;
     }
-    if ((e = snd_pcm_set_params(p, SND_PCM_FORMAT_S32_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, rate, 1, lat)) < 0) {
+    if ((e = snd_pcm_set_params(p, SND_PCM_FORMAT_S32_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 2, rate, 1, OUT_US)) < 0) {
         logmsg("pcm %s, %u Hz : %s", dev, rate, snd_strerror(e));
         snd_pcm_close(p);
         return NULL;
@@ -436,6 +437,8 @@ int main(int argc, char **argv)
                 atomic_store(&r_tail, tail + take);
             }
             w = snd_pcm_writei(pcm, buf, want);
+            if (w == -EPIPE)
+                atomic_fetch_add(&n_under, 1);
             if (w < 0 && snd_pcm_recover(pcm, (int)w, 1) < 0) {
                 logmsg("pcm %s : %s", o.pcm, snd_strerror((int)w));
                 snd_pcm_close(pcm);

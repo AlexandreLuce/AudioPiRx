@@ -55,7 +55,7 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 NPLAYERS = 3
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
 LEVEL = "/dev/shm/audiopirx-level"
@@ -92,6 +92,7 @@ DEFAULT_LEAD_MS = RESERVE_MS + 8.0   # et le tampon de la carte
 LATE_US = 20000                 # premier bloc en retard : au plus 20 ms gardées, le reste n'est plus à l'heure
 TAIL_S = 1.0                    # plus rien à jouer : silence déposé ce temps-là, puis anneau en attente
 RAMP_S = 0.02                   # rampe de volume
+STOP_S = 5.0                    # arrêt : temps laissé à la fermeture des liaisons et de l'annonce mDNS
 
 log = logging.getLogger("audiopirx-sendspin")
 
@@ -265,6 +266,7 @@ class Player:
         self.inst = instance(index, conf)
         self.src = self.inst["src"]
         self.name, self.port, self.state_dir = self.inst["name"], self.inst["port"], self.inst["state_dir"]
+        self.closing = False              # arrêt en cours : plus aucune connexion acceptée
         self.fresh = False                # état changé : à publier sans attendre la seconde
         self.playback = None              # état du groupe dans Music Assistant : "playing", "stopped" ; None : inconnu
         self.controls = ()                # commandes que le serveur accepte de ce lecteur (rôle controller)
@@ -373,10 +375,27 @@ class Player:
         finally:
             unlink(self.inst["status"])
             self.bus.close()
+            await self._shutdown(listener)
+
+    async def _shutdown(self, listener):
+        """Ferme la liaison, puis l'écoute. Music Assistant se reconnecte dès la coupure, alors que le port est encore
+        ouvert : cette liaison est refusée (_on_connection), sinon l'arrêt du serveur web attendrait sa fin (plus de 90 s,
+        puis SIGKILL de systemd)."""
+        self.closing = True
+
+        async def close():
             await self.client.disconnect()
             await listener.stop()
+        try:
+            await asyncio.wait_for(close(), STOP_S)
+        except asyncio.TimeoutError:
+            log.warning("Liaisons encore ouvertes après %g s : arrêt sans attendre", STOP_S)
 
     async def _on_connection(self, ws: web.WebSocketResponse):
+        if self.closing:
+            log.info("Connexion refusée : arrêt en cours")
+            await ws.close(code=1001)
+            return
         log.info("Connexion entrante d'un serveur Sendspin")
         try:
             await self.client.attach_websocket(ws)

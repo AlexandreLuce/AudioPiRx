@@ -75,7 +75,7 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 - 🔊 **Sorties** : DAC I2S (HiFiBerry DAC, DAC+, DAC8x 8 voies sur Pi 5…), carte USB (jusqu'à 7.1), S/PDIF optique
   ou coaxial en stéréo, ou **optique multicanal en Dolby Digital 5.1** (G, D, Sub… encodé sur le Pi) vers un ampli
   home-cinéma.
-- ⚡ **Latence minimale** : tampon du DAC de 8 ms, **VBAN direct** (lu par le moteur sans passer par ALSA : réserve
+- ⚡ **Latence minimale** : 5,3 ms de retard dans le DAC (tampon de 8 ms, sources lues au dernier moment), **VBAN direct** (lu par le moteur sans passer par ALSA : réserve
   contre la gigue de 10 ms sur un réseau filaire), réserves **adaptatives** qui grandissent seules si le réseau
   faiblit et redescendent ensuite, filtres sans retard (IIR), priorité temps réel, mémoire verrouillée. Retard réel
   affiché par zone.
@@ -102,14 +102,17 @@ Retard ajouté par AudioPiRx entre l'arrivée du son sur le Pi et la sortie du D
 
 | Source                         | Réserve (minimum, adaptative)             | DAC   | Total     |
 |--------------------------------|-------------------------------------------|-------|-----------|
-| **VBAN direct** (flux à 48 kHz) | 10 ms (réseau filaire ; Wi-Fi : grandit seule) | 8 ms | **≈ 18 ms** |
-| VBAN à une autre fréquence     | 10 ms + tampon ALSA 7,5 ms + Loopback 8 ms | 8 ms  | ≈ 34 ms   |
-| Snapcast, AirPlay, DLNA        | Loopback 8 ms                             | 8 ms  | ≈ 16 ms (*) |
-| Bluetooth                      | Loopback 8 ms + bluealsa-aplay 100 ms     | 8 ms  | ≈ 116 ms (*) |
+| **VBAN direct** (flux à 48 kHz) | 10 ms (réseau filaire ; Wi-Fi : grandit seule) | 5,3 ms | **≈ 15 ms** |
+| VBAN à une autre fréquence     | 10 ms + tampon ALSA 16 ms + Loopback 8 ms | 5,3 ms | ≈ 39 ms   |
+| Snapcast, AirPlay, DLNA        | Loopback 8 ms                             | 5,3 ms | ≈ 13 ms (*) |
+| Bluetooth                      | Loopback 8 ms + bluealsa-aplay 100 ms     | 5,3 ms | ≈ 113 ms (*) |
 
 (*) S'y ajoute le retard propre au protocole, que AudioPiRx ne maîtrise pas : Snapcast et AirPlay retardent
 volontairement le son (environ 1 s et 2 s) pour jouer au même instant dans toutes les pièces, en compensant le
 retard du récepteur (`SNAPCAST_LATENCY`) ; le Bluetooth A2DP ajoute 100 à 200 ms selon le téléphone.
+
+Le tampon du DAC fait 8 ms (3 périodes de 2,7 ms). Le moteur attend que la carte libère une période, lit alors les
+sources, calcule et écrit aussitôt : le son lu n'a plus que deux périodes devant lui, 5,3 ms.
 
 Le DAC est l'horloge maîtresse. L'écart d'horloge avec chaque source est rattrapé sans rééchantillonner : en
 accélérant ou ralentissant très légèrement sa sous-voie du Loopback (±0,2 % au plus) ou, pour VBAN direct, en glissant
@@ -281,7 +284,7 @@ l'onglet Statut et disparaît de Music Assistant.
 musique ; les boutons Niveau A et Niveau B dosent les deux, le correcteur de B éclaircit la voix (graves −6, médiums +3).
 
 **Liaison AudioPiTx → AudioPiRx** (platine vinyle dans une autre pièce) : VBAN à 48 kHz des deux côtés ; le flux part
-en VBAN direct, environ 18 ms de bout en bout dans AudioPiRx.
+en VBAN direct, environ 15 ms de bout en bout dans AudioPiRx.
 
 ## Plugins
 
@@ -419,8 +422,8 @@ indépendant de la machine, comparé à `engine/bench_reference.txt` (échec au-
 DLNA, Bluetooth. Up to **4 simultaneous zones** (each with its own source and volume) feed an **output matrix** of 2 to 8
 DAC channels: stereo, mono, 2/3/4-way active crossovers (Linkwitz-Riley 12/24/48 dB/oct, flat-sum tree topology),
 2.1, per-channel gain, delay, polarity and subsonic filter. Outputs: I2S DACs (incl. HiFiBerry DAC8x), USB, S/PDIF,
-or **Dolby Digital 5.1 over optical** (on-Pi AC-3 encoding). Built for **minimal latency**: 8 ms DAC buffer, direct
-shared-memory VBAN path (≈ 18 ms total on wired networks), self-adjusting jitter reserves, real-time priority, locked
+or **Dolby Digital 5.1 over optical** (on-Pi AC-3 encoding). Built for **minimal latency**: 8 ms DAC buffer (5.3 ms of delay), direct
+shared-memory VBAN path (≈ 15 ms total on wired networks), self-adjusting jitter reserves, real-time priority, locked
 memory. Bit-perfect in plain stereo. Mixing console with per-zone limiter. Plugin system shared with AudioPiTx (parametric,
 10-band and automatic EQ, dual resonant filter with kills, dub siren, analog-style delay, echo and reverb, MIDI control
 surfaces, analyzer, IR remote, Home Assistant webhook, WLED). Install: `sudo ./install.sh`, then open `http://<pi>/`. Pre-release, tested on two Raspberry Pi 3 B.

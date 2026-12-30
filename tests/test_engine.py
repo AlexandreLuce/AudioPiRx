@@ -372,6 +372,17 @@ try:
     else:
         aplay.terminate()
 
+    # B coupée, zone en auto : la source coupée ne revient pas comme source A de la même zone
+    settings(zone1_source="auto", zone1_mix_source="vban", zone1_mix_b_on=0, zone1_mix2_source="sendspin", zone1_mix_c_on=0)
+    time.sleep(1)
+    z1, on = (level().get("zones") or [{}])[0], {x["name"]: x["state"] for x in level().get("sources", [])}
+    fr, _ = tail(0.3)
+    check(z1.get("source") == "" and on.get("vban") == "sound" and not any(l or r for l, r in fr),
+          f"B et C coupées, zone en auto : silence, aucune n'est reprise en A ({z1.get('source')!r}, vban {on.get('vban')})")
+    settings(zone1_source="auto", zone1_mix2_source="sendspin", zone1_mix_c_on=0)
+    time.sleep(1)
+    check((level().get("zones") or [{}])[0].get("source") == "vban", "auto : une source qui n'est pas coupée est toujours prise")
+
     # Trois lecteurs Sendspin (trois lecteurs de Music Assistant) mélangés dans la zone : A, B et C, somme exacte
     S2, S3 = 7000, 11000
     f2, f3 = Feeder("/run/audiopirx-sendspin2/audio", "const", S2), Feeder("/run/audiopirx-sendspin3/audio", "const", S3)

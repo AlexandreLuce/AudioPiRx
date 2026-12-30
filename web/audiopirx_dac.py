@@ -541,6 +541,9 @@ def plan(conf, profile, card=None, channels=None):
     t = _tier(current_rate(new))
     if p["kind"] in ("usb", "hdmi") and (new.get("RX_BUFSIZE"), new.get("RX_PERIOD")) == (str(384 * t), str(128 * t)):
         keys.update(RX_BUFSIZE=str(1024 * t), RX_PERIOD=str(256 * t))     # USB, HDMI : 21 ms, sans craquement
+    elif (p["kind"] in ("i2s", "spdif") and conf.get("RX_OUTPUT") == "usb"
+          and (new.get("RX_BUFSIZE"), new.get("RX_PERIOD")) == (str(1024 * t), str(256 * t))):
+        keys.update(RX_BUFSIZE=str(384 * t), RX_PERIOD=str(128 * t))      # retour à une carte I2S : 8 ms, latence minimale
     # redémarrage : seulement si la carte I2S choisie n'est pas encore chargée (overlay lu au démarrage) ; un overlay
     # retiré attend le prochain démarrage sans gêner (sa carte reste inutilisée)
     reboot = p["kind"] in ("i2s", "spdif") and p["card"] not in cards

@@ -32,7 +32,9 @@
  *   chaque source part du minimum réglé (RX_TARGET_MS, VBAN_LATENCY) puis grandit seule à chaque manque de son et
  *   redescend sans manque (reserve.h) : elle se cale au plus juste du réseau et du lecteur. Mémoire verrouillée
  *   (pas d'attente du disque), priorité temps réel. Les filtres (IIR) n'ajoutent aucun retard.
- * - Le DAC donne le rythme : le moteur écrit une période, bloqué par la carte, puis lit les sources. L'écart d'horloge
+ * - Le DAC donne le rythme : le moteur attend la place d'une période, puis lit les sources, calcule et écrit aussitôt.
+ *   Le son lu passe ainsi derrière le tampon moins une période (5,3 ms), au lieu d'attendre, déjà lu, la place d'être
+ *   écrit. (Sortie qui n'est pas la carte elle-même, comme l'AC-3 : écriture bloquante, puis lecture.) L'écart d'horloge
  *   entre le DAC (quartz) et le Loopback (horloge système) est rattrapé source par source en accélérant ou ralentissant
  *   très légèrement sa sous-voie (« PCM Rate Shift 100000 » de snd-aloop, ±0,2 % au plus) : sans rééchantillonnage
  *   dans le moteur, la sortie reste identique au son reçu au bit près (stéréo, une zone, 0 dB).
@@ -174,6 +176,7 @@ typedef struct {
     int     nz;                   /* zones en service */
     int     active[NZ], pref[NZ]; /* source écoutée par chaque zone (-1 : aucune) ; imposée (-1 : auto) */
     int     mixact[NZ][NMX], mixpref[NZ][NMX]; /* sources mélangées B et C de chaque zone (-1 : aucune) ; demandées */
+    int     mixoff[NZ][NMX];      /* B et C mises hors service (-1 : aucune) : l'auto de la zone ne les reprend pas en A */
     snd_ctl_t *ctl;
     char    card[32];
 } srcs_t;
@@ -417,6 +420,10 @@ static int src_poll(srcs_t *S, int i, int64_t t)
         return was != src_live(s);
     }
     s->playing = proc_playing(S, i);
+    if (s->playing)
+        s->down = 0;
+    else if (s->pcm && ++s->down < 2)                       /* un seul relevé : le lecteur se reprend après un manque */
+        return 0;
     if (s->playing && !s->pcm && t >= s->retry_at) {
         if (src_open(S, i, S->rate, (snd_pcm_uframes_t)S->period) < 0)
             s->retry_at = t + 5000;
@@ -429,6 +436,14 @@ static int src_poll(srcs_t *S, int i, int64_t t)
 
 /* Source de chaque zone. Imposée : écoutée seule (si elle joue). Auto : le dernier arrivé gagne, parmi les sources
  * qu'aucune autre zone n'impose ni n'écoute déjà ; rien ne joue : la zone reste sur sa source tant qu'elle est ouverte. */
+static int is_off(const srcs_t *S, int z, int i)
+{
+    int j, off = 0;
+    for (j = 0; j < NMX; j++)
+        off |= S->mixoff[z][j] == i;
+    return off;
+}
+
 static void choose(srcs_t *S, int64_t t, int *next, int (*mnext)[NMX])
 {
     int z, i, y, j, q, taken[NSRC] = { 0 };
@@ -449,12 +464,12 @@ static void choose(srcs_t *S, int64_t t, int *next, int (*mnext)[NMX])
             int other = 0;
             for (y = 0; y < z; y++)
                 other |= next[y] == i;
-            if (taken[i] || other || !sounding(&S->s[i], t))
+            if (taken[i] || other || is_off(S, z, i) || !sounding(&S->s[i], t))
                 continue;
             if (best < 0 || S->s[i].sound_since > S->s[best].sound_since)
                 best = i;
         }
-        if (best < 0 && cur >= 0 && src_live(&S->s[cur]) && !taken[cur]) {
+        if (best < 0 && cur >= 0 && src_live(&S->s[cur]) && !taken[cur] && !is_off(S, z, cur)) {
             int other = 0;
             for (y = 0; y < z; y++)
                 other |= next[y] == cur;
@@ -1114,9 +1129,10 @@ static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_
     }
 }
 
-/* Une période (voies x->off à x->off + ch - 1 de out, nt voies) vers la carte x */
+/* Une période (voies x->off à x->off + ch - 1 de out, nt voies) vers la carte x. late : trames jouées depuis que le DAC
+ * principal a fait de la place (temps de calcul) ; ajoutées à la réserve mesurée, l'alignement n'en dépend pas */
 static void xo_write(xout_t *x, const int32_t *out, unsigned nt, long period, unsigned rate, snd_pcm_uframes_t main_buf,
-                     uint32_t *rng, int64_t t)
+                     uint32_t *rng, int64_t t, long late)
 {
     snd_pcm_sframes_t dl, w;
     long i, m, used;
@@ -1139,14 +1155,14 @@ static void xo_write(xout_t *x, const int32_t *out, unsigned nt, long period, un
             if (e > period)
                 e = period;
             x->drops++;
-            x->sk.avg = (double)(dl - period);
+            x->sk.avg = (double)(dl + late - period);
             if (x->xf && !x->nxf) {              /* la suite de ce qui a été écrit, pour enchaîner sans saut */
                 memcpy(x->xf, x->tmp, (size_t)e * x->ch * sizeof(int32_t));
                 x->nxf = e;
             }
             return;
         }
-        skew_step(&x->sk, dl, x->target, (long)rate / 2000, (double)period / (SKEW_AVG * rate));   /* ± 0,5 ms */
+        skew_step(&x->sk, dl + late, x->target, (long)rate / 2000, (double)period / (SKEW_AVG * rate));   /* ± 0,5 ms */
     }
     if (x->nxf) {                                /* après une période jetée : fondu enchaîné, pas de saut */
         long n = x->nxf, j;
@@ -1248,6 +1264,7 @@ static int write_atomic(const char *path, const char *txt, size_t len)
 typedef struct {
     meter_t in[NZ], out[NZ], dac;
     double busy, busy_max;                           /* temps de calcul depuis le dernier relevé, au pire d'une période (s) */
+    long dacq;                                       /* trames encore dans le DAC quand les sources sont lues */
     unsigned long frames, dac_xruns, blown;          /* blown : traitements remis à zéro (valeur non finie) */
     int bitperfect;
     unsigned long held[NZ];                          /* relevés où le limiteur a retenu des crêtes */
@@ -1336,7 +1353,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
     unsigned long fr = st->frames ? st->frames : 1;
     double lim0 = lim_db(&eqp[0]);
     const src_t *a0 = S->active[0] < 0 ? NULL : &S->s[S->active[0]];
-    double dac_ms = 1000.0 * (double)buffer / rate;          /* le DAC est tenu plein : son tampon entier */
+    double dac_ms = 1000.0 * (double)st->dacq / rate;
 
     for (z = 0; z < NZ; z++)
         sact |= eqp[z].sir.act;
@@ -1456,7 +1473,8 @@ int main(int argc, char **argv)
     double target_ms = 8.0, vban_ms = 10.0;
     snd_pcm_t *dac = NULL;
     unsigned long dac_fail = 0;
-    int dac_lost = 0;
+    int dac_lost = 0, dac_hw;      /* dac_hw : la carte elle-même (hw:), dont on peut attendre la place */
+    int64_t t_wake = 0;
     snd_pcm_format_t dac_fmt = SND_PCM_FORMAT_S32_LE;
     srcs_t S;
     dsp_t d;
@@ -1565,7 +1583,7 @@ int main(int argc, char **argv)
         eq_init(&eqp[z], rate, &e0);
         mix_init(&mg[z], rate);
         S.active[z] = S.pref[z] = -1;
-        S.mixact[z][0] = S.mixact[z][1] = S.mixpref[z][0] = S.mixpref[z][1] = -1;
+        S.mixact[z][0] = S.mixact[z][1] = S.mixpref[z][0] = S.mixpref[z][1] = S.mixoff[z][0] = S.mixoff[z][1] = -1;
     }
     oc_reset(&oc, &c0);
     eq_cur = e0;
@@ -1587,21 +1605,32 @@ int main(int argc, char **argv)
     if (!bus_ok)
         logmsg("Flux audio commun %s non créé : %s (plugins sans son)", BUS_PATH, strerror(errno));
     memset(&st, 0, sizeof st);
+    dac_hw = snd_pcm_type(dac) == SND_PCM_TYPE_HW;
+    st.dacq = (long)buffer - (dac_hw ? (long)period : 0);
     bm_init(&st.bm, rate);
     st.bitperfect = 1;
     flush_denormals();
-    {   /* mémoire verrouillée : la boucle audio n'attend jamais le disque (mémoire à venir seulement sans limite) */
+    {   /* mémoire verrouillée : la boucle audio n'attend jamais le disque (mémoire à venir seulement sans limite). Celle à
+           venir l'est page par page, à l'usage : l'anneau d'une source (2 Mio) chargé d'un bloc à son ouverture prenait
+           plusieurs ms, et le DAC manquait de son */
         struct rlimit rl;
-        int fut = getrlimit(RLIMIT_MEMLOCK, &rl) == 0 && rl.rlim_cur == RLIM_INFINITY ? MCL_FUTURE : 0;
-        if (mlockall(MCL_CURRENT | fut) != 0)
+        int fut = getrlimit(RLIMIT_MEMLOCK, &rl) == 0 && rl.rlim_cur == RLIM_INFINITY;
+        if (mlockall(MCL_CURRENT) != 0 || (fut && mlockall(MCL_FUTURE | MCL_ONFAULT) != 0))
             logmsg("Mémoire non verrouillée (%s) : à-coups possibles si le Pi manque de mémoire", strerror(errno));
     }
 
     while (running) {
-        int64_t t = now_ms();
+        int64_t t;
         snd_pcm_sframes_t w;
         int bp = 1;
 
+        if (dac_hw) {                   /* la place d'abord : les sources sont lues au dernier moment. DAC figé ou perdu :
+                                           l'écriture, plus bas, le dira */
+            if (snd_pcm_state(dac) == SND_PCM_STATE_RUNNING)
+                snd_pcm_wait(dac, 200);
+            t_busy = t_wake = bus_now_ns(CLOCK_MONOTONIC);
+        }
+        t = now_ms();
         sdn_watchdog(t);                /* boucle bloquée (DAC figé) : plus de signe de vie, systemd relance */
 
         /* Sources qui jouent : quelques-unes à chaque période, toutes en 20 ms (la charge ne tombe pas d'un coup) */
@@ -1628,8 +1657,10 @@ int main(int argc, char **argv)
                 S.nz = oc.c.n_zones < 1 || oc.c.n_zones > NZ ? 1 : oc.c.n_zones;
                 memcpy(S.pref, oc.pref, sizeof S.pref);
                 for (z = 0; z < NZ; z++)                         /* B, C hors service : source libérée */
-                    for (j = 0; j < NMX; j++)
+                    for (j = 0; j < NMX; j++) {
                         S.mixpref[z][j] = oc.mixon[z][j] ? oc.mix[z][j] : -1;
+                        S.mixoff[z][j] = oc.mixon[z][j] ? -1 : oc.mix[z][j];
+                    }
                 eq_changed = 1;                                  /* égaliseurs en service par zone */
             }
             if (changed(&we, EQ_LIVE, EQ_SAVED, &use)) {
@@ -1876,7 +1907,8 @@ int main(int argc, char **argv)
             dac_fail = 0;
         }
         for (i = 0; i < NXO; i++)                        /* cartes supplémentaires : jamais bloquantes */
-            xo_write(&XO[i], outb, ntot, (long)period, rate, buffer, &rng, t);
+            xo_write(&XO[i], outb, ntot, (long)period, rate, buffer, &rng, t,
+                     dac_hw ? (long)((double)(bus_now_ns(CLOCK_MONOTONIC) - t_wake) * 1e-9 * rate) : 0);
 
         if (t - t_level >= 50) {
             t_level = t;

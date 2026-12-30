@@ -668,8 +668,11 @@ def set_source_enabled(sid, on):
     update_kv(CONF, {flag: "1" if on else "0"})
     if sid == "bluetooth" and on:
         subprocess.run(["rfkill", "unblock", "bluetooth"], capture_output=True, timeout=10)
-    subprocess.run(["systemctl", "enable" if on else "disable", "--now", *units], capture_output=True, timeout=30)
-    systemd.invalidate()
+    # Le service d'abord, le démarrage automatique ensuite : enable et disable relisent toute la configuration de systemd
+    # (3,3 s sur un Pi 3), et avec « --now » le son continuait tout ce temps
+    for action in ("start", "enable") if on else ("stop", "disable"):
+        subprocess.run(["systemctl", action, *units], capture_output=True, timeout=30)
+        systemd.invalidate()
 
 
 # ---------------------------------------------------------------- Système (onglet Système)

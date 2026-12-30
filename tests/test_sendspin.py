@@ -241,6 +241,59 @@ asyncio.run(p._transport("play"))
 check(_Client.sent == ["pause"] and p.last_error.startswith("Music Assistant"),
       "commande envoyée au serveur par le rôle controller ; refus signalé dans l'état, rien d'envoyé")
 
+
+
+# Arrêt : Music Assistant se reconnecte dès la coupure, port encore ouvert ; le serveur web attend la fin de ses liaisons
+class _Ws:
+    code = None
+
+    async def close(self, code=1000):
+        self.code = code
+
+
+class _Link:
+    """Client et écoute à la fois : attach_websocket dure autant que la liaison, stop attend les liaisons ouvertes."""
+
+    def __init__(self, player, stuck=False):
+        self.p, self.stuck, self.up, self.tasks, self.ws, self.stopped = player, stuck, None, [], [], False
+
+    def connect(self):
+        self.ws.append(_Ws())
+        self.tasks.append(asyncio.ensure_future(self.p._on_connection(self.ws[-1])))
+
+    async def attach_websocket(self, ws):
+        self.up = asyncio.Event()
+        await self.up.wait()
+
+    async def disconnect(self):
+        if not self.stuck:
+            self.up.set()
+        self.connect()
+        await asyncio.sleep(0.01)
+
+    async def stop(self):
+        await asyncio.gather(*self.tasks)
+        self.stopped = True
+
+
+async def halt(stuck):
+    p.closing = False
+    p.client = link = _Link(p, stuck)
+    link.connect()
+    await asyncio.sleep(0.01)
+    t = time.monotonic()
+    try:
+        await asyncio.wait_for(p._shutdown(link), 2)
+    except asyncio.TimeoutError:
+        pass
+    return link, time.monotonic() - t
+ss.STOP_S = 0.5
+link, dt = asyncio.run(halt(False))
+check(link.stopped and dt < 0.3 and [w.code for w in link.ws] == [None, 1001],
+      f"arrêt : reconnexion de Music Assistant refusée, fermeture sans attendre ({1000 * dt:.0f} ms)")
+link, dt = asyncio.run(halt(True))
+check(not link.stopped and 0.4 < dt < 1.5, f"arrêt : liaison qui ne se ferme pas, abandonnée après STOP_S ({1000 * dt:.0f} ms)")
+
 import subprocess  # noqa: E402
 _conf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conf", "audiopirx.conf")
 _r = subprocess.run(["sh", "-c", 'set -e; . "$1"; printf "%s|%s|%s" "$SENDSPIN_NAME" "$SENDSPIN2_NAME" "$SENDSPIN3_NAME"', "sh", _conf],

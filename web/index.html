@@ -1370,7 +1370,7 @@ function renderStatTab(s, e, d, zs) {
     ["Sortie", `${esc({ i2s: "DAC I2S", usb: "carte USB", spdif: "S/PDIF (PCM)", ac3: "S/PDIF, Dolby Digital 5.1" }[s.output] || s.output)} · ${nch()} voies`],
     ["Carte", (s.dac ? esc(s.dac) + " · " : "") + esc(dac.dev || "—")],
     ["Format", e ? `${nf(e.rate / 1000, 1)} kHz · ${esc(dac.fmt)}` : "—"],
-    ["Tampon du DAC", e ? `${nf(e.latency_ms, 1)} ms · période ${dac.period}` : "—"],
+    ["Retard du DAC", e ? `${nf(e.latency_ms, 1)} ms · tampon ${dac.buffer}, période ${dac.period}` : "—"],
     ["Calcul", e?.load ? `${nf(e.load[0], 0)} % du temps disponible, ${e.load[1] > 80 ? '<span class="b bwarn">' : ""}${nf(e.load[1], 0)} % au plus${e.load[1] > 80 ? "</span>" : ""}` : "—"],
     ["Incidents", e ? (dac.xrun || e.clips ? `<span class="b bwarn">DAC ${dac.xrun} · écrêtages ${e.clips}</span>` : '<span class="b bok">aucun</span>') : "—"],
   ]));
@@ -3258,7 +3258,7 @@ function renderSys() {
   $("#sEng").innerHTML = L ? kvHtml([
     ["Fréquence", `${nf(L.rate / 1000, 1)} kHz · ${L.channels} voies`],
     ["DAC", `${esc(dac.dev)} · ${esc(dac.fmt)}`],
-    ["Tampon", `${dac.buffer} trames · période ${dac.period} (${nf(dac.period / L.rate * 1000, 2)} ms) · ${nf(L.latency_ms, 1)} ms`],
+    ["Tampon", `${dac.buffer} trames · période ${dac.period} (${nf(dac.period / L.rate * 1000, 2)} ms) · retard ${nf(L.latency_ms, 1)} ms`],
     ["Zones", zs.map(z => `${z.zone} : ${esc([z.source, z.mix, z.mix2].filter(Boolean).map(x => SRC_LABEL[x] || x).join(" + ") || "silence")}`).join(" · ") || "—"],
     ["Incidents", `DAC ${dac.xrun} · écrêtages ${L.clips}`],
     ["Son intact", L.bitperfect ? '<span class="b bok">au bit près</span>' : '<span class="muted">traité (niveaux, correcteurs, égaliseurs ou matrice)</span>'],
