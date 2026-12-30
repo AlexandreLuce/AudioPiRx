@@ -545,6 +545,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; transition:background .08s, box-shadow .08s; }
 .chpad svg { width:44px; height:18px; flex:none; fill:none; stroke:var(--c); stroke-width:2.4; stroke-linejoin:round; }
 .chpad span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:420px) { .chpads .chpad { padding:0 1px; font-size:10.5px; letter-spacing:-.2px; } }   /* téléphone : « Explosion » entier, quelle que soit la police */
 .chpad:hover, .chpad[aria-current=true] { border-color:var(--c); } .chpad[aria-current=true] { background:linear-gradient(180deg, #4a1f2c, #2a121a); }
 .chpad.edited::after { content:""; position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--c); }
 .chpad:active, .chpad[aria-pressed=true] { background:var(--c); color:#26060c; box-shadow:0 0 18px rgba(251,113,133,.55); }
