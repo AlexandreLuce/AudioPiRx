@@ -1,7 +1,7 @@
 {
   "id": "midi",
   "name": "Surface de contrôle MIDI",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "author": "AudioPiRx",
   "category": "control",
   "description": "Un contrôleur MIDI USB pilote les zones (volume, sourdine, sources et niveaux), les égaliseurs, les deux filtres (balayage DJ, kills), le délai, l'écho et la réverbération (tap tempo), joue la sirène dub et rappelle les préréglages. Profils prêts : Akai MPK mini et APC mini, Novation Launch Control XL et Launchkey Mini, Korg nanoKONTROL2, Behringer X-Touch Mini, Arturia MiniLab 3, Mackie Control ; voyants, moteurs et écran suivis. Tout autre contrôleur s'associe par apprentissage.",

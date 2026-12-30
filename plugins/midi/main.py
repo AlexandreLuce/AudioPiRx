@@ -52,8 +52,9 @@ def _presets(pfx, group, what=""):
 
 
 NZONES = 4
-SRC_ORDER = ("snapcast", "sendspin", "airplay", "dlna", "bluetooth", "vban")
-SRC_NAME = {"vban": "VBAN", "snapcast": "Snapcast", "airplay": "AirPlay", "dlna": "DLNA", "sendspin": "Sendspin",
+SRC_ORDER = ("snapcast", "sendspin", "sendspin2", "sendspin3", "airplay", "dlna", "bluetooth", "vban")
+SRC_NAME = {"vban": "VBAN", "snapcast": "Snapcast", "airplay": "AirPlay", "dlna": "DLNA", "sendspin": "Sendspin 1",
+            "sendspin2": "Sendspin 2", "sendspin3": "Sendspin 3",
             "bluetooth": "Bluetooth", "spotify": "Spotify", "auto": "auto", "none": "aucune"}
 MUTE_DB = -80.0
 for _z in range(1, NZONES + 1):
@@ -70,10 +71,12 @@ for _z in range(1, NZONES + 1):
     _f(f"z{_z}_bon", _g, "Source B en service (marche / arrêt)", "toggle", key=f"zone{_z}_mix_b_on")
     _f(f"z{_z}_con", _g, "Source C en service (marche / arrêt)", "toggle", key=f"zone{_z}_mix_c_on")
     _f(f"z{_z}_eq", _g, "Traitements dans cette zone (marche / arrêt)", "toggle", key=f"zone{_z}_eq")
+    if _z > 1:                        # zone 1 : « lim_on », l'ancien limiteur commun (touches déjà réglées gardées)
+        _f(f"z{_z}_lim", _g, "Limiteur à −1 dBFS dans cette zone (marche / arrêt)", "toggle", key=f"zone{_z}_lim")
 _f("mute_all", "Zones", "Tout couper / tout remettre", "button")
 _f("gain", "Niveaux", "Gain général (sortie de l'égaliseur)", "knob", key="gain", lo=-24.0, hi=12.0, step=0.5, unit="dB")
 _f("bypass", "Niveaux", "Égaliseur en bypass (marche / arrêt)", "toggle", key="bypass")
-_f("lim_on", "Niveaux", "Limiteur à −1 dBFS (marche / arrêt)", "toggle", key="lim_on")
+_f("lim_on", "Zone 1", "Limiteur à −1 dBFS dans cette zone (marche / arrêt)", "toggle", key="zone1_lim")
 _f("flat", "Niveaux", "Égaliseur à plat : 4 bandes à 0 dB, sans kill ni bande hors service", "button")
 _presets("peq", "Niveaux", "Égaliseur paramétrique : ")
 for _n, _b in enumerate(BANDS, 1):
@@ -190,7 +193,7 @@ for _z in range(1, NZONES + 1):
                   f"z{_z}_mixb": f"Zone {_z} : niveau B", f"z{_z}_mixc": f"Zone {_z} : niveau C",
                   f"z{_z}_mix2": f"Zone {_z} : source C", f"z{_z}_bon": f"Zone {_z} : B en service",
                   f"z{_z}_con": f"Zone {_z} : C en service",
-                  f"z{_z}_eq": f"Zone {_z} : traitements"})
+                  f"z{_z}_eq": f"Zone {_z} : traitements", f"z{_z}_lim": f"Zone {_z} : limiteur"})
 for _n, _b in enumerate(BANDS, 1):
     SHORT.update({f"b{_n}_gain": f"{_b} : gain", f"b{_n}_freq": f"{_b} : fréquence", f"b{_n}_q": f"{_b} : Q",
                   f"b{_n}_kill": f"{_b} : kill", f"b{_n}_byp": f"{_b} : hors service", f"sel_b{_n}": f"Bande {_n} ({_b})"})
@@ -527,6 +530,7 @@ def zones_now():
             z.update({f"zone{n}_source": zi.get("pref") or "auto", f"zone{n}_volume_db": zi.get("volume_db", 0.0),
                       f"zone{n}_mix_source": zi.get("mix_pref") or "none", f"zone{n}_mix_a_db": zi.get("mix_a_db", 0.0),
                       f"zone{n}_mix_b_db": zi.get("mix_b_db", 0.0), f"zone{n}_eq": int(zi.get("eq", 1)),
+                      f"zone{n}_lim": int(zi.get("lim_on", 0)),
                       f"zone{n}_mix2_source": zi.get("mix2_pref") or "none", f"zone{n}_mix_c_db": zi.get("mix_c_db", 0.0),
                       f"zone{n}_mix_b_on": int(zi.get("mix_b_on", 1)), f"zone{n}_mix_c_on": int(zi.get("mix_c_on", 1)),
                       f"zone{n}_on": int(zi.get("on", 0)), f"zone{n}_now": zi.get("source") or "",

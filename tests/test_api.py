@@ -297,6 +297,26 @@ try:
     check(code == 200 and b.get("zone1_volume_db") == -7.5 and b.get("zone1_source") == "airplay", "réglage appliqué")
     _, b, _ = req("GET", "/api/dsp", cookie=ck)
     check(b.get("zone1_volume_db") == -7.5, "réglage relu")
+
+    # ------------------------------------------------ trois lecteurs Sendspin : sources A, B, C ; appairage, lecture / pause
+    mix3 = {"zone1_source": "sendspin", "zone1_mix_source": "sendspin2", "zone1_mix2_source": "sendspin3"}
+    code, b, _ = req("POST", "/api/dsp", mix3, cookie=ck)
+    check(code == 200 and all(b.get(k) == v for k, v in mix3.items()), "trois lecteurs Sendspin choisis comme sources A, B et C")
+    req("POST", "/api/dsp", {"zone1_source": "airplay", "zone1_mix_source": "none", "zone1_mix2_source": "none"}, cookie=ck)
+    _, b, _ = req("GET", "/api/status", cookie=ck)
+    ids = [x["id"] for x in b.get("sources", [])]
+    check(all(x in ids for x in ("sendspin", "sendspin2", "sendspin3")) and set(b.get("sendspin", {})) == set(ids) & {
+        "sendspin", "sendspin2", "sendspin3"}, f"/api/status : trois sources Sendspin et l'état de chaque lecteur ({ids})")
+    cmdfile = lambda sid: P("run", f"{sid}-cmd")   # noqa: E731
+    code, _, _ = req("POST", "/api/sendspin", {"cmd": "toggle", "id": "sendspin2"}, cookie=ck)
+    check(code == 200 and open(cmdfile("sendspin2")).read() == "toggle\n" and not os.path.exists(cmdfile("sendspin"))
+          and not os.path.exists(cmdfile("sendspin3")), "lecture / pause : demande déposée pour le lecteur 2 seul")
+    code, _, _ = req("POST", "/api/sendspin", {"cmd": "pair"}, cookie=ck)
+    check(code == 200 and open(cmdfile("sendspin")).read() == "pair\n", "appairage sans « id » : lecteur 1, comme avant")
+    code, _, _ = req("POST", "/api/sendspin", {"cmd": "play", "id": "sendspin3"}, cookie=ck)
+    check(code == 200 and open(cmdfile("sendspin3")).read() == "play\n", "lecture demandée au lecteur 3")
+    code, _, _ = req("POST", "/api/sendspin", {"cmd": "toggle", "id": "../dsp"}, cookie=ck)
+    check(code == 400 and open(P("run", "dsp")).read().count("ZONE1_SOURCE") == 1, "lecteur inconnu : refusé, rien d'écrit ailleurs")
     code, _, _ = req("POST", "/api/dac", {"action": "extra", "extras": "hw:0"}, cookie=ck)
     check(code == 400, f"cartes supplémentaires : liste mal formée refusée ({code})")
     code, b, _ = req("POST", "/api/dac", {"action": "extra", "extras": [{"card": "absente", "channels": 2}]}, cookie=ck)

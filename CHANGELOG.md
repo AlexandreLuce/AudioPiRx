@@ -8,6 +8,17 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Nouveautés
 
+- **Trois lecteurs Sendspin** : le Pi apparaît trois fois dans Music Assistant (« AudioPiRx 1 », « 2 », « 3 », noms
+  `SENDSPIN_NAME`, `SENDSPIN2_NAME`, `SENDSPIN3_NAME`), et chaque lecteur est une source (Sendspin 1, 2, 3) : une zone
+  les mélange sur ses sources A, B et C, comme trois platines. Le lecteur d'avant devient le lecteur 1 et garde son
+  nom, son appairage et ses réglages ; les lecteurs 2 et 3 démarrent à la mise à jour (à arrêter dans l'onglet Statut
+  s'ils ne servent pas). Lecteur Sendspin 1.4.0.
+- **Lecture / pause** : dans la Console, la tranche d'une source Sendspin a un bouton qui lance ou met en pause la file
+  de son lecteur dans Music Assistant.
+- **Limiteur zone par zone** : l'interrupteur « Limiteur » est dans la carte de chaque zone, à côté de « Traitements »,
+  et agit que les traitements de la zone soient en service ou non (`ZONEz_LIM`). L'ancien bouton commun est repris :
+  les zones traitées gardent leur limiteur. Surface MIDI : une touche « limiteur » par zone.
+
 - **LED de saturation** au-dessus du fader master de chaque zone (gauche et droite) : orange quand le limiteur retient
   une crête, rouge quand le son a dépassé la pleine échelle et a été arrondi.
 - **Page épurée** : textes d'explication retirés de la Console, des en-têtes de cartes et du catalogue ; les aides

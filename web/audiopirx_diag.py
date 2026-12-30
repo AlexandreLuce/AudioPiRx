@@ -17,7 +17,8 @@ REDACT = [
                 r"(?::[0-9a-f]{1,4})*)?(?![\w:])"), "x::x"),         # IPv6 (pas les heures 01:35:41)
 ]
 PLAIN_HOSTS = {"audiopirx", "raspberrypi", "localhost"}       # noms par défaut, gardés
-UNITS = ["audiopirx-engine", "audiopirx-web", "audiopirx-vban", "audiopirx-sendspin", "audiopirx-snapcast",
+UNITS = ["audiopirx-engine", "audiopirx-web", "audiopirx-vban", "audiopirx-sendspin", "audiopirx-sendspin2",
+         "audiopirx-sendspin3", "audiopirx-snapcast",
          "audiopirx-airplay", "audiopirx-dlna", "audiopirx-bluetooth", "audiopirx-btagent", "audiopirx-wifi",
          "audiopirx-update"]
 
@@ -127,7 +128,8 @@ def report(web):
                  "service": {k: (p.get("service") or {}).get(k) for k in ("ActiveState", "SubState", "NRestarts")}}
                 for p in web.plugins.listing().get("plugins") or []]
     safe("Plugins installés", plugins)
-    for u in ("audiopirx-engine", "audiopirx-web", "audiopirx-vban", "audiopirx-sendspin", "audiopirx-update"):
+    for u in ("audiopirx-engine", "audiopirx-web", "audiopirx-vban", "audiopirx-sendspin", "audiopirx-sendspin2",
+              "audiopirx-sendspin3", "audiopirx-update"):
         safe(f"Journal {u} (150 dernières lignes)",
              lambda u=u: _run("journalctl", "-u", u, "-n", "150", "--no-pager", "-o", "short-iso"))
     safe("Noyau : son, I2C, USB audio, alimentation",

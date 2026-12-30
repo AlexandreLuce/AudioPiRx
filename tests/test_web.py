@@ -201,7 +201,8 @@ with open(os.path.join(ROOT, "engine", "audiopirx_engine.c"), encoding="utf-8") 
     order = re.findall(r'"(\w+)"', re.search(r"SRC_NAME\[NSRC\] = \{([^}]*)\}", f.read()).group(1))
 check(a.count("rate 96000;") == 8 and "samplerate_medium" in a and "a52" not in a and "samplerate_medium" not in w.dac.alsa_conf(hi, cores=1),
       "sorties ALSA : huit sources à 96 kHz, convertisseur selon le Pi")
-check(tuple(order) == w.dac.ALSA_SOURCES, "sorties ALSA : sous-voies dans l'ordre du moteur")
+check(tuple(order[:8]) == w.dac.ALSA_SOURCES and order[8:] == ["sendspin2", "sendspin3"],
+      "sorties ALSA : sous-voies dans l'ordre du moteur ; ensuite, les sources sans sous-voie (lecteurs Sendspin 2 et 3)")
 a = w.dac.alsa_conf({"RX_RATE": "48000", "RX_OUTPUT": "ac3", "SPDIF_CARD": "sndrpihifiberry"}, cores=4)
 check("type a52" in a and 'card "sndrpihifiberry"' in a and a.count("{") == a.count("}"), "sorties ALSA : optique AC-3")
 check(cards["DAC"]["port"] == "1.4" and "usb" in cards["DAC"]["fits"], "carte USB : port USB (deux cartes identiques distinctes)")

@@ -16,9 +16,12 @@
  *   remplace), parmi les sources qu'aucune autre zone n'écoute ni n'impose.
  * - Mixage : chaque zone peut mélanger à sa source A deux autres sources, B et C (ZONEz_MIX_SOURCE,
  *   ZONEz_MIX2_SOURCE, chacune mise hors service sans perdre son choix), chacune à son niveau et avec son correcteur
- *   graves / médiums / aigus (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ).
+ *   graves / médiums / aigus (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ). Limiteur à -1 dBFS par
+ *   zone (ZONEz_LIM), que les traitements de la zone soient en service ou non.
  * - Sendspin (Music Assistant) : audiopirx-sendspin dépose chaque trame dans son anneau partagé au moment voulu par
- *   le serveur (moins le retard du moteur) : lu directement, comme VBAN direct, la zone reste synchronisée.
+ *   le serveur (moins le retard du moteur) : lu directement, comme VBAN direct, la zone reste synchronisée. Trois
+ *   lecteurs (sources sendspin, sendspin2, sendspin3 : trois lecteurs de Music Assistant, un anneau chacun) qu'une
+ *   zone mélange sur ses sources A, B et C ; les deux derniers n'ont pas de sous-voie du Loopback.
  * - VBAN direct : quand le flux VBAN est déjà à la fréquence du moteur, audiopirx-vban le dépose dans un anneau en
  *   mémoire partagée (/run/audiopirx-vban/audio) que le moteur lit lui-même, sans passer par le Loopback : ni tampon
  *   ALSA du lecteur ni réserve de sous-voie, la seule réserve est celle contre la gigue du réseau (VBAN_LATENCY).
@@ -69,7 +72,8 @@
 #include "sdnotify.h"
 
 #define VERSION     "0.3.0"
-#define NSRC        8
+#define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
+#define NSRC        10            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
 #define NZ          DSP_MAX_ZONES
 #define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */
 #define CTL_DIR     "/run/audiopirx-web"              /* écrit par la page web (root) seule */
@@ -87,17 +91,21 @@
 #define XF_MAX      512                                /* trames d'un fondu de bord au plus (2 ms à 192 kHz : 384) */
 #define SHIFT_MAX   200                                /* écart de vitesse max du Loopback, en 1/100000 */
 #define VBAN_SRC    0
-#define SENDSPIN_SRC 6
+#define SENDSPIN_SRC 6                                 /* lecteur Sendspin 1 ; lecteurs 2 et 3 : sources 8 et 9 */
 #define VBAN_BUS    "/run/audiopirx-vban/audio"       /* VBAN direct, écrit par audiopirx-vban */
 #define SENDSPIN_BUS "/run/audiopirx-sendspin/audio"  /* Sendspin, écrit par audiopirx-sendspin */
+#define SENDSPIN2_BUS "/run/audiopirx-sendspin2/audio"
+#define SENDSPIN3_BUS "/run/audiopirx-sendspin3/audio"
 #define SENDSPIN_MS 60.0                               /* réserve de Sendspin : fixe. Le son arrive des secondes à
                                                           l'avance et part à l'heure : elle n'ajoute aucun retard, et
                                                           absorbe les pauses du lecteur (Python) */
 #define LOOP_MAX_MS 60.0                               /* plafond de la réserve adaptative : Loopback */
 #define VBAN_MAX_MS 200.0                              /*   VBAN direct (Wi-Fi chargé) */
 
-/* Sous-voie du Loopback de chaque source (même ordre dans install.sh et la page web) */
-static const char *SRC_NAME[NSRC] = { "vban", "snapcast", "airplay", "dlna", "bluetooth", "spotify", "sendspin", "test" };
+/* Sous-voie du Loopback de chaque source (même ordre dans install.sh et la page web), puis les sources sans sous-voie */
+static const char *SRC_NAME[NSRC] = { "vban", "snapcast", "airplay", "dlna", "bluetooth", "spotify", "sendspin", "test",
+                                      "sendspin2", "sendspin3" };
+static int is_sendspin(int i) { return i == SENDSPIN_SRC || i >= NLOOP; }
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -146,7 +154,8 @@ typedef struct {
 } src_t;
 
 /* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
-static const char *DIRECT_BUS[NSRC] = { [VBAN_SRC] = VBAN_BUS, [SENDSPIN_SRC] = SENDSPIN_BUS };
+static const char *DIRECT_BUS[NSRC] = { [VBAN_SRC] = VBAN_BUS, [SENDSPIN_SRC] = SENDSPIN_BUS,
+                                        [NLOOP] = SENDSPIN2_BUS, [NLOOP + 1] = SENDSPIN3_BUS };
 
 typedef struct {
     src_t   s[NSRC];
@@ -288,7 +297,7 @@ static void ctl_init(srcs_t *S)
         S->ctl = NULL;
         return;
     }
-    for (i = 0; i < NSRC; i++) {
+    for (i = 0; i < NLOOP; i++) {
         snd_ctl_elem_value_t *v;
         for (dev = 0; dev < 2; dev++) {
             snd_ctl_elem_value_malloc(&v);
@@ -316,8 +325,8 @@ static int sounding(const src_t *s, int64_t t) { return src_live(s) && s->sound_
 static void src_reserve_init(srcs_t *S, int i, int64_t t)
 {
     int bus = S->s[i].on_bus;
-    double ms = !bus ? S->loop_min_ms : i == SENDSPIN_SRC ? SENDSPIN_MS : S->vban_min_ms;
-    double max = !bus ? LOOP_MAX_MS : i == SENDSPIN_SRC ? SENDSPIN_MS : VBAN_MAX_MS;
+    double ms = !bus ? S->loop_min_ms : is_sendspin(i) ? SENDSPIN_MS : S->vban_min_ms;
+    double max = !bus ? LOOP_MAX_MS : is_sendspin(i) ? SENDSPIN_MS : VBAN_MAX_MS;
     long step = (long)((bus ? 3.0 : 2.0) * S->rate / 1000.0);
     if (step < S->period)
         step = S->period;
@@ -393,6 +402,10 @@ static int src_poll(srcs_t *S, int i, int64_t t)
         logmsg("Source %s : arrêtée", SRC_NAME[i]);
         src_close(S, i);
         src_reserve_init(S, i, t);
+    }
+    if (i >= NLOOP) {                                       /* pas de sous-voie du Loopback : son anneau, ou rien */
+        s->playing = 0;
+        return was != src_live(s);
     }
     s->playing = proc_playing(S, i);
     if (s->playing && !s->pcm && t >= s->retry_at) {
@@ -622,7 +635,7 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
         goto out;
     reserve_relax(&s->res, t);
     target = s->res.cur;
-    if (!s->primed && s->on_bus && i == SENDSPIN_SRC && av > target && av < target + period)
+    if (!s->primed && s->on_bus && is_sendspin(i) && av > target && av < target + period)
         lead = target + period - av;                        /* départ au milieu de la période : réserve juste dès la
                                                                première trame, rien à rattraper ensuite */
     if (!s->primed && av + lead >= target + period) {
@@ -775,6 +788,7 @@ static int read_kv(const char *path, void (*cb)(void *, const char *, const char
 typedef struct {
     dsp_cfg_t c;
     int    pref[NZ], mix[NZ][NMX], mixon[NZ][NMX], eq[NZ];
+    int    lim[NZ];               /* limiteur de la zone (ZONEz_LIM) ; -1 : clé absente, ancien réglage commun LIM_ON */
     double lvl[NZ][MIX_NS], tone[NZ][MIX_NS][TONE_NB];  /* niveaux et correcteurs de A, B, C (dB) */
 } outcfg_t;
 
@@ -786,6 +800,7 @@ static void oc_reset(outcfg_t *o, const dsp_cfg_t *c0)
     for (z = 0; z < NZ; z++) {
         o->pref[z] = -1;
         o->eq[z] = 1;
+        o->lim[z] = -1;
         for (j = 0; j < NMX; j++) {
             o->mix[z][j] = -1;
             o->mixon[z][j] = 1;
@@ -827,6 +842,7 @@ static void dsp_kv(void *ctx, const char *k, const char *v)
                 o->tone[n - 1][f[0] - 'A'][b] = dsp_clamp(atof(v), -TONE_MAX_DB, TONE_MAX_DB);
         }
         else if (!strcmp(f, "EQ")) o->eq[n - 1] = atoi(v) != 0;
+        else if (!strcmp(f, "LIM")) o->lim[n - 1] = atoi(v) != 0;
     } else if (sscanf(k, "OUT%d_%15s", &n, f) == 2 && n >= 1 && n <= DSP_MAX_OUT) {
         dsp_out_t *x = &c->o[n - 1];
         if (!strcmp(f, "ZONE")) x->zone = atoi(v) - 1;
@@ -842,6 +858,10 @@ static void dsp_kv(void *ctx, const char *k, const char *v)
 }
 
 static void eq_kv(void *ctx, const char *k, const char *v) { eq_parse_kv(ctx, k, v); }
+
+/* Limiteur de la zone z : son propre interrupteur, que ses traitements soient en service ou non. Réglages d'avant
+ * (sans ZONEz_LIM) : le limiteur commun LIM_ON, qui n'agissait que dans les zones traitées. */
+static int zone_lim(const outcfg_t *o, const eq_t *e, int z) { return o->lim[z] >= 0 ? o->lim[z] : e->lim_on && o->eq[z]; }
 
 /* Déclenchement de la sirène : fichier « 1 <échéance en ns, CLOCK_MONOTONIC ; 0 = maintenu> » ou « 0 », écrit par la
  * page web (jamais enregistré : au démarrage, la sirène se tait). Relu seulement quand il change ; l'échéance est
@@ -1197,7 +1217,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[18000], eqs[3800], srcs[2000], zones[4000], dacl[400], in0[100], out0[100], xo[1400];
+    char buf[19000], eqs[3800], srcs[3000], zones[4000], dacl[400], in0[100], out0[100], xo[1400];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, nosrc = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0;
     int stall = nosrc && !st->own, nch = d->cfg.n_out, sact = 0;
@@ -1233,13 +1253,13 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         zl += snprintf(zones + zl, sizeof zones - zl, "%s{\"zone\":%d,\"on\":%d,\"source\":\"%s\",\"pref\":\"%s\","
                        "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix2\":\"%s\","
                        "\"mix2_pref\":\"%s\",\"mix_b_on\":%d,\"mix_c_on\":%d,\"mix_a_db\":%.1f,\"mix_b_db\":%.1f,"
-                       "\"mix_c_db\":%.1f,\"eq\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"held\":%lu,"
+                       "\"mix_c_db\":%.1f,\"eq\":%d,\"lim_on\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"held\":%lu,"
                        "\"sat\":[%lu,%lu],\"in\":[%s]}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
                        S->mixact[z][0] >= 0 ? SRC_NAME[S->mixact[z][0]] : "", oc->mix[z][0] >= 0 ? SRC_NAME[oc->mix[z][0]] : "",
                        S->mixact[z][1] >= 0 ? SRC_NAME[S->mixact[z][1]] : "", oc->mix[z][1] >= 0 ? SRC_NAME[oc->mix[z][1]] : "",
-                       oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z],
+                       oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z], zone_lim(oc, eqg, z),
                        eqp[z].fx.eact || eqp[z].fx.ract, eqp[z].dly.act, eqp[z].sir.act, lim_db(&eqp[z]), st->held[z],
                        mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi);
     }
@@ -1499,6 +1519,7 @@ int main(int argc, char **argv)
                     eq_t e = eq_cur;
                     if (!oc.eq[z])                               /* traitements hors service dans cette zone (fondu) */
                         eq_all_off(&e);
+                    e.lim_on = zone_lim(&oc, &eq_cur, z);        /* limiteur : à part, zone par zone */
                     eq_set(&eqp[z], &e);
                 }
             choose(&S, t, next, mnext);

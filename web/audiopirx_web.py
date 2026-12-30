@@ -46,8 +46,18 @@ DSP_LIVE, DSP_SAVED = os.path.join(RUN, "dsp"), os.environ.get("AUDIOPIRX_DSP_SA
 EQ_LIVE, EQ_SAVED = os.path.join(RUN, "eq"), os.environ.get("AUDIOPIRX_EQ_SAVED", "/etc/default/audiopirx-eq")
 LEVEL = os.environ.get("AUDIOPIRX_LEVEL", "/dev/shm/audiopirx-level")
 VBAN_STATUS = "/run/audiopirx-vban/status.json"
-SENDSPIN_STATUS = "/dev/shm/audiopirx-sendspin.json"
-SENDSPIN_CMD = os.path.join(RUN, "sendspin-cmd")     # appairage : lu par audiopirx-sendspin (sans droits)
+# Lecteurs Sendspin (trois lecteurs de Music Assistant, une source chacun) : état publié par chaque lecteur, et demandes
+# de la page (appairage, lecture / pause), lues par lui (sans droits)
+SENDSPINS = ("sendspin", "sendspin2", "sendspin3")
+SENDSPIN_CMDS = ("pair", "cancel", "play", "pause", "toggle")
+
+
+def sendspin_status(sid):
+    return os.path.join(os.environ.get("AUDIOPIRX_SENDSPIN_STATUS_DIR", "/dev/shm"), f"audiopirx-{sid}.json")
+
+
+def sendspin_cmd(sid):
+    return os.path.join(RUN, f"{sid}-cmd")
 SOCK = os.environ.get("AUDIOPIRX_WEB_SOCKET", "")     # derrière le frontal : socket local seul
 FRONT_GROUP = os.environ.get("AUDIOPIRX_FRONT_GROUP", "audiopirx-page")
 
@@ -63,12 +73,17 @@ SOURCES = {
     "snapcast": ("Snapcast", "SNAPCAST_ENABLED", ["audiopirx-snapcast"], "/usr/bin/snapclient"),
     "airplay": ("AirPlay", "AIRPLAY_ENABLED", ["audiopirx-airplay"], "/usr/bin/shairport-sync"),
     "dlna": ("DLNA / UPnP", "DLNA_ENABLED", ["audiopirx-dlna"], "/usr/bin/gmediarender"),
-    "sendspin": ("Sendspin (Music Assistant)", "SENDSPIN_ENABLED", ["audiopirx-sendspin"],
+    "sendspin": ("Sendspin 1 (Music Assistant)", "SENDSPIN_ENABLED", ["audiopirx-sendspin"],
                  "/opt/audiopirx-sendspin/venv/bin/python"),
+    "sendspin2": ("Sendspin 2 (Music Assistant)", "SENDSPIN2_ENABLED", ["audiopirx-sendspin2"],
+                  "/opt/audiopirx-sendspin/venv/bin/python"),
+    "sendspin3": ("Sendspin 3 (Music Assistant)", "SENDSPIN3_ENABLED", ["audiopirx-sendspin3"],
+                  "/opt/audiopirx-sendspin/venv/bin/python"),
     "bluetooth": ("Bluetooth", "BLUETOOTH_ENABLED", ["audiopirx-btagent", "audiopirx-bluetooth"], "/usr/bin/bluealsa-aplay"),
 }
 # Sources en marche à l'installation (conf/audiopirx.conf, vérifié par tests/test_web.py) : réglages d'usine
-FACTORY_SOURCES = {"vban": True, "snapcast": True, "airplay": True, "dlna": True, "sendspin": True, "bluetooth": False}
+FACTORY_SOURCES = {"vban": True, "snapcast": True, "airplay": True, "dlna": True, "sendspin": True, "sendspin2": True,
+                   "sendspin3": True, "bluetooth": False}
 SERVICES = ["audiopirx-engine", "audiopirx-web", "audiopirx-front"] + [u for s in SOURCES.values() for u in s[2]]
 
 # Sortie : zones et matrice (mêmes clés que le moteur, engine/dsp.h). Clé JSON -> (clé du fichier, sorte, bornes ou
@@ -90,6 +105,7 @@ for _z in range(1, NZONES + 1):
         for _b in TONE:                                # correcteur graves / médiums / aigus de chaque source (mix.h)
             DSPDEF[f"zone{_z}_{_s}_{_b}_db"] = (f"ZONE{_z}_{_s.upper()}_{_b.upper()}_DB", "num", (-12, 12), 0.0)
     DSPDEF[f"zone{_z}_eq"] = (f"ZONE{_z}_EQ", "flag", None, 1)
+    DSPDEF[f"zone{_z}_lim"] = (f"ZONE{_z}_LIM", "flag", None, 0)   # limiteur de la zone, traitements en service ou non
 # Réglages des zones que les plugins peuvent changer (droit « zones ») : source, volume, mixage, égaliseurs
 ZONE_KEYS = {k for k in DSPDEF if k.startswith("zone") and k[4:5].isdigit()}
 for _o in range(1, NOUT + 1):
@@ -185,8 +201,9 @@ EQ["sir_attack"] = ("SIR_ATTACK", 1, 2000, 5.0)
 EQ["sir_release"] = ("SIR_RELEASE", 5, 8000, 600.0)
 EQ["sir_tone"] = ("SIR_TONE", 200, 20000, 6000.0)
 EQ["sir_level"] = ("SIR_LEVEL", -60, -3, -18.0)
-# Limiteur : dernier traitement de chaque zone. Éteint, il protège quand même le son traité (-0,1 dBFS) ; allumé, il
-# agit sur tous les sons, à -1 dBFS (1,3 ms de retard)
+# Limiteur : dernier traitement de chaque zone, réglé zone par zone (zoneN_lim, plus haut). Éteint, il protège quand même
+# le son traité (-0,1 dBFS) ; allumé, il agit sur tous les sons de la zone, à -1 dBFS (1,3 ms de retard). LIM_ON : ancien
+# limiteur commun à toutes les zones traitées, gardé pour reprendre les réglages d'avant (read_dsp)
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
 EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo"}   # valeurs entières (choix)
@@ -371,7 +388,11 @@ def read_dsp():
     for path in (DSP_LIVE, DSP_SAVED):
         if os.path.exists(path) or os.path.exists(path + ".bak"):
             kv = read_kv(path)
-            return dsp_clean({k: kv[t[0]] for k, t in DSP_TABLE.items() if t[0] in kv})
+            src = {k: kv[t[0]] for k, t in DSP_TABLE.items() if t[0] in kv}
+            if any(f"ZONE{z}_LIM" not in kv for z in range(1, NZONES + 1)) and read_eq()["lim_on"]:
+                for z in range(1, NZONES + 1):         # réglages d'avant : limiteur commun, dans les zones traitées
+                    src.setdefault(f"zone{z}_lim", kv.get(f"ZONE{z}_EQ", "1") != "0")
+            return dsp_clean(src)
     return dsp_clean({})
 
 
@@ -520,7 +541,7 @@ def status():
     return {"version": VERSION, "release": RELEASE, "update": update_hint(),
             "name": conf.get("RX_NAME", "AudioPiRx"), "host": socket.gethostname(), "model": pi_model(),
             "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
-            "sendspin": read_json(SENDSPIN_STATUS, max_age=5),
+            "sendspin": {sid: read_json(sendspin_status(sid), max_age=5) for sid in SENDSPINS},
             "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
             "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
             "output": conf.get("RX_OUTPUT", "i2s"), **out_channels(conf)}
@@ -998,14 +1019,14 @@ class H(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "gate : 0 ou 1"})
                 return self.send(200, SIREN.set(int(body["gate"]), body.get("mode", "hold")))
             if self.path == "/api/sendspin":
-                cmd = body.get("cmd")
-                if cmd not in ("pair", "cancel"):
-                    return self.send(400, {"error": "cmd : pair ou cancel"})
-                tmp = SENDSPIN_CMD + ".tmp"            # fichier nouveau à chaque demande (autre inode)
+                cmd, sid = body.get("cmd"), body.get("id", "sendspin")
+                if cmd not in SENDSPIN_CMDS or sid not in SENDSPINS:
+                    return self.send(400, {"error": "cmd : " + ", ".join(SENDSPIN_CMDS) + " ; id : " + ", ".join(SENDSPINS)})
+                tmp = sendspin_cmd(sid) + ".tmp"       # fichier nouveau à chaque demande (autre inode)
                 with open(tmp, "w") as f:
                     f.write(cmd + "\n")
                 os.chmod(tmp, 0o644)
-                os.replace(tmp, SENDSPIN_CMD)
+                os.replace(tmp, sendspin_cmd(sid))
                 return self.send(200, {"ok": True})
             if self.path == "/api/update":
                 action = body.get("action")

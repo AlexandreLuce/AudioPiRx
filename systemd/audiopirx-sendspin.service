@@ -1,5 +1,5 @@
 [Unit]
-Description=AudioPiRx : lecteur Sendspin (Music Assistant -> moteur audio)
+Description=AudioPiRx : lecteur Sendspin 1 (Music Assistant -> moteur audio)
 After=network-online.target audiopirx-engine.service
 Wants=network-online.target
 

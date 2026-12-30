@@ -139,8 +139,11 @@ M.press("flt2_kill")
 M.press("lim_on")
 time.sleep(0.3)
 sent = [c for c in CALLS if c[1] == "/api/eq"]
-check(EQ["flt2_kill"] == 1 and EQ["lim_on"] == 1 and sent and sent[0][0] - t0 < 0.1,
-      f"MIDI : kill du filtre 2 et limiteur, envoyés en {(sent[0][0] - t0) * 1000 if sent else -1:.0f} ms")
+zsent = [c[2] for c in CALLS if c[1] == "/api/zones"]
+check(EQ["flt2_kill"] == 1 and sent and sent[0][0] - t0 < 0.1 and "lim_on" not in sent[0][2],
+      f"MIDI : kill du filtre 2, envoyé en {(sent[0][0] - t0) * 1000 if sent else -1:.0f} ms")
+check(zsent == [{"zone1_lim": 1}] and M.FUNCS["z2_lim"]["key"] == "zone2_lim" and "zone4_lim" in w.ZONE_KEYS,
+      f"MIDI : limiteur zone par zone (touche « lim_on » d'avant : zone 1), envoyé aux zones {zsent}")
 for _ in range(3):
     M.press("dly_tap")
     time.sleep(0.25)

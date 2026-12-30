@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Lecteur Sendspin : AudioPiRx devient un haut-parleur de Music Assistant.
 
+Trois lecteurs au plus tournent en même temps, un service chacun (SENDSPIN_INDEX = 1, 2 ou 3) : Music Assistant voit
+trois lecteurs distincts (identité, nom et port propres), et le moteur trois sources (sendspin, sendspin2, sendspin3)
+qu'une zone mélange sur ses sources A, B et C. Le lecteur 1 garde les chemins et les réglages d'avant.
+
 Le service joue le rôle Sendspin « player » (player@v1) avec aiosendspin, la bibliothèque de Music Assistant :
 - il s'annonce en mDNS (_sendspin._tcp, port 8928) ; Music Assistant s'y connecte et le liste parmi ses lecteurs,
   qu'on peut grouper et synchroniser avec les autres lecteurs Sendspin ;
@@ -18,7 +22,9 @@ Le service joue le rôle Sendspin « player » (player@v1) avec aiosendspin, la 
   silence, avec un fondu de 2 ms de part et d'autre, et le bloc suivant part à son heure ;
 - le volume et la sourdine de Music Assistant sont appliqués ici, avec une rampe (son intact à 100 %) ;
 - il publie son état dans /dev/shm/audiopirx-sendspin.json et lit les demandes d'appairage de la page web dans
-  /run/audiopirx-web/sendspin-cmd.
+  /run/audiopirx-web/sendspin-cmd ; chemins des lecteurs 2 et 3 : les mêmes avec « sendspin2 », « sendspin3 » ;
+- il tient aussi le rôle « controller » : le bouton lecture / pause de la console de mixage envoie la commande à Music
+  Assistant, qui lance ou met en pause la file de ce lecteur (ou de son groupe).
 """
 import array
 import asyncio
@@ -38,7 +44,7 @@ from aiohttp import web
 from aiosendspin.client import ClientListener, PairingSupport, SendspinClient
 from aiosendspin.models.core import DeviceInfo
 from aiosendspin.models.player import ClientHelloPlayerSupport, SupportedAudioFormat
-from aiosendspin.models.types import AudioCodec, PlayerCommand, Roles
+from aiosendspin.models.types import AudioCodec, MediaCommand, PlayerCommand, Roles
 from aiosendspin.noise import FileClientPairingStore, Identity, b64url_decode, b64url_encode
 
 sys.path.insert(0, os.environ.get("AUDIOPIRX_LIB", "/usr/local/lib/audiopirx"))
@@ -49,14 +55,32 @@ try:
 except ImportError:                     # volume calculé en Python pur (plus lent, mais suffisant)
     np = None
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
+NPLAYERS = 3
 CONF = os.environ.get("AUDIOPIRX_CONF", "/etc/default/audiopirx")
-STATE_DIR = Path(os.environ.get("STATE_DIRECTORY", "/var/lib/audiopirx-sendspin"))
-BUS_PATH = os.environ.get("AUDIOPIRX_SENDSPIN_BUS", "/run/audiopirx-sendspin/audio")
 LEVEL = "/dev/shm/audiopirx-level"
-STATUS = "/dev/shm/audiopirx-sendspin.json"
 SAVE_DELAY_S = 5.0                    # volume : état écrit une fois, ce temps après le dernier changement
-CMD = os.path.join(os.environ.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web"), "sendspin-cmd")
+
+
+def instance(index, conf, env=os.environ):
+    """Ce qui distingue le lecteur `index` (1 à 3) : source du moteur, clés de configuration, nom, port, chemins. Le
+    lecteur 1 garde tout ce qu'il avait (source « sendspin », SENDSPIN_NAME, port 8928, /var/lib/audiopirx-sendspin)."""
+    if not 1 <= index <= NPLAYERS:
+        raise ValueError(f"SENDSPIN_INDEX : 1 à {NPLAYERS}")
+    src = "sendspin" if index == 1 else f"sendspin{index}"
+    key = src.upper()
+    base = conf.get("SENDSPIN_NAME") or "AudioPiRx"
+    if index > 1 and base.endswith(" 1"):
+        base = base[:-2]
+    return {
+        "index": index, "src": src, "key": key,
+        "name": conf.get(f"{key}_NAME") or (base if index == 1 else f"{base} {index}"),
+        "port": int(conf.get(f"{key}_PORT") or 8927 + index),
+        "state_dir": Path(env.get("STATE_DIRECTORY") or f"/var/lib/audiopirx-{src}"),
+        "bus": env.get("AUDIOPIRX_SENDSPIN_BUS") or f"/run/audiopirx-{src}/audio",
+        "status": f"/dev/shm/audiopirx-{src}.json",
+        "cmd": os.path.join(env.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web"), f"{src}-cmd"),
+    }
 
 TICK_S = 0.004                  # dépôt des trames toutes les 4 ms
 EDGE_S = 0.002                  # trou dans le flux : fondus de 2 ms de part et d'autre du silence, sans clic
@@ -72,9 +96,9 @@ RAMP_S = 0.02                   # rampe de volume
 log = logging.getLogger("audiopirx-sendspin")
 
 
-def cmd_sig():
+def cmd_sig(path):
     try:
-        st = os.stat(CMD)
+        st = os.stat(path)
         return st.st_ino, st.st_mtime_ns
     except OSError:
         return None
@@ -237,9 +261,12 @@ def nudge(pcm, add):
 
 
 class Player:
-    def __init__(self, conf):
-        self.name = conf.get("SENDSPIN_NAME") or "AudioPiRx"
-        self.port = int(conf.get("SENDSPIN_PORT") or 8928)
+    def __init__(self, conf, index=1):
+        self.inst = instance(index, conf)
+        self.src = self.inst["src"]
+        self.name, self.port, self.state_dir = self.inst["name"], self.inst["port"], self.inst["state_dir"]
+        self.playback = None              # état du groupe dans Music Assistant : "playing", "stopped" ; None : inconnu
+        self.controls = ()                # commandes que le serveur accepte de ce lecteur (rôle controller)
         self.unpaired = conf.get("SENDSPIN_UNPAIRED", "1") != "0"
         self.rate = int(conf.get("RX_RATE") or 48000)
         self.client = None
@@ -268,7 +295,7 @@ class Player:
 
     def _load_state(self):
         try:
-            d = json.loads((STATE_DIR / "state.json").read_text())
+            d = json.loads((self.state_dir / "state.json").read_text())
             return d if isinstance(d, dict) else {}
         except (OSError, ValueError):
             return {}
@@ -290,7 +317,7 @@ class Player:
             self.save_at = None
         self.state.update(volume=self.volume, muted=self.muted)
         try:
-            write_atomic(str(STATE_DIR / "state.json"), json.dumps(self.state), 0o600)
+            write_atomic(str(self.state_dir / "state.json"), json.dumps(self.state), 0o600)
         except OSError as err:
             log.warning("État non enregistré : %s", err)
 
@@ -300,15 +327,15 @@ class Player:
     # ------------------------------------------------------------ démarrage
 
     async def run(self):
-        STATE_DIR.mkdir(parents=True, exist_ok=True)
-        identity = load_identity(STATE_DIR / "identity.json")
-        store = await FileClientPairingStore.open(STATE_DIR / "pairing.json")
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        identity = load_identity(self.state_dir / "identity.json")
+        store = await FileClientPairingStore.open(self.state_dir / "pairing.json")
         formats = [SupportedAudioFormat(codec=AudioCodec.PCM, channels=2, sample_rate=self.rate, bit_depth=b)
                    for b in (24, 16)]
         self.client = SendspinClient(
             identity=identity,
             client_name=self.name,
-            roles=[Roles.PLAYER],
+            roles=[Roles.PLAYER, Roles.CONTROLLER],
             pairing_store=store,
             device_info=DeviceInfo(product_name="AudioPiRx (Raspberry Pi + DAC)",
                                    software_version=f"audiopirx-sendspin {VERSION}"),
@@ -326,14 +353,16 @@ class Player:
         self.client.add_stream_clear_listener(self._on_clear)
         self.client.add_server_command_listener(self._on_command)
         self.client.add_output_delay_listener(self._on_output_delay)
-        self.client.add_disconnect_listener(lambda: self._stop("déconnexion"))
+        self.client.add_group_update_listener(self._on_group)
+        self.client.add_controller_state_listener(self._on_controller)
+        self.client.add_disconnect_listener(self._on_disconnect)
 
-        self.bus = apbus.Writer(BUS_PATH, self.rate)
+        self.bus = apbus.Writer(self.inst["bus"], self.rate)
         listener = ClientListener(client_id=identity.peer_id, on_connection=self._on_connection,
                                   port=self.port, client_name=self.name)
         await listener.start()
-        log.info("Lecteur Sendspin %s : « %s », identifiant %s, port %d, %d Hz, accès sans appairage %s",
-                 VERSION, self.name, identity.peer_id, self.port, self.rate,
+        log.info("Lecteur Sendspin %d (%s) : « %s », identifiant %s, port %d, %d Hz, accès sans appairage %s",
+                 self.inst["index"], VERSION, self.name, identity.peer_id, self.port, self.rate,
                  "autorisé" if self.unpaired else "refusé")
         if np is not None:                        # coefficients prêts avant le premier son
             _plan(GL_LEN, True), _plan(GL_LEN, False)
@@ -341,7 +370,7 @@ class Player:
         try:
             await asyncio.gather(*tasks)
         finally:
-            unlink(STATUS)
+            unlink(self.inst["status"])
             self.bus.close()
             await self.client.disconnect()
             await listener.stop()
@@ -431,6 +460,45 @@ class Player:
         self._save_state()
         asyncio.ensure_future(self._send_state())
 
+    # ------------------------------------------------------------ lecture / pause (rôle controller)
+
+    def _on_group(self, payload):
+        st = getattr(payload, "playback_state", None)
+        if st is not None:
+            self.playback = getattr(st, "value", st)
+
+    def _on_controller(self, payload):
+        ctl = getattr(payload, "controller", None)
+        cmds = getattr(ctl, "supported_commands", None) or ()
+        self.controls = tuple(getattr(c, "value", c) for c in cmds)
+
+    def _on_disconnect(self):
+        self.playback, self.controls = None, ()
+        self._stop("déconnexion")
+
+    def transport(self, want):
+        """Commande à envoyer à Music Assistant pour « play », « pause » ou « toggle » (pause si le groupe joue, lecture
+        sinon) ; None si le serveur ne l'accepte pas de ce lecteur."""
+        if want == "toggle":
+            want = "pause" if self.playback == "playing" else "play"
+        if want == "pause" and "pause" not in self.controls and "stop" in self.controls:
+            want = "stop"
+        return want if want in self.controls else None
+
+    async def _transport(self, want):
+        cmd = self.transport(want)
+        if cmd is None:
+            self.last_error = "Music Assistant n'accepte pas cette commande de ce lecteur (rien dans sa file ?)"
+            log.warning("Commande %s refusée : %s", want, self.last_error)
+            return
+        try:
+            await self.client.send_group_command(MediaCommand(cmd))
+            self.last_error = ""
+            log.info("Commande envoyée à Music Assistant : %s", cmd)
+        except Exception as err:      # déconnecté, commande refusée
+            self.last_error = str(err)
+            log.warning("Commande %s non envoyée : %s", cmd, err)
+
     def _on_output_delay(self, ms):
         self.state["output_delay_ms"] = float(ms)
         self._save_state(True)
@@ -451,7 +519,7 @@ class Player:
             return int(1000 * DEFAULT_LEAD_MS)
         res = RESERVE_MS                          # source pas encore ouverte : la réserve qu'elle aura, et le vrai tampon
         for s in lv.get("sources", []):
-            if s.get("name") == "sendspin" and s.get("direct"):
+            if s.get("name") == self.src and s.get("direct"):
                 res = float(s.get("reserve_ms", RESERVE_MS))
         return int(1000 * (res + float(lv.get("latency_ms", 8.0))))
 
@@ -580,14 +648,15 @@ class Player:
     # ------------------------------------------------------------ état, commandes
 
     async def _status(self):
-        seen = cmd_sig()                    # demande antérieure au démarrage : ignorée
+        cmd_path, status_path = self.inst["cmd"], self.inst["status"]
+        seen = cmd_sig(cmd_path)            # demande antérieure au démarrage : ignorée
         while True:
             try:
-                sig = cmd_sig()
+                sig = cmd_sig(cmd_path)
                 if sig == seen or sig is None:
                     raise FileNotFoundError
                 seen = sig
-                with open(CMD) as f:
+                with open(cmd_path) as f:
                     cmd = f.read().strip()
                 if cmd == "pair":
                     self.client.open_pairing_window()
@@ -596,12 +665,17 @@ class Player:
                     self.client.close_pairing_window()
                     await self.client.cancel_pairing()
                     self.pair_code = None
+                elif cmd in ("play", "pause", "toggle"):
+                    await self._transport(cmd)
             except OSError:
                 pass
             c = self.client
             info = c.server_info
             st = {
-                "t": time.time(), "version": VERSION, "name": self.name, "client_id": c.identity.peer_id,
+                "t": time.time(), "version": VERSION, "index": self.inst["index"], "source": self.src,
+                "name": self.name, "client_id": c.identity.peer_id,
+                "playback": self.playback if c.connected else None,
+                "can_play": self.transport("play") is not None, "can_pause": self.transport("pause") is not None,
                 "port": self.port, "unpaired": self.unpaired, "rate": self.rate,
                 "connected": bool(c.connected), "server": info.name if info and c.connected else None,
                 "synced": bool(c.connected and c.is_time_synchronized()),
@@ -613,16 +687,19 @@ class Player:
                 "error": self.last_error, **self.stats,
             }
             try:
-                write_atomic(STATUS, json.dumps(st))
+                write_atomic(status_path, json.dumps(st))
             except OSError:
                 pass
-            await asyncio.sleep(1.0)
+            for _ in range(4):                  # état chaque seconde ; demande de la page vue en 250 ms
+                await asyncio.sleep(0.25)
+                if cmd_sig(cmd_path) not in (seen, None):
+                    break
 
 
 async def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("aiosendspin").setLevel(logging.INFO)
-    player = Player(read_kv(CONF))
+    player = Player(read_kv(CONF), int(os.environ.get("SENDSPIN_INDEX") or 1))
     task = asyncio.ensure_future(player.run())
     loop = asyncio.get_running_loop()
     for s in (signal.SIGTERM, signal.SIGINT):

@@ -90,12 +90,12 @@ fi
 
 # 6. Réglages et données d'AudioPiRx
 if [ "$KEEP_CONF" = 1 ]; then
-    say "réglages gardés : /etc/default/audiopirx*, /var/lib/audiopirx-page, /var/lib/audiopirx-sendspin"
+    say "réglages gardés : /etc/default/audiopirx*, /var/lib/audiopirx-page, /var/lib/audiopirx-sendspin*"
     gone /var/lib/audiopirx/src
 else
     say "réglages et données"
     gone /etc/default/audiopirx /etc/default/audiopirx-* /etc/audiopirx /var/lib/audiopirx /var/lib/audiopirx-page \
-         /var/lib/audiopirx-sendspin /var/lib/private/audiopirx-sendspin
+         /var/lib/audiopirx-sendspin* /var/lib/private/audiopirx-sendspin*
 fi
 gone /dev/shm/audiopirx-* /run/audiopirx /run/audiopirx-*
 

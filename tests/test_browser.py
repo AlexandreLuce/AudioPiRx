@@ -47,7 +47,7 @@ ENV = {**os.environ, "AUDIOPIRX_WEB_PORT": str(PORT), "AUDIOPIRX_WEB_BIND": "127
        "AUDIOPIRX_UPDATE_CONF": P("update"), "AUDIOPIRX_UPDATE_LIB": P("upd"), "AUDIOPIRX_UPDATE_RUN": P("updrun"),
        "AUDIOPIRX_UPDATE_API": "http://127.0.0.1:9", "AUDIOPIRX_UPDATE_RAW": "http://127.0.0.1:9",
        "AUDIOPIRX_WIFI_CONF": P("wifi"), "AUDIOPIRX_WIFI_RUN": P("wifirun"), "AUDIOPIRX_BOOT_CONFIG": P("config.txt"),
-       "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
+       "AUDIOPIRX_SENDSPIN_STATUS_DIR": P("run"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONIOENCODING": "utf-8"}
 ENV.pop("AUDIOPIRX_WEB_PASSWORD", None)
 ENV.pop("NOTIFY_SOCKET", None)
 
@@ -188,6 +188,7 @@ def console(page, errs, width):
     page.route("**/api/siren", on_siren)
     page.on("request", lambda r: r.method == "POST" and r.url.endswith("/api/eq") and sent.append((time.monotonic(), r.post_data_json)))
     eq = lambda: page.evaluate("() => fetch('/api/eq').then(r => r.json())")           # noqa: E731
+    dsp = lambda: page.evaluate("() => fetch('/api/zones').then(r => r.json())")      # noqa: E731
     errs.clear()
     page.click('button[data-tab="mix"]')
     page.wait_for_selector("#sirCard", state="visible", timeout=8000)
@@ -289,10 +290,35 @@ def console(page, errs, width):
     seen.append((led.get_attribute("data-s"), led.locator("i.on, i.hold").count()))
     zi.update(held=0, sat=[0, 0])
     check(seen == [("", 0), ("lim", 2), ("sat", 1), ("", 0)], f"LED de saturation : orange (limiteur), rouge à gauche seule, puis éteinte {seen}")
-    page.click("#limBtn")
-    page.wait_for_timeout(200)
-    check(eq()["lim_on"] == 1 and page.locator("#limGr").is_visible(), "limiteur : allumé, réduction affichée")
-    page.click("#limBtn")
+    lz = page.locator("#mz1 [data-limz]")
+    page.click("#mz1 [data-eqz]")                      # traitements de la zone éteints : le limiteur se règle quand même
+    lz.click()
+    page.wait_for_timeout(300)
+    d = dsp()
+    check(d["zone1_lim"] == 1 and d["zone1_eq"] == 0 and lz.get_attribute("aria-checked") == "true",
+          "limiteur de la zone 1 : allumé depuis sa carte, traitements éteints")
+    lz.click()
+    page.click("#mz1 [data-eqz]")
+    # lecture / pause d'un lecteur Sendspin (Music Assistant) : bouton de la tranche dont la source est ce lecteur
+    pp = page.locator("#mz1 .dsrc [data-pp]").first
+    hid = pp.is_hidden()
+    with open(P("run", "audiopirx-sendspin2.json"), "w", encoding="utf-8") as f:
+        json.dump({"t": time.time(), "name": "AudioPiRx 2", "connected": True, "server": "Music Assistant",
+                   "playback": "playing", "can_play": True, "can_pause": True}, f)
+    page.select_option('#mz1 select[data-k="zone1_source"]', "sendspin2")
+    page.wait_for_timeout(2500)
+    seen = (pp.is_visible(), pp.is_enabled(), pp.get_attribute("aria-pressed"), "pause" in (pp.get_attribute("title") or "").lower())
+    pp.click()
+    page.wait_for_timeout(300)
+    try:
+        with open(P("run", "sendspin2-cmd"), encoding="utf-8") as f:
+            cmd = f.read()
+    except OSError:
+        cmd = ""
+    check(hid and seen == (True, True, "true", True) and "toggle" in cmd and not os.path.exists(P("run", "sendspin-cmd")),
+          f"lecture / pause : bouton absent sans source Sendspin, puis « pause » du lecteur 2 seul ({hid}, {seen}, {cmd.strip()!r})")
+    page.select_option('#mz1 select[data-k="zone1_source"]', "auto")
+    page.wait_for_timeout(300)
 
 
 TABS = [("mix", "Console"), ("statut", "Statut"), ("sortie", "Sortie & zones"), ("plugins", "Plugins"),

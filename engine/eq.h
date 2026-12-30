@@ -200,7 +200,8 @@ static inline void eq_sanitize(eq_t *e, double fs)
     e->lim_on = !!e->lim_on;
 }
 
-/* Tous les traitements hors service (zone sans traitement : ZONEz_EQ=0) ; en jouant, ils sortent en fondu. */
+/* Tous les traitements hors service (zone sans traitement : ZONEz_EQ=0) ; en jouant, ils sortent en fondu. Le limiteur
+ * de la zone est réglé ensuite par le moteur (ZONEz_LIM), à part. */
 static inline void eq_all_off(eq_t *e)
 {
     e->eq_on = e->geq_on = e->flt_on = e->fx_on = e->sir_on = e->dly_on = e->lim_on = 0;

@@ -155,7 +155,7 @@ done
 find /opt/audiopirx-web/plugins -name __pycache__ -prune -exec rm -rf {} +
 chmod -R u=rwX,go=rX /opt/audiopirx-web/plugins
 
-# Lecteur Sendspin : aiosendspin (versions figées, celles de Music Assistant) dans son propre environnement ;
+# Lecteurs Sendspin (un programme, trois services) : aiosendspin (versions figées, celles de Music Assistant) dans son propre environnement ;
 # numpy du système pour le volume
 if command -v python3 >/dev/null && python3 -c 'import venv' 2>/dev/null; then
     install -d /opt/audiopirx-sendspin /usr/local/lib/audiopirx
@@ -202,6 +202,8 @@ source_unit SNAPCAST_ENABLED snapclient audiopirx-snapcast
 source_unit AIRPLAY_ENABLED shairport-sync audiopirx-airplay
 source_unit DLNA_ENABLED gmediarender audiopirx-dlna
 source_unit SENDSPIN_ENABLED /opt/audiopirx-sendspin/venv/bin/python audiopirx-sendspin
+source_unit SENDSPIN2_ENABLED /opt/audiopirx-sendspin/venv/bin/python audiopirx-sendspin2
+source_unit SENDSPIN3_ENABLED /opt/audiopirx-sendspin/venv/bin/python audiopirx-sendspin3
 if grep -q '^BLUETOOTH_ENABLED=1' /etc/default/audiopirx && command -v bluealsa-aplay >/dev/null; then
     rfkill unblock bluetooth 2>/dev/null || true
     systemctl restart "$BAUNIT" 2>/dev/null || true

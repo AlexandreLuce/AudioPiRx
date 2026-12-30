@@ -33,7 +33,8 @@ Bluetooth sur la terrasse sur une autre, en même temps.
 ## Points forts
 
 - 📡 **Toutes les sources, une seule sortie** : **Sendspin** (le lecteur natif de Music Assistant, synchronisé avec
-  ses autres lecteurs, son intact lu directement par le moteur), VBAN (AudioPiTx, Voicemeeter), Snapcast
+  ses autres lecteurs, son intact lu directement par le moteur ; **trois lecteurs** sur le même Pi, à mélanger comme
+  trois platines), VBAN (AudioPiTx, Voicemeeter), Snapcast
   (multipièce synchronisé, Music Assistant), AirPlay (iPhone, Mac), DLNA (Windows, BubbleUPnP, Music Assistant),
   Bluetooth (A2DP, appairage sans code). La dernière source qui se met à jouer prend la main.
 - 🏠 **Jusqu'à 4 zones en même temps** (nombre de zones activées choisi dans l'onglet Sortie) : chaque zone écoute
@@ -43,8 +44,10 @@ Bluetooth sur la terrasse sur une autre, en même temps.
   clic), chacune avec son niveau et son **correcteur graves / médiums / aigus** (100 Hz, 1 kHz, 10 kHz, ±12 dB), un
   fader master gradué en dB, des vumètres et la sourdine ; égaliseurs, filtres, sirène, délai et écho en boutons
   rotatifs et faders, en service zone par zone (« Traitements »), avec trois préréglages (cinq pour l'écho)
-  enregistrés d'un appui sur Rec. **Limiteur** par zone (plafond à -1 dBFS, 1,3 ms d'avance, bouton de la console), toujours en service quand un traitement agit, et LED de
-  saturation au-dessus du fader master.
+  enregistrés d'un appui sur Rec. **Limiteur** par zone (plafond à -1 dBFS, 1,3 ms d'avance, interrupteur « Limiteur »
+  de chaque zone, que ses traitements soient en service ou non), toujours en service quand un traitement agit, et LED de
+  saturation au-dessus du fader master. Une source Sendspin a son bouton **lecture / pause**, qui pilote son lecteur
+  dans Music Assistant.
   Cartes déplaçables et repliables, zones affichées au choix. Mélange sans clic (gains qui glissent en 10 ms, source
   retirée en fondu), arrondi doux au-delà de -1 dBFS au lieu d'un écrêtage quand aucun traitement ni limiteur n'agit. Transitions sans clic :
   changement de source d'une zone en fondu (l'ancienne descend, la nouvelle entre quand sa réserve est prête), son
@@ -242,6 +245,22 @@ leur coupure. Alignez les haut-parleurs avec le retard (1 ms = 34 cm).
 rééchantillonnage ni Loopback, et sort à l'heure demandée par le serveur (environ 33 ms de retard dans AudioPiRx,
 compensés par Music Assistant). Volume et sourdine de Music Assistant sont appliqués sur le Pi.
 
+**Trois lecteurs Music Assistant mélangés** : le Pi annonce trois lecteurs Sendspin, chacun avec son identité, et
+chacun est une source d'AudioPiRx :
+
+| Lecteur dans Music Assistant (nom par défaut) | Source dans AudioPiRx | Réglages (`/etc/default/audiopirx`) | Port |
+|-----------------------------------------------|-----------------------|-------------------------------------|------|
+| AudioPiRx 1                                   | Sendspin 1 (`sendspin`)  | `SENDSPIN_ENABLED`, `SENDSPIN_NAME`   | 8928 |
+| AudioPiRx 2                                   | Sendspin 2 (`sendspin2`) | `SENDSPIN2_ENABLED`, `SENDSPIN2_NAME` | 8929 |
+| AudioPiRx 3                                   | Sendspin 3 (`sendspin3`) | `SENDSPIN3_ENABLED`, `SENDSPIN3_NAME` | 8930 |
+
+Onglet Console, zone 1 : source A sur « Sendspin 1 », source 2 (B) sur « Sendspin 2 », source 3 (C) sur
+« Sendspin 3 ». Ce que joue chaque lecteur de Music Assistant arrive sur sa tranche, avec son niveau et son correcteur ;
+le bouton lecture / pause de la tranche lance ou met en pause la file de ce lecteur dans Music Assistant. Ne groupez pas
+les trois lecteurs dans Music Assistant : groupés, ils jouent le même morceau. Un Pi mis à jour garde son lecteur
+(nom, appairage, réglages de zone) : c'est le lecteur 1. Un lecteur dont vous n'avez pas besoin s'arrête dans
+l'onglet Statut et disparaît de Music Assistant.
+
 **Annonces sur la musique** : onglet Console, zone 1, source 2 (B) sur « Bluetooth » : le téléphone se mélange à la
 musique ; les boutons Niveau A et Niveau B dosent les deux, le correcteur de B éclaircit la voix (graves −6, médiums +3).
 
@@ -258,8 +277,8 @@ paquets Debian d'un plugin hors catalogue doivent figurer dans une liste connue 
 plugin hors catalogue (`PLUGIN_URL_INSTALL=0` dans `/etc/default/audiopirx`) ; la rouvrir demande le mot de passe.
 Égaliseurs, filtres et effets sont calculés par le moteur, dans chaque zone dont l'interrupteur « Traitements » est
 allumé, tant que leur plugin est activé. Chaîne : paramétrique, 10 bandes, deux filtres, sirène, délai, écho,
-réverbération, puis le limiteur (à -0,1 dBFS dès qu'un traitement agit, à -1 dBFS et sur tous les sons avec le bouton de la
-console). Un traitement éteint ne coûte rien et ne touche
+réverbération, puis le limiteur (à -0,1 dBFS dès qu'un traitement agit, à -1 dBFS et sur tous les sons de la zone avec
+son interrupteur « Limiteur », même si ses traitements sont hors service). Un traitement éteint ne coûte rien et ne touche
 pas au son. La sirène ne sonne que sur un geste : elle se tait seule si la page ou la surface MIDI disparaît.
 Chaque plugin tourne dans son propre service, sans droits, et lit le son de la zone 1 (après les égaliseurs) dans le
 flux commun `/run/audiopirx/audio`. Le kit (`plugins/sdk/audiopirx_plugin.py`) et le format des plugins sont ceux
@@ -285,7 +304,7 @@ d'AudioPiTx.
 | Chemin                               | Contenu                                                                 |
 |--------------------------------------|-------------------------------------------------------------------------|
 | `/etc/default/audiopirx`             | matériel, sources, latence (`conf/audiopirx.conf`)                      |
-| `/etc/default/audiopirx-dsp`         | zones et matrice de sortie (écrit par la page web)                      |
+| `/etc/default/audiopirx-dsp`         | zones (sources, mixage, traitements, limiteur) et matrice de sortie (écrit par la page web) |
 | `/etc/default/audiopirx-eq`          | égaliseurs, filtres, sirène, délai, écho et réverbération, limiteur     |
 | `/run/audiopirx-web/siren`           | déclenchement de la sirène (jamais enregistré)                          |
 | `/etc/default/audiopirx-update`      | mises à jour : vérification quotidienne, jeton GitHub (root seul)       |
@@ -295,8 +314,8 @@ d'AudioPiTx.
 | `/dev/shm/audiopirx-level`           | état, niveaux et charge du moteur, 20 fois par seconde (JSON)           |
 | `/run/audiopirx/audio`               | flux commun pour les plugins                                            |
 | `/run/audiopirx-vban/audio`          | VBAN direct                                                             |
-| `/run/audiopirx-sendspin/audio`      | Sendspin, déposé juste à temps par le lecteur                           |
-| `/var/lib/audiopirx-sendspin`        | identité, appairages et volume du lecteur Sendspin                      |
+| `/run/audiopirx-sendspin/audio`      | Sendspin 1, déposé juste à temps par le lecteur (`-sendspin2`, `-sendspin3` : lecteurs 2 et 3) |
+| `/var/lib/audiopirx-sendspin`        | identité, appairages et volume du lecteur Sendspin 1 (`-sendspin2`, `-sendspin3`) |
 
 ## Mises à jour
 
@@ -374,7 +393,7 @@ indépendant de la machine, comparé à `engine/bench_reference.txt` (échec au-
 ## English
 
 **AudioPiRx** turns a Raspberry Pi with a DAC into a multi-protocol network audio receiver, the counterpart of
-[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx). Sources: Sendspin (Music Assistant), VBAN, Snapcast, AirPlay,
+[AudioPiTx](https://github.com/AlexandreLuce/AudioPiTx). Sources: Sendspin (Music Assistant; three players on one Pi, mixable like three decks, each with a play/pause button), VBAN, Snapcast, AirPlay,
 DLNA, Bluetooth. Up to **4 simultaneous zones** (each with its own source and volume) feed an **output matrix** of 2 to 8
 DAC channels: stereo, mono, 2/3/4-way active crossovers (Linkwitz-Riley 12/24/48 dB/oct, flat-sum tree topology),
 2.1, per-channel gain, delay, polarity and subsonic filter. Outputs: I2S DACs (incl. HiFiBerry DAC8x), USB, S/PDIF,

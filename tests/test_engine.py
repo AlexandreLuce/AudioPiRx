@@ -4,13 +4,13 @@ Le « DAC » est une sortie ALSA « file » qui verse le son dans un tube vers u
 le son entre par les anneaux des sources lues directement (VBAN, Sendspin), écrits ici comme le font les lecteurs.
 Vérifie : DAC absent au démarrage puis apparu (le moteur l'ouvre seul), chien de garde systemd (READY=1, WATCHDOG=1),
 sortie au bit près (compteur retrouvé tel quel, relevé « bitperfect »), mixage A+B (+C si le module snd-aloop est
-chargé), changement de source, arrêt propre ; puis le chien de garde de la source VBAN.
+chargé), trois lecteurs Sendspin mélangés sur A, B et C, changement de source, arrêt propre ; puis le chien de garde de la source VBAN.
 
     gcc -O2 -o /tmp/audiopirx-engine engine/audiopirx_engine.c -lasound -lm
     gcc -O2 -pthread -o /tmp/audiopirx-vban vban/audiopirx_vban.c -lasound -lm
     python3 tests/test_engine.py /tmp/audiopirx-engine /tmp/audiopirx-vban
 
-Il faut pouvoir écrire dans /run/audiopirx-web, /run/audiopirx-vban, /run/audiopirx-sendspin et /run/audiopirx
+Il faut pouvoir écrire dans /run/audiopirx-web, /run/audiopirx-vban, /run/audiopirx-sendspin (et 2, 3) et /run/audiopirx
 (créés par sudo sinon).
 """
 import json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
@@ -22,7 +22,8 @@ import audiopirx_bus as bus  # noqa: E402
 ENGINE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/audiopirx-engine"
 VBAN = sys.argv[2] if len(sys.argv) > 2 else "/tmp/audiopirx-vban"
 RATE, FB = 48000, 8                                   # S32_LE stéréo : 8 octets par trame
-RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx")
+RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx-sendspin2",
+           "/run/audiopirx-sendspin3", "/run/audiopirx")
 TMP = tempfile.mkdtemp(prefix="audiopirx-engine-")
 OUT = os.path.join(TMP, "out.raw")
 OUT2 = os.path.join(TMP, "out2.raw")                   # carte supplémentaire (voies 3 et 4 de la matrice)
@@ -128,9 +129,9 @@ LAP = 0x600000                                        # tour du compteur : 131 s
 
 
 class Feeder(threading.Thread):
-    def __init__(self, path, kind):
+    def __init__(self, path, kind, const=B_CONST):
         super().__init__(daemon=True)
-        self.wr, self.kind, self.n, self.stop = bus.Writer(path, RATE), kind, 0, False
+        self.wr, self.kind, self.n, self.stop, self.const = bus.Writer(path, RATE), kind, 0, False, const
         self.burst = 0                                # trames écrites d'un coup en plus (source bien trop en avance)
         self.pause, self.first = False, 0             # source qui se tait ; première valeur à la reprise
 
@@ -138,7 +139,7 @@ class Feeder(threading.Thread):
         if self.kind == "count":
             v = [(A0 + (self.n + i) % LAP) << 8 for i in range(k)]
             return struct.pack(f"<{2 * k}i", *[x for c in v for x in (c, -c)])
-        return struct.pack("<2i", B_CONST << 8, -(B_CONST << 8)) * k
+        return struct.pack("<2i", self.const << 8, -(self.const << 8)) * k
 
     def run(self):
         t0, step = time.monotonic(), RATE // 100
@@ -370,6 +371,53 @@ try:
         print("info  source C (Loopback) non vérifiée : module snd-aloop absent", flush=True)
     else:
         aplay.terminate()
+
+    # Trois lecteurs Sendspin (trois lecteurs de Music Assistant) mélangés dans la zone : A, B et C, somme exacte
+    S2, S3 = 7000, 11000
+    f2, f3 = Feeder("/run/audiopirx-sendspin2/audio", "const", S2), Feeder("/run/audiopirx-sendspin3/audio", "const", S3)
+    f2.start()
+    f3.start()
+    settings(zone1_source="sendspin", zone1_mix_source="sendspin2", zone1_mix2_source="sendspin3")
+    time.sleep(2.5)
+    fr, _ = tail(0.5)
+    tot = B_CONST + S2 + S3
+    same = sum(f == (tot, -tot) for f in fr)
+    check(same >= len(fr) * 0.98, f"trois lecteurs Sendspin sur A, B et C : somme exacte ({same} trames sur {len(fr)} à {tot})")
+    src = {x.get("name"): x for x in level().get("sources", [])}
+    z1 = (level().get("zones") or [{}])[0]
+    check(all(src.get(n, {}).get("direct") == 1 and src[n].get("state") == "sound" and src[n].get("zone") == 1
+              for n in ("sendspin", "sendspin2", "sendspin3"))
+          and (z1.get("source"), z1.get("mix"), z1.get("mix2")) == ("sendspin", "sendspin2", "sendspin3"),
+          f"relevé : les trois sources Sendspin en lecture directe dans la zone 1 ({sorted(src)})")
+    f2.stop = f3.stop = True
+    f2.join(2)
+    f3.join(2)
+    time.sleep(2.5)
+    src = {x.get("name"): x for x in level().get("sources", [])}
+    check(all(src.get(n, {}).get("state") == "idle" for n in ("sendspin2", "sendspin3")),
+          "lecteurs 2 et 3 arrêtés : sources fermées, sans chercher de sous-voie du Loopback")
+
+    # Limiteur de la zone : son propre interrupteur, traitements de la zone hors service (zone1_eq=0 dans settings)
+    LOUD, CEIL = 8000000, round(10 ** (-1 / 20) * (1 << 23))          # 0,954 pleine échelle ; plafond : -1 dBFS
+    fl = Feeder("/run/audiopirx-sendspin2/audio", "const", LOUD)
+    fl.start()
+    settings(zone1_source="sendspin2", zone1_lim=1)
+    time.sleep(2.5)
+    fr, _ = tail(0.5)
+    z1 = (level().get("zones") or [{}])[0]
+    top = max((abs(x) for f in fr for x in f), default=0)
+    check(fr and CEIL * 0.97 <= top <= CEIL * 1.002 and (z1.get("eq"), z1.get("lim_on")) == (0, 1) and z1.get("lim", 0) >= 0.3,
+          f"limiteur de la zone, traitements éteints : crêtes tenues à -1 dBFS ({top} pour {CEIL}, réduction {z1.get('lim')} dB)")
+    settings(zone1_source="sendspin2", zone1_lim=0)
+    time.sleep(1.5)
+    fr, _ = tail(0.5)
+    z1 = (level().get("zones") or [{}])[0]
+    top0 = max((abs(x) for f in fr for x in f), default=0)
+    check(top0 > top and z1.get("lim_on") == 0, f"limiteur de la zone éteint : le son n'est plus retenu ({top0} contre {top})")
+    fl.stop = True
+    fl.join(2)
+    settings(zone1_source="sendspin")
+    time.sleep(1.0)
 
     # Changement de source : la zone passe à Sendspin seul
     settings(zone1_source="sendspin", zone1_mix_source="none", zone1_mix2_source="none")

@@ -169,7 +169,7 @@ import asyncio, tempfile  # noqa: E402
 writes = []
 ss.write_atomic = lambda path, txt, mode=0o644: writes.append(txt)
 p.state, p.save_at, ss.SAVE_DELAY_S = {}, None, 0.05
-ss.STATE_DIR = ss.Path(tempfile.mkdtemp())
+p.state_dir = ss.Path(tempfile.mkdtemp())
 
 
 async def drag():
@@ -184,6 +184,69 @@ check(n0 == 0 and len(writes) == 1 and '"volume": 78' in writes[0] and p.save_at
       f"volume changé 25 fois de suite : une seule écriture, la dernière valeur ({n0} puis {len(writes)})")
 p._save_state(True)
 check(len(writes) == 2, "réglage hors volume (retard de sortie), arrêt : écrit tout de suite")
+
+# Trois lecteurs : chacun son identité, son anneau, son état, ses demandes ; le lecteur 1 garde ses chemins d'avant
+i1, i2, i3 = (ss.instance(n, {"SENDSPIN_NAME": "Salon"}, {}) for n in (1, 2, 3))
+check((i1["src"], i1["name"], i1["port"], str(i1["state_dir"]), i1["bus"], i1["status"], i1["cmd"])
+      == ("sendspin", "Salon", 8928, "/var/lib/audiopirx-sendspin", "/run/audiopirx-sendspin/audio",
+          "/dev/shm/audiopirx-sendspin.json", "/run/audiopirx-web/sendspin-cmd"),
+      "lecteur 1 : source, nom, port et chemins d'avant")
+check((i2["src"], i2["name"], i2["port"], i3["src"], i3["name"], i3["port"])
+      == ("sendspin2", "Salon 2", 8929, "sendspin3", "Salon 3", 8930), "lecteurs 2 et 3 : source, nom et port à eux")
+check(all(len({i[k] for i in (i1, i2, i3)}) == 3 for k in ("src", "name", "port", "state_dir", "bus", "status", "cmd")),
+      "rien de commun entre les trois lecteurs (dossier d'état, anneau, état publié, demandes)")
+c2 = ss.instance(2, {"SENDSPIN_NAME": "AudioPiRx 1", "SENDSPIN2_NAME": "Platine B", "SENDSPIN2_PORT": "9001"}, {})
+check((c2["name"], c2["port"], ss.instance(3, {"SENDSPIN_NAME": "AudioPiRx 1"}, {})["name"])
+      == ("Platine B", 9001, "AudioPiRx 3"), "nom et port réglés (SENDSPIN2_NAME, SENDSPIN2_PORT) ; « AudioPiRx 1 » -> « AudioPiRx 3 »")
+try:
+    ss.instance(4, {}, {})
+    check(False, "lecteur 4 refusé")
+except ValueError:
+    check(True, "lecteur 4 refusé")
+
+# Réserve du moteur : chaque lecteur lit celle de sa propre source
+ss.read_level = lambda: {"latency_ms": 8.0, "sources": [{"name": "sendspin", "direct": 1, "reserve_ms": 60.0},
+                                                        {"name": "sendspin2", "direct": 1, "reserve_ms": 40.0}]}
+p.src = "sendspin2"
+lead2 = p._lead_us()
+p.src = "sendspin3"                       # pas encore ouverte par le moteur : la réserve qu'elle aura
+check((lead2, p._lead_us()) == (48000, 68000), "avance du dépôt : réserve de sa propre source + tampon de la carte")
+
+# Lecture / pause : commande choisie d'après l'état du groupe et ce que Music Assistant accepte
+p.controls, p.playback = ("play", "pause", "next"), "playing"
+t1 = (p.transport("toggle"), p.transport("play"), p.transport("pause"))
+p.playback = "stopped"
+t2 = p.transport("toggle")
+p.playback = None
+check(t1 == ("pause", "play", "pause") and t2 == "play" and p.transport("toggle") == "play",
+      "bouton lecture / pause : pause quand le groupe joue, lecture sinon")
+p.controls, p.playback = ("play", "stop"), "playing"
+check(p.transport("toggle") == "stop", "serveur sans « pause » : « stop » à la place")
+p.controls = ()
+check(p.transport("toggle") is None and p.transport("play") is None, "serveur qui n'accepte rien : aucune commande envoyée")
+
+
+class _Client:
+    sent = []
+
+    async def send_group_command(self, cmd):
+        self.sent.append(cmd)
+
+
+ss.MediaCommand = lambda v: v
+p.client, p.controls, p.playback, p.last_error = _Client(), ("play", "pause"), "playing", "avant"
+asyncio.run(p._transport("toggle"))
+p.controls = ()
+asyncio.run(p._transport("play"))
+check(_Client.sent == ["pause"] and p.last_error.startswith("Music Assistant"),
+      "commande envoyée au serveur par le rôle controller ; refus signalé dans l'état, rien d'envoyé")
+
+import subprocess  # noqa: E402
+_conf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "conf", "audiopirx.conf")
+_r = subprocess.run(["sh", "-c", 'set -e; . "$1"; printf "%s|%s|%s" "$SENDSPIN_NAME" "$SENDSPIN2_NAME" "$SENDSPIN3_NAME"', "sh", _conf],
+                    capture_output=True, text=True)
+check(_r.returncode == 0 and _r.stdout == "AudioPiRx 1|AudioPiRx 2|AudioPiRx 3" and not _r.stderr,
+      f"réglages d'usine lus par le shell (install.sh) : noms des trois lecteurs entiers ({_r.stdout!r} {_r.stderr.strip()!r})")
 
 print(f"\n{'Tout est bon' if not fails else 'À corriger'} : {fails} échec(s)")
 sys.exit(1 if fails else 0)
