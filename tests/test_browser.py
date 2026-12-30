@@ -288,7 +288,7 @@ def console(page, errs, width):
         if "chip" in b:                                            # son 8 bits : réglages du son renvoyés, comme le serveur
             chip.append((b["chip"], b.get("mode")))
             if b["chip"]:
-                chosen.update(chp_sel=b["chip"])
+                chosen.update(chp_sel=b["chip"], chp_pitch=200 * b["chip"])
             route.fulfill(json={"chp_sel": b["chip"], "chp_pitch": 200 * b["chip"]} if b["chip"] else {})
             return
         siren.append((time.monotonic(), b.get("gate"), b.get("mode")))
@@ -296,7 +296,12 @@ def console(page, errs, width):
     page.route("**/api/siren", on_siren)
 
     def on_eq(route):                                              # relevé des réglages : le son choisi y est, comme sur le Pi
-        if route.request.method != "GET" or not chosen:
+        if route.request.method != "GET":                          # réglage du son changé dans la page : c'est lui qui compte
+            for k in (route.request.post_data_json or {}):
+                if k.startswith("chp_"):
+                    chosen.pop(k, None)
+            return route.continue_()
+        if not chosen:
             return route.continue_()
         r = route.fetch()
         route.fulfill(response=r, json={**r.json(), **chosen})
