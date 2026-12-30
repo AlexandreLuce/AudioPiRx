@@ -14,14 +14,30 @@ avec un caisson, ou en plusieurs **zones** : Music Assistant dans le salon sur u
 Bluetooth sur la terrasse sur une autre, en même temps.
 
 <p align="center">
-  <img src="docs/img/interface-console.png" width="780" alt="AudioPiRx, onglet Console : zone 1 avec ses sources A, B et C (niveau, graves, médiums, aigus), master et vumètres, égaliseur paramétrique, deux filtres résonants avec leur courbe, sirène dub">
+  <img src="docs/img/console-zone.png" width="780" alt="AudioPiRx, onglet Console : une zone avec ses sources A, B et C (niveau, graves, médiums, aigus), le master, et les interrupteurs Traitements et Limiteur de la zone">
 </p>
 <p align="center">
-  <img src="docs/img/interface-statut.png" width="385" alt="AudioPiRx, onglet Statut : zones, sources, voies du DAC et mesures du Raspberry Pi">
-  <img src="docs/img/interface-sortie.png" width="385" alt="AudioPiRx, onglet Sortie et zones : chaîne audio, carte son et fréquence de sortie, zones activées, matrice de sortie et réponse des filtres Linkwitz-Riley">
+  <img src="docs/img/egaliseur-parametrique.png" width="780" alt="Égaliseur paramétrique : courbe de réponse des quatre bandes et de leur somme, points à déplacer, niveau mesuré dans chaque bande">
+</p>
+<p align="center">
+  <img src="docs/img/egaliseur-10-bandes.png" width="780" alt="Égaliseur 10 bandes : un bargraphe de niveau par bande, à côté de chaque curseur">
+</p>
+<p align="center">
+  <img src="docs/img/mixage.png" width="780" alt="Plugin Mixage : voies Source A, Source B, Source C et Sirène avec leurs départs vers le filtre, le délai, l'écho et la réverbération, puis les retours des effets">
+</p>
+<p align="center">
+  <img src="docs/img/sirene-8-bits.png" width="780" alt="Sirène dub et ses huit sons 8 bits">
+</p>
+<p align="center">
+  <img src="docs/img/interface-statut.png" width="385" alt="Onglet Statut : zones, sources, voies du DAC et mesures du Raspberry Pi">
+  <img src="docs/img/interface-sortie.png" width="385" alt="Onglet Sortie et zones : chaîne audio, carte son, fréquence de sortie, zones activées, matrice de sortie et réponse des filtres">
+</p>
+<p align="center">
+  <img src="docs/img/interface-plugins.png" width="385" alt="Onglet Plugins : catalogue, installation et mise à jour">
+  <img src="docs/img/interface-systeme.png" width="385" alt="Onglet Système : mises à jour, sauvegarde, accès à la page, Wi-Fi">
 </p>
 
-> **Version 0.3.0 (préversion), essais sur deux Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits et sur
+> **Version 0.4.0 (préversion), essais sur deux Raspberry Pi 3.** Installation, moteur sur un DAC USB 16 bits et sur
 > une carte I2S analogique + optique (PCM5122 + WM8804), les deux cartes jouant ensemble, page protégée par mot de
 > passe, Sendspin (Music Assistant), AirPlay, DLNA, Snapcast, égaliseurs, filtre et effets ont tourné sur un Pi 3 B ; le
 > traitement du son et la latence sont vérifiés par des tests automatiques

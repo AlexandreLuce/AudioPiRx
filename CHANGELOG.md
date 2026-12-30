@@ -6,6 +6,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+## 0.4.0 — 2026-12-30
+
 ### Nouveautés
 
 - **Trois lecteurs Sendspin** : le Pi apparaît trois fois dans Music Assistant (« AudioPiRx 1 », « 2 », « 3 », noms
