@@ -71,7 +71,7 @@ def terse(line):
 
 def write_atomic(path, txt, mode=0o644):
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"     # deux commandes à la fois : chacune son fichier
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(txt)
