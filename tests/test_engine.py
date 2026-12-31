@@ -488,13 +488,13 @@ try:
     else:
         print("info  retour à la réserve non vu dans la fenêtre (machine trop lente ?) : non vérifié", flush=True)
 
-    # Trop d'avance qui dure (150 ms, rattrapée peu à peu), puis ramenée d'un coup à la réserve : le rattrapage s'arrête là.
+    # Trop d'avance qui dure (120 ms, sous la limite de 8 périodes, rattrapée peu à peu), puis ramenée d'un coup à la réserve : le rattrapage s'arrête là.
     # Sa moyenne restée haute, il retirait encore des trames pendant des secondes, à une réserve déjà juste
     def vban():
         return next((x for x in level().get("sources", []) if x.get("name") == "vban"), {})
     settle()
     v0 = vban()
-    fa.burst = RATE * 15 // 100
+    fa.burst = RATE * 12 // 100
     time.sleep(2.5)
     v1 = vban()
     fa.burst = RATE // 10
