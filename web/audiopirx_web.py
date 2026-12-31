@@ -21,7 +21,7 @@ Réglages en cours dans /run/audiopirx-web (lus par le moteur en 10 ms) ; enregi
 2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
 carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
-import base64, glob, hashlib, io, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
+import base64, glob, hashlib, io, ipaddress, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
 import threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -364,7 +364,7 @@ def read_json(path, max_age=None):
 def clean_num(v, lo, hi, d):
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):       # OverflowError : entier démesuré
         return d
     return d if not math.isfinite(v) else min(hi, max(lo, v))
 
@@ -665,7 +665,8 @@ def set_source_enabled(sid, on):
     label, flag, units, cmd = SOURCES[sid]
     if on and not os.path.exists(cmd):
         raise RuntimeError(f"{label} : logiciel non installé (relancer sudo ./install.sh)")
-    update_kv(CONF, {flag: "1" if on else "0"})
+    with LOCK:                              # deux réglages à la fois : aucun perdu
+        update_kv(CONF, {flag: "1" if on else "0"})
     if sid == "bluetooth" and on:
         subprocess.run(["rfkill", "unblock", "bluetooth"], capture_output=True, timeout=10)
     # Le service d'abord, le démarrage automatique ensuite : enable et disable relisent toute la configuration de systemd
@@ -883,6 +884,19 @@ class H(BaseHTTPRequestHandler):
                 return v.strip()
         return ""
 
+    def client_key(self):
+        """Adresse comptée pour la limite des essais de mot de passe. Les pages des plugins le vérifient par 127.0.0.1, en donnant
+        l'adresse de leur visiteur : sans cela, un visiteur qui se trompe bloquait ces pages pour tous. Venu du réseau, cet
+        en-tête est ignoré."""
+        addr = self.client_address[0]
+        via = self.headers.get("X-AudioPiRx-Client")
+        if via and addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            try:
+                return auth.VIA_PLUGIN + str(ipaddress.ip_address(via.strip()))
+            except ValueError:
+                pass
+        return addr
+
     def auth_ok(self):
         m = auth.mode()
         if m == "open":
@@ -894,10 +908,10 @@ class H(BaseHTTPRequestHandler):
         h = self.headers.get("Authorization", "")
         if not h.startswith("Basic "):      # scripts (Home Assistant…) : même mot de passe, mêmes limites
             return False
-        key, now = hashlib.sha256(h.encode()).hexdigest(), time.monotonic()
+        key, now = hashlib.sha256((auth.stamp() + h).encode()).hexdigest(), time.monotonic()
         if now - self._BASIC.get(key, -1e9) < 60:
             return True
-        ip = self.client_address[0]
+        ip = self.client_key()
         if auth.wait_for(ip):
             return False
         try:
@@ -973,7 +987,10 @@ class H(BaseHTTPRequestHandler):
             n = -1
         if not 0 <= n <= limit:
             raise ValueError("requête trop grande")
-        b = json.loads(self.rfile.read(n) or b"{}")
+        try:
+            b = json.loads(self.rfile.read(n) or b"{}")
+        except RecursionError:              # imbrication sans fin
+            raise ValueError("JSON illisible") from None
         if not isinstance(b, dict):
             raise ValueError("objet JSON attendu")
         return b
@@ -1154,11 +1171,7 @@ class H(BaseHTTPRequestHandler):
                 cmd, sid = body.get("cmd"), body.get("id", "sendspin")
                 if cmd not in SENDSPIN_CMDS or sid not in SENDSPINS:
                     return self.send(400, {"error": "cmd : " + ", ".join(SENDSPIN_CMDS) + " ; id : " + ", ".join(SENDSPINS)})
-                tmp = sendspin_cmd(sid) + ".tmp"       # fichier nouveau à chaque demande (autre inode)
-                with open(tmp, "w") as f:
-                    f.write(cmd + "\n")
-                os.chmod(tmp, 0o644)
-                os.replace(tmp, sendspin_cmd(sid))
+                write_atomic(sendspin_cmd(sid), cmd + "\n")    # fichier nouveau à chaque demande (autre inode)
                 return self.send(200, {"ok": True})
             if self.path == "/api/update":
                 action = body.get("action")
@@ -1268,6 +1281,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(409, {"error": str(e)})
         except (ValueError, OSError) as e:
             return self.send(400, {"error": str(e)})
+        except Exception as e:              # imprévu : dit à la page, au lieu d'une connexion coupée sans réponse
+            print(f"{self.path} : {e!r}", flush=True)
+            return self.send(500, {"error": f"erreur : {e}"})
         self.send(404, {"error": "inconnu"})
 
     def access(self, body):

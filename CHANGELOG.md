@@ -18,6 +18,15 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 - **Synthé analogique 1.0.1** : un message ou un fichier de réglages abîmé pouvait le rendre sourd à la console et au clavier jusqu'à son
   redémarrage, ou l'empêcher de démarrer ; le message « réglages non enregistrés » s'efface dès qu'un enregistrement réussit.
+- **Pages des plugins, mot de passe** : les erreurs sont comptées par visiteur ; un visiteur qui se trompait bloquait cette façon de
+  se connecter pour tous. Demande le kit des plugins 1.7.2.
+- **Mot de passe changé** : l'ancien est refusé aussitôt par l'en-tête « Basic » ; il marchait encore une minute.
+- **Source trop en avance** (VBAN, Sendspin) : une fois sa réserve ramenée à la bonne taille, le moteur continuait à retirer des
+  trames pendant quelques secondes, et la réserve perdait jusqu'à un tiers de sa taille.
+- **Mise à jour d'un plugin** : si elle échoue (carte SD pleine), la version d'avant est remise et relancée ; le plugin restait arrêté.
+- **Plugins** : la page ne laisse plus, de loin en loin, une demande sans réponse quand plusieurs plugins la consultent à la fois.
+- **Sources** : deux sources mises en marche ou arrêtées au même instant sont bien enregistrées toutes les deux.
+- **VBAN** : l'état de la source s'affiche aussi quand le nom du flux contient un accent ou un guillemet.
 
 ## 0.4.2 — 2026-12-31
 

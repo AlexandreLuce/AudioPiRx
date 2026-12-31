@@ -279,9 +279,22 @@ static int write_atomic(const char *path, const char *txt, size_t len)
     return rename(tmp, path);
 }
 
+/* Nom de flux dans du JSON : guillemet, barre oblique inverse et caractère de contrôle remplacés ; reçu du réseau (net),
+ * tout ce qui n'est pas ASCII aussi (codage inconnu : un « é » de Windows rendait tout l'état illisible). */
+static const char *json_name(char *o, size_t len, const char *s, int net)
+{
+    size_t i;
+    for (i = 0; s[i] && i + 1 < len; i++) {
+        const unsigned char c = (unsigned char)s[i];
+        o[i] = c < 0x20 || c == '"' || c == '\\' || c == 0x7F || (net && c > 0x7F) ? '?' : s[i];
+    }
+    o[i] = 0;
+    return o;
+}
+
 static void write_status(const opts_t *o, const char *state, unsigned latency_frames)
 {
-    char buf[1024];
+    char buf[1024], want[17], seen[17];
     struct timespec ts;
     unsigned rate = atomic_load(&cur_rate);
     int n;
@@ -291,7 +304,8 @@ static void write_status(const opts_t *o, const char *state, unsigned latency_fr
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"state\":\"%s\",\"port\":%d,\"stream\":\"%s\","
         "\"sender\":\"%s\",\"seen\":\"%s\",\"format\":\"%s\",\"rate\":%u,\"fill_ms\":%.1f,\"target_ms\":%u,"
         "\"pk\":%lu,\"lost\":%lu,\"over\":%lu,\"under\":%lu,\"corrections\":%lu,\"bad\":%lu,\"mode\":\"%s\"}\n",
-        ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), state, o->port, o->stream, sender, stream_seen, fmt_txt, rate,
+        ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), state, o->port, json_name(want, sizeof want, o->stream, 0), sender,
+        json_name(seen, sizeof seen, stream_seen, 1), fmt_txt, rate,
         rate ? 1000.0 * ring_fill() / rate : 0.0, o->latency_ms, atomic_load(&n_pk), atomic_load(&n_lost),
         atomic_load(&n_over), atomic_load(&n_under), atomic_load(&n_corr), atomic_load(&n_bad),
         atomic_load(&direct) ? "direct" : "alsa");

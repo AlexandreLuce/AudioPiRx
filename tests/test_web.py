@@ -402,6 +402,110 @@ check(diag.redact("audiopirx systemd", "audiopirx") == "audiopirx systemd", "dia
 check(diag.conf_clean("# c\nA=1\nSNAP_PASSWORD=x\nWIFI_SSID=maison\nB=\n") == "A=1\nSNAP_PASSWORD=***\nWIFI_SSID=***\nB=",
       "diagnostic : réglages sans commentaires, valeurs secrètes remplacées")
 
+# Demandes à la fois : rien de perdu, rien de refusé à tort
+import json  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+
+def at_once(*fns):
+    """Lance les fonctions ensemble ; renvoie les exceptions levées."""
+    bad = []
+
+    def go(f):
+        try:
+            f()
+        except Exception as e:
+            bad.append(repr(e))
+    ts = [threading.Thread(target=go, args=(f,)) for f in fns]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(60)
+    return bad
+
+
+with open(w.CONF, "w") as f:
+    f.write("VBAN_ENABLED=1\nSNAPCAST_ENABLED=1\nAIRPLAY_ENABLED=1\nDLNA_ENABLED=1\n")
+_run, _ex, _rd = w.subprocess.run, w.os.path.exists, w.read_conf_text
+
+
+def slow_read(p):                                 # deux lectures avant la première écriture, si rien ne l'empêche
+    t = _rd(p)
+    time.sleep(0.05)
+    return t
+
+
+w.subprocess.run, w.os.path.exists, w.read_conf_text = (lambda c, **k: None), (lambda p: True), slow_read
+try:
+    bad = at_once(*[lambda s=s: w.set_source_enabled(s, False) for s in ("vban", "snapcast", "airplay", "dlna")])
+finally:
+    w.subprocess.run, w.os.path.exists, w.read_conf_text = _run, _ex, _rd
+kv = w.read_kv(w.CONF)
+check(not bad and set(kv.values()) == {"0"}, f"quatre sources arrêtées à la fois : les quatre enregistrées ({kv} {bad})")
+check(w.clean_num(10 ** 400, 0, 1, 0.5) == 0.5, "nombre démesuré : valeur par défaut")
+
+P = w.plugins
+P.ROOT, P.CONF_DIR, P.UNIT_DIR = (os.path.join(TMP, x) for x in ("plugins", "pconf", "units"))
+for d in (P.CONF_DIR, P.UNIT_DIR):
+    os.makedirs(d)
+
+
+def plugin(d, version):
+    os.makedirs(d)
+    with open(os.path.join(d, "plugin.json"), "w") as f:
+        json.dump({"id": os.path.basename(d) if version == "1.0" else "essai0", "name": "Essai", "version": version,
+                   "exec": ["python3", "main.py"], "api": ["eq"]}, f)
+    with open(os.path.join(d, "main.py"), "w") as f:
+        f.write(f"# {version}\n")
+
+
+for i in range(8):
+    plugin(os.path.join(P.ROOT, f"essai{i}"), "1.0")
+    with open(P.token_path(f"essai{i}"), "w") as f:
+        f.write(f"AUDIOPIRX_API_TOKEN={i:048d}\n")
+miss, end = [], time.monotonic() + 1.0
+
+
+def ask(i):
+    while time.monotonic() < end:
+        P._TOKENS_T[0] = -1e9                     # toujours à relire : le pire cas
+        if P.token_lookup(f"{i:048d}") != (f"essai{i}", ("eq",)):
+            miss.append(i)
+
+
+_sw = sys.getswitchinterval()
+sys.setswitchinterval(1e-6)                       # fils entrelacés au plus serré
+bad = at_once(*[lambda i=i: ask(i) for i in range(6)])
+sys.setswitchinterval(_sw)
+check(not bad and not miss, f"jetons des plugins relus pendant d'autres demandes : aucun refus à tort ({len(miss)} refus, {bad[:1]})")
+check(P.token_lookup("é" * 48) is None and P.token_lookup("9" * 48) is None, "jeton inconnu ou pas en ASCII : refusé")
+
+# Mise à jour d'un plugin qui échoue après l'échange des dossiers (carte pleine) : la version d'avant reste
+P.CATALOG = os.path.join(TMP, "catalogue")
+plugin(os.path.join(P.CATALOG, "essai0"), "2.0")
+_prun, _wc, ran = P.run, P.write_conf, []
+
+
+def full(*a):
+    raise OSError(28, "No space left on device")
+
+
+P.run, P.write_conf = (lambda *c, **k: ran.append(c) or ("active" if "is-active" in c else "")), full
+try:
+    P._install("catalog", "essai0")
+    kept = P.load_manifest(os.path.join(P.ROOT, "essai0"))["version"]
+    err, last = dict(P.JOB), ran[-1]
+    P.write_conf = _wc
+    P._install("catalog", "essai0")
+    new = P.load_manifest(os.path.join(P.ROOT, "essai0"))["version"]
+finally:
+    P.run, P.write_conf = _prun, _wc
+check(kept == "1.0" and err.get("state") == "error" and last == ("systemctl", "restart", "audiopirx-plugin-essai0.service"),
+      f"mise à jour d'un plugin, carte pleine : version d'avant remise et relancée ({kept}, {err.get('msg')}, {last})")
+check(new == "2.0" and P.JOB.get("state") == "ok" and not [n for n in os.listdir(P.ROOT) if n.startswith(".new")],
+      f"mise à jour d'un plugin : installée ensuite ({P.JOB.get('msg')})")
+
 # Réglages d'usine : sources en marche comme à l'installation
 kv = w.read_kv(os.path.join(ROOT, "conf", "audiopirx.conf"))
 check(w.FACTORY_SOURCES == {sid: kv.get(flag) == "1" for sid, (_, flag, _u, _c) in w.SOURCES.items()},

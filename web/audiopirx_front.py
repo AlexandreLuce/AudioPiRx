@@ -102,7 +102,7 @@ class Front(web.H):
         if self.path in ("/api/plugins", "/api/backup/factory") and not token:
             try:
                 b = json.loads(body or b"{}")
-            except ValueError:
+            except (ValueError, RecursionError):
                 b = None
             again = isinstance(b, dict) and ((self.path == "/api/backup/factory" and b.get("confirm") == "usine")
                                              or (b.get("action") == "url_policy" and b.get("allow") is True))

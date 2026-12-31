@@ -442,8 +442,7 @@ static int src_poll(srcs_t *S, int i, int64_t t)
     return was != src_live(s);
 }
 
-/* Source de chaque zone. Imposée : écoutée seule (si elle joue). Auto : le dernier arrivé gagne, parmi les sources
- * qu'aucune autre zone n'impose ni n'écoute déjà ; rien ne joue : la zone reste sur sa source tant qu'elle est ouverte. */
+/* La source i est-elle B ou C mise hors service dans la zone z ? */
 static int is_off(const srcs_t *S, int z, int i)
 {
     int j, off = 0;
@@ -452,6 +451,8 @@ static int is_off(const srcs_t *S, int z, int i)
     return off;
 }
 
+/* Source de chaque zone. Imposée : écoutée seule (si elle joue). Auto : le dernier arrivé gagne, parmi les sources
+ * qu'aucune autre zone n'impose ni n'écoute déjà ; rien ne joue : la zone reste sur sa source tant qu'elle est ouverte. */
 static void choose(srcs_t *S, int64_t t, int *next, int (*mnext)[NMX])
 {
     int z, i, y, j, q, taken[NSRC] = { 0 };
@@ -691,6 +692,8 @@ static void src_take(srcs_t *S, int i, int32_t *buf, int32_t *scratch, int64_t t
         if (drop > 0)
             src_skip(S, i, drop, scratch);
         s->over++;
+        s->fill_avg = (double)target;                       /* la moyenne aussi : restée haute, elle ferait encore retirer */
+        skew_reset(&s->sk, target);                         /* des trames pendant des secondes, à une réserve déjà juste */
         if (!src_live(s) || (av = src_avail(S, i)) < 0)
             goto out;
     }

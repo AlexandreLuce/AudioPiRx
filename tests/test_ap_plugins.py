@@ -5,10 +5,29 @@ Ils se modifient là-bas (AP-Plugins/plugins, AP-Plugins/sdk), puis « tools/apx
 faite ici serait perdue pour l'autre projet, et refusée au dépôt suivant. plugins/ap-plugins.json donne leurs empreintes.
 
 Aucun plugin n'entre ici sans être vérifié et approuvé par AP-Plugins pour les deux projets : un fichier qui n'en vient pas, ou un
-plugin déposé pour essai sans approbation, est un défaut."""
-import hashlib, json, os, sys
+plugin déposé pour essai sans approbation, est un défaut.
 
-ICI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins")
+La console (web/index.html) contient une copie de la façade de chaque instrument (panneau.css, panneau.js) : la même que la source."""
+import hashlib, json, os, re, sys
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ICI = os.path.join(RACINE, "plugins")
+COPIE = re.compile(r"/\* ([^\n*]+), façade \((css|js)\) : début \*/\n(.*?)/\* \1, façade \(\2\) : fin \*/", re.S)
+
+
+def facades():
+    """Défauts des façades copiées dans la console : absente, en trop, ou différente de sa source."""
+    def lire(p):
+        with open(p, encoding="utf-8") as f:
+            return f.read().strip()
+    copies = [(nom, sorte, txt.strip()) for nom, sorte, txt in COPIE.findall(lire(os.path.join(RACINE, "web", "index.html")))]
+    sources = {(pid, s): lire(os.path.join(ICI, pid, "panneau." + s)) for pid in sorted(os.listdir(ICI)) for s in ("css", "js")
+               if os.path.isfile(os.path.join(ICI, pid, "panneau." + s))}
+    out = [f"plugins/{pid}/panneau.{s} : pas de copie identique dans web/index.html" for (pid, s), txt in sources.items()
+           if not any(s == c[1] and txt == c[2] for c in copies)]
+    out += [f"web/index.html, façade « {nom} » ({s}) : ne correspond à aucun plugins/*/panneau.{s}" for nom, s, txt in copies
+            if txt not in [v for k, v in sources.items() if k[1] == s]]
+    return out, len(copies)
 
 
 def main():
@@ -33,7 +52,11 @@ def main():
     for pid in note.get("non_approuves", []):
         bad += 1
         print(f"ÉCHEC plugins/{pid} : déposé pour essai, pas approuvé par AP-Plugins (apx.py approuver, puis apx.py livrer)")
-    print(f"{len(note['fichiers'])} fichiers d'AP-Plugins ({note['commit'][:12]}), {bad} défaut(s)")
+    ecarts, n = facades()
+    for e in ecarts:
+        bad += 1
+        print("ÉCHEC " + e)
+    print(f"{len(note['fichiers'])} fichiers d'AP-Plugins ({note['commit'][:12]}), {n} façades copiées dans la console, {bad} défaut(s)")
     return int(bool(bad))
 
 
