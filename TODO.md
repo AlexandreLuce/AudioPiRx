@@ -294,8 +294,11 @@ de même, reprendre ici ce qu'elle annonce d'utile.
   fréquences de coupure qui glissent. Mesuré dans le moteur en marche sur le Pi 3 (96 kHz), 10 bandes de -12 à +12 dB, son de
   100 Hz à -20 dBFS : crête de -69 dBFS au-dessus de 4 kHz au lieu de -31 ; à 1 kHz, -46 au lieu de -30. Coupures des voies : -83 au
   pire au lieu de -33, vérifiées par `engine/test_dsp.c` seulement (PC et Pi). Charge : 6,9 % d'un cœur au lieu de 6,5 ;
-- [ ] essai « régime établi » (`tests/test_engine.py`) : encore un échec au hasard en CI le 2026-12-31 (partie sanitizers, réussi au
-  second passage), malgré la lecture par pas de 2,7 ms : cause à chercher ;
+- [x] essai « régime établi » (`tests/test_engine.py`) : échouait au hasard, 1 fois sur 72, avec ou sans la correction du claquement.
+  Il attendait 20 s que la réserve se centre ; partie jusqu'à 31 ms trop haut, elle met jusqu'à 32 s à redescendre (une trame par
+  période de 1024). Attente portée à 40 s, calculée, avec la même exigence sur le son ; le message dit maintenant si les rattrapages durent ;
+- [ ] départ de VBAN mieux centré, comme Sendspin (`lead` dans `src_take`) : rien à rattraper ensuite, au lieu de 30 s de glissements au
+  pire (inaudibles, mais le son n'est pas au bit près pendant ce temps) ;
 - [ ] indicateurs de bandes (`bandmeter.h`, calcul en `float`) : écart dans les graves à mesurer, AudioPiTx en a trouvé un chez lui ;
 - [ ] essai du limiteur : après une crête dans un son qui continue, retour au bit près (son retardé) ; aujourd'hui, seul le
   retour au repos pendant un silence est vérifié (`engine/test_dsp.c`) ;
