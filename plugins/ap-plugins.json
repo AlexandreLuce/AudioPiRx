@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "f8ac96484626b25b6b5e80f5fd74bf68f9cf7716",
+ "commit": "6b70c865a504f4c2dfe17c461b3affbd1a8f9f9a",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -70,9 +70,5 @@
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
- },
- "non_approuves": [
-  "midi",
-  "mixer"
- ]
+ }
 }
