@@ -1142,7 +1142,7 @@ static double tp_run(double fs, double gain, int on, int blk)
 static double true_peak(const double *x, int n)
 {
     static double h[16][64];
-    double top = 0;
+    double top = 1e-12;
     int i, k, q;
     for (q = 0; h[0][31] == 0.0 && q < 16; q++)
         for (k = 0; k < 64; k++) {
@@ -2453,7 +2453,7 @@ static void test_bands_low(void)
             const long warm = (long)RATES[r], len = (long)(20 * RATES[r] / F[k]);     /* 1 s, puis 5 périodes */
             bm_coef_t c;
             bm_state_t s;
-            double e[4] = { 0 }, ref = 0, d;
+            double e[4] = { 0 }, ref = 1e-12, d;
             long n;
             memset(&c, 0, sizeof c);
             memset(&s, 0, sizeof s);
@@ -2471,7 +2471,7 @@ static void test_bands_low(void)
                 bm_run4(&c, &s, x, m, e);
                 n += m;
             }
-            d = 10 * log10(e[0] / ref) - want;
+            d = 10 * log10(fmax(e[0], 1e-12) / ref) - want;
             worst = fabs(d) > fabs(worst) ? d : worst;
         }
     check(fabs(worst) < 0.2, "plateau grave à 20 Hz : niveau lu, 48 à 96 kHz (écart, dB)", worst);
