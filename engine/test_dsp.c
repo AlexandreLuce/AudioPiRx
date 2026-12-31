@@ -2439,6 +2439,44 @@ static void test_mixer(void)
 }
 
 /* Niveaux par bande (bandmeter.h) : bonne bande, bonne valeur, son jamais touché. */
+/* Plateau grave réglé très bas : gain de sa mesure (passe-bas appliqué deux fois), deux octaves sous sa fréquence, contre le
+ * calcul exact. L'arrondi des coefficients en simple précision le faussait de 0,4 dB à 88,2 kHz. */
+static void test_bands_low(void)
+{
+    static const double RATES[] = { 48000, 88200, 96000 }, F[] = { 20, 21.3, 25 };
+    double worst = 0;
+    int r, k, j;
+    for (r = 0; r < 3; r++)
+        for (k = 0; k < 3; k++) {
+            const double w0 = 2 * M_PI * F[k] / 4 / RATES[r], u = tan(w0 / 2) / tan(2 * w0);
+            const double want = -20 * log10((1 - u * u) * (1 - u * u) + 2 * u * u);   /* Butterworth, au carré */
+            const long warm = (long)RATES[r], len = (long)(20 * RATES[r] / F[k]);     /* 1 s, puis 5 périodes */
+            bm_coef_t c;
+            bm_state_t s;
+            double e[4] = { 0 }, ref = 0, d;
+            long n;
+            memset(&c, 0, sizeof c);
+            memset(&s, 0, sizeof s);
+            bm_design(&c, 0, BM_LP, RATES[r], F[k], M_SQRT1_2);
+            for (n = 0; n < warm + len; ) {
+                float x[BM_BLK];
+                const long end = n < warm ? warm : warm + len;
+                const int m = end - n < BM_BLK ? (int)(end - n) : BM_BLK;
+                if (n == warm)
+                    memset(e, 0, sizeof e);
+                for (j = 0; j < m; j++) {
+                    x[j] = (float)(0.25 * sin(w0 * (double)(n + j)));
+                    ref += n >= warm ? (double)x[j] * x[j] : 0.0;
+                }
+                bm_run4(&c, &s, x, m, e);
+                n += m;
+            }
+            d = 10 * log10(e[0] / ref) - want;
+            worst = fabs(d) > fabs(worst) ? d : worst;
+        }
+    check(fabs(worst) < 0.2, "plateau grave à 20 Hz : niveau lu, 48 à 96 kHz (écart, dB)", worst);
+}
+
 static void test_bands(void)
 {
     enum { L = 48000, HALF = L / 2 };
@@ -2561,6 +2599,7 @@ int main(void)
     test_clicks();
     test_mixer();
     test_bands();
+    test_bands_low();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);
     return failures ? 1 : 0;
 }

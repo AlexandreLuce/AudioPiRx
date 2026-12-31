@@ -29,6 +29,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Claquement pendant un réglage** : tourner un égaliseur, le correcteur d'une source ou une fréquence de coupure des voies pendant
   la lecture, ou rappeler un préréglage, ajoutait un petit claquement au son. Les fréquences de coupure glissent maintenant vers
   leur nouvelle valeur, en une fraction de seconde, au lieu de sauter.
+- **Niveau par bande** : pour un plateau grave réglé vers 20 Hz, le niveau affiché était faux de 0,4 dB au pire (1,3 dB à 192 kHz).
 - **Télécommande infrarouge 1.1.4** : un fichier de réglages abîmé l'empêchait de démarrer.
 - **Synthé analogique 1.0.1** : un message ou un fichier de réglages abîmé pouvait le rendre sourd à la console et au clavier jusqu'à son
   redémarrage, ou l'empêcher de démarrer ; le message « réglages non enregistrés » s'efface dès qu'un enregistrement réussit.
