@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "6b70c865a504f4c2dfe17c461b3affbd1a8f9f9a",
+ "commit": "61cd52d9170535614bbfe8d49157935e74ea58a5",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -69,6 +69,17 @@
   "tr808/tr808.h": "51e01b545bccbbb7145babe7c27a0b32ad9009da7330d2a3b4fe55d0ee6ef862",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
-  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
- }
+  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d",
+  "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
+  "sampler/kit.py": "4ce6441a49ed0b82bc7e3d00e17ba72b3b297521bd4d23445fc5ced90bfa7324",
+  "sampler/main.py": "e548d3500890b1075ec2fecf617d443e9449733f586d0db1c1b18d12df44d05c",
+  "sampler/page.html": "df8f00f142f0ed2c44c87386dbe97323d9da6e67f98d2786644399289c522771",
+  "sampler/panneau.css": "9373cac4a01151c2f414006f4a08bb978703cd548eb958235093ce0c81d1480a",
+  "sampler/panneau.js": "d83f2ba380df90ff011abacf8cf41c511b3b816bad9965b1e2348b5f6abf1ac4",
+  "sampler/plugin.json": "eca196fed08c097d62ba38818cf1fe6fc198d6a0ac34dd957d11f2b373c5401c",
+  "sampler/sampler.h": "d7159d9a7963bf2c37a41be3aaf0900e850301099a5047088e87a4edabf1c2ed"
+ },
+ "non_approuves": [
+  "sampler"
+ ]
 }

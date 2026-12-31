@@ -30,6 +30,8 @@
 #include "../plugins/tb303/tb303.h"
 #define TR8_NO_FILE
 #include "../plugins/tr808/tr808.h"
+#define SMP_NO_FILE
+#include "../plugins/sampler/sampler.h"
 
 #define FS 48000.0
 #define LATE 78                                      /* retard du limiteur à 48 kHz, trames */
@@ -850,8 +852,8 @@ static void test_synth(void)
     int i, k, r;
     printf("\nInstruments des plugins\n");
     {   /* somme des instruments : au bit près, un seul inchangé, aucun : rien */
-        static double a[64], b2[64], b3[64];
-        double *b[INS_N] = { a, b2, b3 };
+        static double a[64], b2[64], b3[64], b4[64];
+        double *b[INS_N] = { a, b2, b3, b4 };
         int on[INS_N] = { 0 }, ok = 1;
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
         check(ins_sum(b, on, 64) == NULL, "instruments muets : rien à ajouter", 0);
@@ -866,6 +868,11 @@ static void test_synth(void)
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0;
         check(ok, "trois instruments : additionnés", 0);
+        for (i = 0; i < 64; i++) { a[i] = i / 128.0; b4[i] = -i / 2048.0; }
+        on[INS_SAMPLER] = 1;
+        ok = ins_sum(b, on, 64) == a;
+        for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0 - i / 2048.0;
+        check(ok, "quatre instruments : additionnés", 0);
     }
     {   /* basse acid : relevé, silence sans plugin */
         static tb3_t t;
@@ -886,6 +893,16 @@ static void test_synth(void)
         check(!tr8_render(&t, o, 256) && o[0] == 7 && o[255] == 7, "boîte à rythmes sans plugin : muette, tampon intact", 0);
         snprintf(js, sizeof js, TR8_JSON, TR8_JSON_ARGS(&t));
         check(!strcmp(js, "[0,-1.000,0,0,0]"), "boîte à rythmes : relevé au repos", 0);
+    }
+    {   /* sampler : relevé, silence sans plugin */
+        static smp_t t;
+        static double o[256];
+        char js[96];
+        smp_init(&t, 48000);
+        for (i = 0; i < 256; i++) o[i] = 7;
+        check(!smp_render(&t, o, 256) && o[0] == 7 && o[255] == 7, "sampler sans plugin : muet, tampon intact", 0);
+        snprintf(js, sizeof js, SMP_JSON, SMP_JSON_ARGS(&t));
+        check(!strcmp(js, "[0,-1.000,0,0,0,0]"), "sampler : relevé au repos", 0);
     }
     for (i = 0; i < L; i++)
         y[i] = 0.25 * sin(2 * M_PI * 440 * i / FS);

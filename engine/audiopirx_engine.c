@@ -45,14 +45,15 @@
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin,
  *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid et boîte à rythmes 808
  *   (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de même, avec leur séquenceur, compté en trames ; les instruments sont
- *   additionnés (ins_sum).
+ *   additionnés (ins_sum). Sampler (plugins/sampler/sampler.h) : de même ; ses sons et ses séquences, trop longs à lire dans la
+ *   boucle audio, sont lus et vérifiés par un second fil, sans priorité temps réel, créé avant elle et qui dort le reste du temps.
  *   Relevé des niveaux, « proto » : version du bloc attendue de chacun (MAGIC de son .h) ; un plugin d'une autre version le dit.
  * - Niveau de chaque bande des égaliseurs (bandmeter.h), pour les bargraphes de la console : mesuré seulement tant
  *   qu'une page le demande (/run/audiopirx-web/bands, touché chaque seconde), dans une zone, sans toucher au son.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
  *   et le son de la zone 1 après les égaliseurs dans le flux audio commun (/run/audiopirx/audio).
  *
- * Compilation : gcc -O2 -Wall -o audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+ * Compilation : gcc -O2 -Wall -o audiopirx-engine engine/audiopirx_engine.c -pthread -lasound -lm
  */
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
@@ -81,6 +82,7 @@
 #include "eq.h"
 #include "mix.h"
 #include "reserve.h"
+#include "sampler_reader.h"
 #include "sdnotify.h"
 #include "../plugins/synth/synth.h"
 #include "../plugins/tb303/tb303.h"
@@ -1354,6 +1356,7 @@ static void mixer_json(char *o, size_t len, const eqp_t *p, const mixz_t *m)
 static int ins_on[INS_N];                            /* instruments : ils sonnent (relevé des niveaux) */
 static tb3_t tb3;                                    /* basse acid ; ici pour son relevé : elle sonne, pas en cours */
 static tr8_t tr8;                                    /* boîte à rythmes ; de même */
+static smp_t smp;                                    /* sampler ; de même, et sa banque */
 
 static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, mixz_t *mg,
                         const outcfg_t *oc, unsigned rate,
@@ -1419,12 +1422,12 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u,\"sampler\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
-        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), TR8_JSON_ARGS(&tr8), SYN_MAGIC, TB3_MAGIC, TR8_MAGIC, eqs, bands, in0, out0, dacl);
+        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), TR8_JSON_ARGS(&tr8), SMP_JSON_ARGS(&smp), SYN_MAGIC, TB3_MAGIC, TR8_MAGIC, SMP_MAGIC, eqs, bands, in0, out0, dacl);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(LEVEL_FILE, buf, n);
     memset(st->in, 0, sizeof st->in);
@@ -1506,6 +1509,7 @@ int main(int argc, char **argv)
     watch_t wd = { 0 }, we = { 0 };
     sirwatch_t wsir = { 0 }, wchp = { 0 };
     syn_t syn;
+    static smp_reader_t smr;                         /* sampler : son fil de lecture, seul à ouvrir ses fichiers de sons */
     double *ins[INS_N], *insbuf;                     /* instruments : leur période, commune aux zones ; leur somme */
     stats_t st;
     bus_t bus;
@@ -1592,6 +1596,7 @@ int main(int argc, char **argv)
     syn_init(&syn, rate);
     tb3_init(&tb3, rate);
     tr8_init(&tr8, rate);
+    smp_init(&smp, rate);
     outb = calloc(period * ntot, sizeof(int32_t));
     mainb = NXO ? calloc(period * nch, sizeof(int32_t)) : outb;
     scratch = calloc(period * 32, sizeof(int32_t));
@@ -1642,6 +1647,8 @@ int main(int argc, char **argv)
         if (mlockall(MCL_CURRENT) != 0 || (fut && mlockall(MCL_FUTURE | MCL_ONFAULT) != 0))
             logmsg("Mémoire non verrouillée (%s) : à-coups possibles si le Pi manque de mémoire", strerror(errno));
     }
+    if ((i = smp_start(&smr, &smp, SMP_DIR)) != 0)       /* sans priorité temps réel ; en échec : sampler muet, le moteur continue */
+        logmsg("Sampler indisponible : son fil de lecture n'a pas pu être créé (%s)", strerror(i));
 
     while (running) {
         int64_t t;
@@ -1796,9 +1803,11 @@ int main(int argc, char **argv)
         syn_poll(&syn, SYN_FILE, now_ns);
         tb3_poll(&tb3, TB3_FILE, now_ns);
         tr8_poll(&tr8, TR8_FILE, now_ns);
+        smp_follow(&smr, now_ns);
         ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)period);
         ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)period);
         ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)period);
+        ins_on[INS_SAMPLER] = smp_render(&smp, ins[INS_SAMPLER], (int)period);
         insbuf = ins_sum(ins, ins_on, (int)period);
         own = 0;
         if (t - t_bands >= BANDS_MS) {
@@ -1981,6 +1990,7 @@ int main(int argc, char **argv)
     }
     snd_pcm_drop(dac);
     snd_pcm_close(dac);
+    smp_end(&smr);
     dsp_free(&d);
     for (z = 0; z < NZ; z++) {                 /* tout est rendu : les essais sous AddressSanitizer voient les fuites */
         eq_free(&eqp[z]);

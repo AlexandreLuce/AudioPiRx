@@ -4,16 +4,16 @@ Le « DAC » est une sortie ALSA « file » qui verse le son dans un tube vers u
 le son entre par les anneaux des sources lues directement (VBAN, Sendspin), écrits ici comme le font les lecteurs.
 Vérifie : DAC absent au démarrage puis apparu (le moteur l'ouvre seul), chien de garde systemd (READY=1, WATCHDOG=1),
 sortie au bit près (compteur retrouvé tel quel, relevé « bitperfect »), mixage A+B (+C si le module snd-aloop est
-chargé), trois lecteurs Sendspin mélangés sur A, B et C, changement de source, arrêt propre ; puis le chien de garde de la source VBAN.
+chargé), trois lecteurs Sendspin mélangés sur A, B et C, changement de source, sampler, arrêt propre ; puis le chien de garde de la source VBAN.
 
-    gcc -O2 -o /tmp/audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+    gcc -O2 -o /tmp/audiopirx-engine engine/audiopirx_engine.c -pthread -lasound -lm
     gcc -O2 -pthread -o /tmp/audiopirx-vban vban/audiopirx_vban.c -lasound -lm
     python3 tests/test_engine.py /tmp/audiopirx-engine /tmp/audiopirx-vban
 
 Il faut pouvoir écrire dans /run/audiopirx-web, /run/audiopirx-vban, /run/audiopirx-sendspin (et 2, 3) et /run/audiopirx
 (créés par sudo sinon).
 """
-import json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
+import json, math, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "engine"))
@@ -23,7 +23,7 @@ ENGINE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/audiopirx-engine"
 VBAN = sys.argv[2] if len(sys.argv) > 2 else "/tmp/audiopirx-vban"
 RATE, FB = 48000, 8                                   # S32_LE stéréo : 8 octets par trame
 RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx-sendspin2",
-           "/run/audiopirx-sendspin3", "/run/audiopirx")
+           "/run/audiopirx-sendspin3", "/run/audiopirx", "/run/audiopixx-plugin-sampler")
 TMP = tempfile.mkdtemp(prefix="audiopirx-engine-")
 OUT = os.path.join(TMP, "out.raw")
 OUT2 = os.path.join(TMP, "out2.raw")                   # carte supplémentaire (voies 3 et 4 de la matrice)
@@ -654,6 +654,67 @@ try:
     check(isinstance(m1, list) and m1[5] > -30 and max(m1[:5] + m1[6:]) <= -119 and wet > 0.05,
           f"mixage : sirène au fader fermé, départ avant lui, seul le retour du délai s'entend ({m1}, crête {wet:.3f})")
     check(mute == 0 and gate == 1, f"mixage : source A et sirène coupées alors qu'elles sonnent, silence exact (crête {mute})")
+
+    # Sampler (plugins/sampler/sampler.h) : absent, présent et muet, seize voix, banque rendue, plugin disparu
+    SMP, BANK_ID = "/run/audiopixx-plugin-sampler/", 77
+
+    def put_file(name, data):
+        with open(SMP + name + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(SMP + name + ".tmp", SMP + name)
+
+    def sampler():
+        return level().get("sampler")
+    w.EQSTORE.set(w.eq_clean({}))
+    settings(zone1_source="vban", zone1_eq=1)
+    settle()
+    away, run0, tasks = sampler(), longest_count_run(tail(1.5)[0]), len(os.listdir(f"/proc/{eng.pid}/task"))
+    note = [struct.pack("<h", round(8000 * math.sin(2 * math.pi * i / 100))) for i in range(100)]
+    pcm = bytes(4) + b"".join(note) * 480 + bytes(6)
+    head = struct.pack("<4I", 0x31424D53, BANK_ID, len(pcm) // 2, 1) + struct.pack("<3I", 2, 48000, 0) + bytes(12 * 127)
+    put_file("bank", head + struct.pack("<I", zlib.crc32(pcm, zlib.crc32(head))) + pcm)
+    song = struct.pack("<5I", 0x31534D53, 5, 9, 384, 0) + struct.pack("<6I2f", 0, 0, 0, 0, 1, 0, 100, 0) * 64 + bytes(8 * 512)
+    put_file("song", song + struct.pack("<I", zlib.crc32(song)))
+    voice, halt = {"seq": 0, "bank": BANK_ID, "hits": []}, threading.Event()
+
+    def beat():                                        # comme le plugin : le même fichier, réécrit en place
+        with open(SMP + "voice", "wb", buffering=0) as f:
+            while not halt.wait(0.05):
+                voice["seq"] += 1
+                h = voice["hits"]
+                d = struct.pack("<IIqqIIIIIII16I2f", 0x31504D53, voice["seq"], time.monotonic_ns(), 0, 0, 0, 9, 0, 5, voice["bank"], len(h),
+                                *(h[-16:] + [0] * 16)[:16], 120, -20)
+                os.pwrite(f.fileno(), d + struct.pack("<I", zlib.crc32(d)), 0)
+    player = threading.Thread(target=beat, daemon=True)
+    player.start()
+    time.sleep(1.5)
+    ready, run1 = sampler(), longest_count_run(tail(0.8)[0])
+    check(tasks >= 2 and away and away[0] == 0 and away[5] == 0 and level()["proto"].get("sampler") == 0x31504D53 and run0 >= 500,
+          f"sampler absent : source au bit près sur {run0} trames d'affilée, relevé au repos ({away}, {tasks} fils)")
+    check(ready and ready[0] == 0 and ready[5] == BANK_ID and run1 >= 500,
+          f"sampler présent et muet : banque prise, source au bit près sur {run1} trames d'affilée ({ready})")
+    fa.pause = True
+    time.sleep(1)
+    before = level()["dac"]["xrun"]
+    voice["hits"] = [i | 127 << 8 for i in range(16)]
+    time.sleep(1.5)
+    full, loud, load = sampler(), top(0.5), level().get("load")
+    voice["bank"] = 0
+    time.sleep(1)
+    none, quiet = sampler(), top(0.3)
+    check(full and full[0] == 16 and 0.3 < loud < 0.5 and level()["dac"]["xrun"] == before,
+          f"sampler : seize voix ({full}, crête {loud:.2f}, charge {load} %), aucune coupure")
+    check(none and none[0] == 0 and none[5] == 0 and quiet == 0, f"sampler : banque rendue, silence exact ({none})")
+    voice["bank"] = BANK_ID
+    time.sleep(1)
+    voice["hits"] = voice["hits"] + [i | 127 << 8 for i in range(16)]
+    time.sleep(0.5)
+    back = sampler()
+    halt.set()
+    player.join()
+    os.unlink(SMP + "voice")
+    time.sleep(2)
+    check(back and back[5] == BANK_ID and top(0.3) == 0 and back[0] == 16 and sampler()[0] == 0, f"sampler : la même banque reprise, puis plugin disparu : silence ({back})")
 
     # Arrêt propre
     eng.send_signal(signal.SIGTERM)

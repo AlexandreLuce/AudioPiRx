@@ -21,11 +21,17 @@ jobs:
         continue-on-error: true
         run: sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" && sudo modprobe snd-aloop && cat /proc/asound/cards
       - name: Moteur audio
-        run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -o audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+        run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -o audiopirx-engine engine/audiopirx_engine.c -pthread -lasound -lm
       - name: Source VBAN
         run: gcc -O2 -Wall -Wextra -Wno-unused-parameter -Werror -pthread -o audiopirx-vban vban/audiopirx_vban.c -lasound -lm
       - name: Tests du traitement du son et de la latence
         run: gcc -O3 -fno-math-errno -Wall -Wextra -Werror -o test_dsp engine/test_dsp.c -lm && ./test_dsp
+      - name: Fil de lecture du sampler (sans priorité, sans signaux, tout rendu ; mémoire et accès croisés vérifiés)
+        run: |
+          s="-Wall -Wextra -Werror engine/test_sampler_reader.c -pthread -lm"
+          gcc -O2 -o "$RUNNER_TEMP/sr" $s && sudo "$RUNNER_TEMP/sr"
+          gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -o "$RUNNER_TEMP/sr_a" $s && "$RUNNER_TEMP/sr_a"
+          gcc -O1 -g -fsanitize=thread -o "$RUNNER_TEMP/sr_t" $s && "$RUNNER_TEMP/sr_t"
       - name: Aide des programmes
         run: ./audiopirx-engine -h && ./audiopirx-vban -h
       - name: Page web
@@ -77,7 +83,7 @@ jobs:
       - name: Compilation avec AddressSanitizer et UBSan
         run: |
           S="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined"
-          gcc $S -Wall -Wextra -Wno-unused-parameter -Werror -o eng-asan engine/audiopirx_engine.c -lasound -lm
+          gcc $S -Wall -Wextra -Wno-unused-parameter -Werror -o eng-asan engine/audiopirx_engine.c -pthread -lasound -lm
           gcc $S -Wall -Wextra -Wno-unused-parameter -Werror -pthread -o vban-asan vban/audiopirx_vban.c -lasound -lm
           gcc $S -fno-math-errno -Wall -Wextra -Werror -o test_dsp-asan engine/test_dsp.c -lm
       - name: Tests du traitement du son sous sanitizers

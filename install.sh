@@ -48,7 +48,7 @@ if [ "$(uname -m)" = armv7l ] && grep -qw neon /proc/cpuinfo && grep -qw vfpv4 /
 elif echo 'int main(void){return 0;}' | gcc -mcpu=native -x c -o /dev/null - 2>/dev/null; then
     CPU_FLAGS="$CPU_FLAGS -mcpu=native"
 fi
-gcc -Wall $CPU_FLAGS -o /tmp/audiopirx-engine engine/audiopirx_engine.c -lasound -lm
+gcc -Wall $CPU_FLAGS -o /tmp/audiopirx-engine engine/audiopirx_engine.c -pthread -lasound -lm
 gcc -Wall $CPU_FLAGS -pthread -o /tmp/audiopirx-vban vban/audiopirx_vban.c -lasound -lm
 install -m 755 /tmp/audiopirx-engine /usr/local/bin/audiopirx-engine
 install -m 755 /tmp/audiopirx-vban /usr/local/bin/audiopirx-vban
