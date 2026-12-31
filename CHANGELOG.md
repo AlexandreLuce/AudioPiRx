@@ -11,6 +11,12 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Pages des plugins, mot de passe** : les erreurs sont comptées par visiteur ; un visiteur qui se trompait bloquait cette façon de
   se connecter pour tous. Demande le kit des plugins 1.7.2.
 - **Mot de passe changé** : l'ancien est refusé aussitôt par l'en-tête « Basic » ; il marchait encore une minute.
+- **Source trop en avance** (VBAN, Sendspin) : une fois sa réserve ramenée à la bonne taille, le moteur continuait à retirer des
+  trames pendant quelques secondes, et la réserve devenait trop courte.
+- **Mise à jour d'un plugin** : si elle échoue (carte SD pleine), la version d'avant est remise et relancée ; le plugin était perdu.
+- **Plugins** : leur accès à la page n'est plus refusé par moments quand plusieurs plugins la consultent à la fois.
+- **Sources** : deux sources mises en marche ou arrêtées au même instant sont bien enregistrées toutes les deux.
+- **VBAN** : l'état de la source s'affiche aussi quand le nom du flux contient un accent ou un guillemet.
 
 ## 0.4.2 — 2026-12-31
 

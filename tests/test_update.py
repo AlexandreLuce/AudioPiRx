@@ -126,6 +126,28 @@ def install():
 
 good = make_tar(b"archive-jointe")
 
+# 0. Vérification du jour et bouton « Vérifier » à la fois : aucun fichier provisoire partagé
+bad = []
+
+
+def hammer(k):
+    for i in range(60):
+        try:
+            u._write(os.path.join(TMP, "essai"), str(k) * 5000)
+        except FileNotFoundError as e:                  # fichier provisoire renommé par un autre fil
+            bad.append(repr(e))
+        except PermissionError:                         # Windows seul : cible en cours de remplacement
+            pass
+
+
+ts = [threading.Thread(target=hammer, args=(k,)) for k in range(4)]
+for t in ts:
+    t.start()
+for t in ts:
+    t.join()
+txt = open(os.path.join(TMP, "essai")).read()
+check(not bad and len(txt) == 5000 and len(set(txt)) == 1, f"écritures à la fois : fichier entier, aucune perdue ({len(bad)} erreur(s))")
+
 # 1. Archive jointe, empreinte bonne
 publish(good)
 j = install()

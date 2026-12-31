@@ -442,6 +442,12 @@ try:
     check({k: v for k, v in exp2.items() if k != "exported"} == {k: v for k, v in exp.items() if k != "exported"},
           "nouvelle sauvegarde identique à la première")
 
+    # ------------------------------------------------ requêtes mal formées : une réponse, jamais une connexion coupée
+    codes = [req("POST", "/api/zones", raw=b"[" * 60000, cookie=ck)[0], req("POST", "/api/source", {"id": [], "enabled": 1}, cookie=ck)[0],
+             req("POST", "/api/zones", raw=b'{"zone1_volume_db": 1' + b"0" * 400 + b"}", cookie=ck)[0],
+             req("POST", "/api/backup/factory", raw=b"[" * 60000, cookie=ck)[0]]
+    check(codes == [400, 500, 200, 400], f"requêtes mal formées (imbrication, mauvais type, nombre démesuré) : réponse claire ({codes})")
+
     # ------------------------------------------------ plugins hors catalogue : examen, paquets refusés, interdiction
     def zipped(manifest):
         bio = io.BytesIO()
