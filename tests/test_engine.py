@@ -383,6 +383,14 @@ try:
     time.sleep(1)
     check((level().get("zones") or [{}])[0].get("source") == "vban", "auto : une source qui n'est pas coupée est toujours prise")
 
+    # Source A muette, B seule joue : le vumètre de la zone (master de la console) suit le son mélangé
+    settings(zone1_source="bluetooth", zone1_mix_source="sendspin", zone1_mix2_source="none")
+    time.sleep(1.5)
+    z1 = (level().get("zones") or [{}])[0]
+    lv = [c[0] for c in z1.get("in") or [[-120.0]]]
+    check((z1.get("source"), z1.get("mix")) == ("", "sendspin") and min(lv) > -120,
+          f"source A muette, B seule : vumètre de la zone en marche ({lv} dB)")
+
     # Trois lecteurs Sendspin (trois lecteurs de Music Assistant) mélangés dans la zone : A, B et C, somme exacte
     S2, S3 = 7000, 11000
     f2, f3 = Feeder("/run/audiopirx-sendspin2/audio", "const", S2), Feeder("/run/audiopirx-sendspin3/audio", "const", S3)

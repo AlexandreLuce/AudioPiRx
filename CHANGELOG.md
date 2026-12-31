@@ -6,6 +6,13 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+## 0.4.2 — 2026-12-31
+
+### Corrections
+
+- **Vumètre master d'une zone** : il restait à zéro quand la source A se taisait et que seule la source B ou C jouait. Le son,
+  lui, passait bien.
+
 ## 0.4.1 — 2026-12-31
 
 ### Nouveautés
