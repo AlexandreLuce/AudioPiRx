@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "836a125f8b96b80ff6913131bf69fea3b9b81441+modifié",
+ "commit": "e896e7aed7a9da48d062bfcbaadecb1b47b4907b+modifié",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -61,10 +61,10 @@
   "tb303/plugin.json": "8f361726071f3c083164afb3677866e9e7bbfcb6ed20f87810df459506eaf1be",
   "tb303/tb303.h": "a01e52c023e0203b2f343c409f4d6961881c9265c4b0ae34411429af00d962a6",
   "tr808/image.svg": "14feebef86399fa83d0a5f15eb9de1a0c8764f8596276efbc3a06423e9ad6ee7",
-  "tr808/main.py": "320b2d6f85bf3f0cabd2d824e3b667e9231417e8af868e099e4bec88b5ce9791",
+  "tr808/main.py": "a0712403f091dd0ac57296403aa2cee66efe8933f49c1cf0dcc05b77fe3b8672",
   "tr808/page.html": "109f45bde6a46716e0a81ba867223d2e0c3f489847ebd2fe86b0dc0b4ff1f738",
   "tr808/panneau.css": "c6b5b43aa826984e1d3bd700e9916d57fec48fa6d5fb795680e31b7ac5bb59ea",
-  "tr808/panneau.js": "4e607f09fbe04cffd13450c1e1d41d5f9955a67aa6e151c8a1565b9a0088bbd7",
+  "tr808/panneau.js": "857f15d498b748bfe3268852207fb49fee73b795c61c2f75bf460eb1af8e054d",
   "tr808/plugin.json": "f3cc8fca8f1f6b402d5da5a9a2e03c512c40d804ab3afc7269a6fc4c6e2f7f15",
   "tr808/tr808.h": "810232799fcb8dff9ab91921d93cdaeb6c518a207a59683970f224e1a8a00e54",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
