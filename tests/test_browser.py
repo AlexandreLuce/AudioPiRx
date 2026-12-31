@@ -171,7 +171,7 @@ KEYS = """() => {                              // élément qui a le focus clavi
     || [...el.querySelectorAll(".fcap")].some(shadow);
   return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
 }"""
-CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "synth": "synCard", "tb303": "tbCard", "tr808": "t8Card", "delay": "dlyCard", "echo": "fxCard",
+CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "synth": "synCard", "tb303": "tbCard", "tr808": "t8Card", "sampler": "smpCard", "delay": "dlyCard", "echo": "fxCard",
          "mixer": "mxrCard"}
 
 
@@ -274,14 +274,14 @@ def equalisers(page, eq, width):
 def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
-    sent, siren, chip = [], [], []
+    sent, siren, chip, gone = [], [], [], set()
     with open(P("run", "eq"), "w", encoding="utf-8") as f:         # traitements en service, comme avec leurs plugins en marche
         f.write("MIX_ON=1\nFLT_ON=1\nDLY_ON=1\nFX_ON=1\nSIR_ON=1\n")
     LEVEL["zones"][0]["mixer"] = [-12.0, -20.0, -120.0, -120.0, -120.0, -18.0, -120.0, -30.0]
     pre = {"preset": 1, **{f"p{i}": f"Essai {i}" for i in range(1, 6)}}
     snd = {f"s{i}": f"{n}|wave={i % 6},pitch={200 * i},slide={5 * i - 20},seq={i - 1},rate=14,len={150 * i},hold=40"
            for i, n in enumerate(("Pièce", "Saut", "Laser", "Explosion", "Bonus", "Victoire", "Alarme", "Mon son 8"), 1)}
-    page.route("**/api/console", lambda r: r.fulfill(json={k: {"status": {"data": {**pre, **(snd if k == "siren" else {})}}} for k in CARDS}))
+    page.route("**/api/console", lambda r: r.fulfill(json={k: {"status": {"data": {**pre, **(snd if k == "siren" else {})}}} for k in CARDS if k not in gone}))
 
     def on_siren(route):
         b = route.request.post_data_json
@@ -311,6 +311,16 @@ def console(page, errs, width):
             t8["run"] = t8sent[-1].get("run", t8["run"])
         route.fulfill(json=t8 if route.request.method == "GET" else {})
     page.route("**/api/tr808", on_t8)
+    smp = {"t": time.time(), "rev": 1, "v": {"tempo": 90, "swing": 58, "level": -12, "quant": 24, "bars": 2, "keep": 0}, "prog": 1, "names": [f"Séquence {i}" for i in range(1, 17)],
+           "sel": 0, "run": 0, "rec": False, "hit": [0] * 17, "undo": False, "seq": None, "wave": [90 - i // 2 for i in range(160)], "engine": "ok", "hint": "", "kbd": "MPK mini 2",
+           "kbd_on": True, "own": True, "cc": {"pvol": 70}, "learn": None, "last": "", "pads": [[i % 4, 80, 0, 0, 0, 0, 0, -1] for i in range(64)],
+           "events": [[0, 0, 110, 24], [96, 1, 100, 24], [144, 0, 60, 24]], "sounds": [["Grosse caisse", 24000], ["Caisse claire", 12000], ["Charleston fermé", 4800], ["Cymbale", 48000]]}
+    ssent, sgets = [], []
+
+    def on_smp(route):
+        (sgets if route.request.method == "GET" else ssent).append(route.request.post_data_json if route.request.method != "GET" else 1)
+        route.fulfill(json={**smp, "t": time.time()} if route.request.method == "GET" else {})
+    page.route("**/api/sampler", on_smp)
 
     def on_eq(route):                                              # relevé des réglages : le son choisi y est, comme sur le Pi
         if route.request.method != "GET":                          # réglage du son changé dans la page : c'est lui qui compte
@@ -366,6 +376,24 @@ def console(page, errs, width):
     if SHOTS:
         page.locator("#t8Card").screenshot(path=os.path.join(SHOTS, f"{width}-tr808.png"))
     check({"run": 1} in t8sent and {"row": [0, "bd", 0x1115]} in t8sent, f"boîte à rythmes ({width} px) : départ et pas envoyés au plugin ({t8sent[-3:]})")
+    page.locator("#smpCard .mp-go").click()                         # sampler : départ, pad frappé puis relâché, frappe posée dans la grille
+    page.locator('#smpCard [data-pad="2"]').click()
+    page.locator('#smpCard [data-c="15,4"]').click()
+    page.wait_for_timeout(500)
+    if SHOTS:
+        page.locator("#smpCard").screenshot(path=os.path.join(SHOTS, f"{width}-sampler.png"))
+    hits = [c["hit"] for c in ssent if "hit" in c]
+    check({"run": 1} in ssent and [h[0] for h in hits] == [2, 2] and hits[0][1] >= 40 and hits[1][1] == 0 and any(c.get("cell", [])[:2] == [0, 4] for c in ssent),
+          f"sampler ({width} px) : départ, frappe, relâchement et case envoyés au plugin ({ssent[-6:]})")
+    gone.add("sampler")                                            # plugin arrêté : carte absente, plus rien de demandé pour elle
+    page.wait_for_selector("#smpCard", state="hidden", timeout=8000)
+    page.wait_for_timeout(300)
+    sgets.clear()
+    page.wait_for_timeout(1500)
+    quiet = not sgets
+    gone.clear()
+    page.wait_for_selector("#smpCard", state="visible", timeout=8000)
+    check(quiet, f"sampler arrêté ({width} px) : carte absente, aucune requête pour elle ({len(sgets)})")
     if width != 1280:
         return
     a = page.evaluate(A11Y, "#tab-mix")
