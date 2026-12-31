@@ -177,7 +177,7 @@ EQ.update(w.eq_clean({}))
 # ------------------------------------------------------------------ surface MIDI
 M = load("midi")
 M.load_map()
-miss = [f for f, d in M.FUNCS.items() if d.get("key") and not M.is_zone(d["key"]) and not f.startswith(("syn_", "tb_", "tr_")) and d["key"] not in w.EQ]
+miss = [f for f, d in M.FUNCS.items() if d.get("key") and not M.is_zone(d["key"]) and not f.startswith(("syn_", "tb_", "tr_", "smp_")) and d["key"] not in w.EQ]
 lim = [f for f, d in M.FUNCS.items() if d.get("key") in w.EQ and d["kind"] == "knob"
        and (d["lo"], d["hi"]) != tuple(float(x) for x in w.EQ[d["key"]][1:3])]
 check(not miss and not lim and all(f in M.SHORT for f in M.FUNCS), f"MIDI : {len(M.FUNCS)} fonctions, réglages connus de la page, mêmes bornes"
@@ -191,6 +191,10 @@ check(syn and all(v == Y.PARAMS.get(k, ())[:2] for k, v in syn.items()), f"MIDI 
 Y = load("tr808")
 syn = {f[3:]: (d["lo"], d["hi"]) for f, d in M.FUNCS.items() if f.startswith("tr_") and d["kind"] == "knob"}
 check(syn and all(v == Y.PARAMS.get(k, ())[:2] for k, v in syn.items()), f"MIDI : {len(syn)} boutons pour la boîte à rythmes, mêmes bornes que son plugin")
+sys.path.insert(0, os.path.join(ROOT, "plugins", "sampler"))               # son module kit
+Y = load("sampler")
+syn = {f[4:]: (d["lo"], d["hi"]) for f, d in M.FUNCS.items() if f.startswith("smp_") and d["kind"] == "knob"}
+check(syn and all(v == tuple({**Y.PARAMS, **Y.CTRL}.get(k, ())[:2]) for k, v in syn.items()), f"MIDI : {len(syn)} boutons pour le sampler, mêmes bornes que son plugin")
 slow = [M.to_value(M.FUNCS["sir_rate"], x / 100) for x in range(101)]
 check(slow[0] == 0.05 and slow[-1] == 40 and slow == sorted(slow) and len(set(slow)) > 85,
       f"MIDI : vitesse de la sirène progressive de 0,05 à 40 Hz ({len(set(slow))} valeurs sur 101 positions)")

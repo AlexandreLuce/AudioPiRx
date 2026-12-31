@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "af1253aac8caaa187055152abdf99616f7574dd2",
+ "commit": "ff6336cdd2f910c4c620a98fe957c96fd22c34a7",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -30,9 +30,9 @@
   "ir/plugin.json": "1105c82e1af0f7e77a5d1a1e604f5c0bb0f11c5616866b045bdca311963930c8",
   "midi/distance.py": "caacbe3b336eec5c55457135c5eb6181180f02053f1fec13a6d1b2e5a6482705",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/main.py": "a6395b1e857cc6cabd1efc1025617f142ab20fe86745bb8d42d9cbc4f0aa0601",
-  "midi/page.html": "72f4ba356c7f84a69ceb9a6acb70a9f97468a4a919c2f1fba4212302b1e9d004",
-  "midi/plugin.json": "641f286a6db65bdc19c12d14a65693c2cbb94a3a9b2978f30cb90b6e5c9d7efa",
+  "midi/main.py": "8a02e9cd844a15604d433becd4a9c65118112069dae81d6e0a281c408a2c59d8",
+  "midi/page.html": "a3147cc83ea8417a09701074b18ce9a4ab23f9d5562129a12bc1419553a78a8c",
+  "midi/plugin.json": "95b113c7a128459018ed3898df67e861d0807d21affddda4b9449cfc029cef1b",
   "midi/profiles.py": "49c97c462919aa233f92199b42f74b3b7259d390fb8ad7f12b14e30ef3f53f9c",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
   "mixer/main.py": "42ac2198469a9438cfd531e54dd033dd199e6173f9e98f5b030d842a26876222",
@@ -73,7 +73,7 @@
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d",
   "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
   "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
-  "sampler/main.py": "03203bfc1859ddce2ad7b6abe2a7b139105cad69426201690601f85526594026",
+  "sampler/main.py": "c0212216125be5b4f11e322803536291f9d28fa769ff8d2a6e2f1adcedb64ba2",
   "sampler/page.html": "df8f00f142f0ed2c44c87386dbe97323d9da6e67f98d2786644399289c522771",
   "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
   "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
@@ -81,6 +81,7 @@
   "sampler/sampler.h": "f8bc5e703982fd9ddede156d6be4fc8e811bab7b038e6d270641440776c5b1e2"
  },
  "non_approuves": [
+  "midi",
   "sampler"
  ]
 }
