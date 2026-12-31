@@ -13,6 +13,7 @@
  * - mélange des sources A, B, C d'une zone et correcteur graves / médiums / aigus de chacune ;
  * - mixage (mixer.h) : bypass au bit près, chaque départ vers son seul effet, retours, coupures, avant ou après le fader,
  *   place des filtres, silence exact, passage aux effets en série sans clic, réglages extrêmes ;
+ * - réglages changés pendant la lecture (égaliseurs, correcteur, fréquences des voies) : pas de claquement ;
  * - latence (reserve.h) : VBAN direct simulé (paquets de 256 trames, gigue, horloges à ±300 ppm) : réserve tenue à
  *   10 ms sans manque ; à-coups du réseau : la réserve grandit, puis redescend au minimum.
  */
@@ -1442,6 +1443,171 @@ static void test_mix(void)
     check(same && !memcmp(a, ref, sizeof a), "correcteur remis à plat : de nouveau intact au bit près (périodes)", (double)p);
 }
 
+/* ------------------------------------------------------------------ Réglages changés pendant la lecture */
+
+#define KL 48000
+#define KP 100                                        /* période : KL / 2 en est un multiple */
+static int32_t kb[2 * KL];
+
+/* Le réglage change à la trame KL / 2, à quatre endroits de l'onde (ph, en tours) : le claquement en dépend ; pire des quatre. */
+#define KPH 4
+
+static void click_tone(double f, double ph)          /* sinus à -20 dBFS sur les deux voies ; phase ph à la trame KL / 2 */
+{
+    int i;
+    for (i = 0; i < KL; i++)
+        kb[2 * i] = kb[2 * i + 1] = (int32_t)lrint(0.1 * 2147483648.0 * sin(2 * M_PI * (f * (i - KL / 2) / FS + ph)));
+}
+
+/* Crête (dBFS) au-dessus de 4 kHz de la voie ch de x (nch voies) après la trame KL / 2, où le réglage change : ce qu'on entend
+ * d'un claquement, le son lui-même étant plus bas (passe-haut du 8e ordre). */
+static double click_db(const int32_t *x, int nch, int ch)
+{
+    static const double Q[4] = { 0.50979558, 0.60134489, 0.89997622, 2.56291545 };
+    dsp_bq_t s[4];
+    dsp_coef_t c[4];
+    double pk = 1e-12, v;
+    int i, j;
+    memset(s, 0, sizeof s);
+    for (j = 0; j < 4; j++)
+        c[j] = dsp_design(SEC_HP, FS, 4000.0, Q[j]);
+    for (i = 0; i < KL; i++) {
+        for (v = x[i * nch + ch] / 2147483648.0, j = 0; j < 4; j++)
+            v = dsp_biquad(&c[j], &s[j], v);
+        if (i >= KL / 2)
+            pk = fmax(pk, fabs(v));
+    }
+    return 20 * log10(pk);
+}
+
+static double click_eq(const eq_t *a, const eq_t *b, double f)
+{
+    double v = -240;
+    eqp_t p;
+    int i, k;
+    for (k = 0; k < KPH; k++) {
+        click_tone(f, k / (2.0 * KPH));
+        eq_init(&p, FS, a);
+        for (i = 0; i < KL; i += KP) {
+            if (i == KL / 2)
+                eq_set(&p, b);
+            eq_process(&p, kb + 2 * i, KP);
+        }
+        eq_free(&p);
+        v = fmax(v, click_db(kb, 2, 0));
+    }
+    return v;
+}
+
+static double click_mix(double g0, double g1, double f)
+{
+    double ta[MIX_NS][TONE_NB] = { { g0, g0, g0 } }, tb[MIX_NS][TONE_NB] = { { g1, g1, g1 } }, tg[MIX_NS] = { 1.0, 0.0, 0.0 };
+    double v = -240;
+    mixz_t m;
+    int i, k;
+    for (k = 0; k < KPH; k++) {
+        click_tone(f, k / (2.0 * KPH));
+        mix_init(&m, FS);
+        for (i = 0; i < KL; i += KP)
+            mix_run(&m, kb + 2 * i, NULL, NULL, KP, tg, i < KL / 2 ? ta : tb, mix_coef(KP, FS));
+        v = fmax(v, click_db(kb, 2, 0));
+    }
+    return v;
+}
+
+/* Deux voies d'une coupure f0, qui passe à f1 : pire des deux. *flat : plus grand écart (dB) de la crête de leur somme, période du
+ * son par période ; *end : écart au filtre qui aurait toujours été à f1, à la fin (dBFS) ; *ok : ni fondu, ni glissement en cours. */
+static double click_ways(int slope, double f0, double f1, double f, double *flat, double *end, int *ok)
+{
+    static int32_t out[2 * KL], ref[2 * KL];
+    const int per = (int)(FS / f);
+    double v = -240;
+    dsp_cfg_t c;
+    dsp_t d;
+    int i, j, k;
+    dsp_cfg_default(&c, 2);
+    c.slope = slope;
+    for (*flat = *end = 0, *ok = 1, k = 0; k < KPH; k++) {
+        click_tone(f, k / (2.0 * KPH));
+        bands(&c, SRC_L, 0, &f1, 1);
+        dsp_init(&d, FS, &c);
+        dsp_process(&d, kb, ref, KL);
+        dsp_free(&d);
+        bands(&c, SRC_L, 0, &f0, 1);
+        dsp_init(&d, FS, &c);
+        for (i = 0; i < KL; i += KP) {
+            if (i == KL / 2) {
+                bands(&c, SRC_L, 0, &f1, 1);
+                dsp_set(&d, &c);
+            }
+            dsp_process(&d, kb + 2 * i, out + 2 * i, KP);
+            *ok &= d.fade == 1.0;
+        }
+        *ok &= !d.gliding;
+        dsp_free(&d);
+        for (i = KL / 4; i + per <= KL; i += per) {
+            double m = 0;
+            for (j = i; j < i + per; j++)
+                m = fmax(m, fabs(((double)out[2 * j] + out[2 * j + 1]) / 2147483648.0));
+            *flat = fmax(*flat, fabs(20 * log10(m / 0.1)));
+        }
+        for (i = 2 * (KL - 4800); i < 2 * KL; i++)
+            *end = fmax(*end, fabs(((double)out[i] - ref[i]) / 2147483648.0));
+        v = fmax(v, fmax(click_db(out, 2, 0), click_db(out, 2, 1)));
+    }
+    *end = 20 * log10(*end + 1e-12);
+    return v;
+}
+
+static void click_check(double v, double max, const char *what) { check(v < max, what, v); }
+
+static void test_clicks(void)
+{
+    static const double W[4][2] = { { 500, 2000 }, { 2000, 500 }, { 80, 120 }, { 3000, 300 } };
+    static const int S[3] = { 12, 24, 48 };
+    eq_t a, b;
+    double v, flat, end;
+    char what[120];
+    int i, s, ok;
+    printf("\nRéglages changés pendant la lecture (son à -20 dBFS, crête au-dessus de 4 kHz)\n");
+    eq_default(&a);
+    a.geq_on = 1;
+    b = a;
+    for (i = 0; i < EQ_NG; i++) {
+        a.geq[i] = -12;
+        b.geq[i] = 12;
+    }
+    click_check(click_eq(&a, &b, 100), -60, "10 bandes, de -12 à +12 dB, 100 Hz (dBFS)");
+    click_check(click_eq(&a, &b, 1000), -40, "  1 kHz");
+    for (i = 0; i < EQ_NG; i++)
+        a.geq[i] = 0;
+    click_check(click_eq(&a, &b, 100), -60, "  bandes neutres qui repartent, 0 à +12 dB, 100 Hz");
+    click_check(click_eq(&b, &a, 100), -60, "  +12 dB à 0, 100 Hz");
+    eq_default(&a);
+    a.eq_on = 1;
+    b = a;
+    for (i = 0; i < EQ_NB; i++) {
+        a.b[i].gain = -12;
+        b.b[i].gain = 12;
+        b.b[i].freq = fmin(a.b[i].freq * 3, 15000);
+    }
+    click_check(click_eq(&a, &b, 100), -60, "paramétrique, gains et fréquences ensemble, 100 Hz");
+    click_check(click_eq(&a, &b, 1000), -40, "  1 kHz");
+    click_check(click_mix(-12, 12, 100), -60, "correcteur d'une source, de -12 à +12 dB, 100 Hz");
+    click_check(click_mix(-12, 12, 1000), -45, "  1 kHz");
+    click_check(click_mix(0, 12, 100), -60, "  à plat (son intact), puis +12 dB, 100 Hz");
+    for (s = 0; s < 3; s++)
+        for (i = 0; i < 4; i++) {
+            v = click_ways(S[s], W[i][0], W[i][1], 100, &flat, &end, &ok);
+            snprintf(what, sizeof what, "LR%d, coupure de %.0f à %.0f Hz, 100 Hz", S[s] / 6, W[i][0], W[i][1]);
+            check(ok && v < -80, what, v);
+            v = click_ways(S[s], W[i][0], W[i][1], 1000, &flat, &end, &ok);
+            check(ok && v < -65, "  1 kHz", v);
+            check(flat < (S[s] == 48 ? 1.0 : 0.5), "  somme des deux voies tenue pendant le glissement, écart (dB)", flat);
+            check(end < -150, "  ensuite : comme une coupure réglée ainsi depuis le début (dBFS)", end);
+        }
+}
+
 /* ------------------------------------------------------------------ Mixage : départs et retours d'effets (mixer.h) */
 
 #define XN 96000                                     /* 2 s à 48 kHz : un nombre entier de périodes de 256 trames */
@@ -2092,6 +2258,7 @@ int main(void)
     test_quant();
     test_latency();
     test_mix();
+    test_clicks();
     test_mixer();
     test_bands();
     printf("\n%s : %d échec(s)\n", failures ? "ÉCHEC" : "Tout est bon", failures);

@@ -8,6 +8,9 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ### Corrections
 
+- **Claquement pendant un réglage** : tourner un égaliseur, le correcteur d'une source ou une fréquence de coupure des voies pendant
+  la lecture, ou rappeler un préréglage, ajoutait un petit claquement au son. Les fréquences de coupure glissent maintenant vers
+  leur nouvelle valeur (moins de 0,1 s) au lieu de sauter.
 - **Pages des plugins, mot de passe** : les erreurs sont comptées par visiteur ; un visiteur qui se trompait bloquait cette façon de
   se connecter pour tous. Demande le kit des plugins 1.7.2.
 - **Mot de passe changé** : l'ancien est refusé aussitôt par l'en-tête « Basic » ; il marchait encore une minute.

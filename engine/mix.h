@@ -106,6 +106,7 @@ static inline void tone_run(const dsp_coef_t *c, dsp_bq_t *s, double *x, int n)
     const double b0 = c->b0, b1 = c->b1, b2 = c->b2, a1 = c->a1, a2 = c->a2;
     double z1 = s->z1, z2 = s->z2;
     int i;
+    dsp_seen(&s->x1, &s->x2, x, n);
     for (i = 0; i < n; i++) {
         const double u = x[i], y = b0 * u + z1;
         z1 = b1 * u - a1 * y + z2;
@@ -114,6 +115,7 @@ static inline void tone_run(const dsp_coef_t *c, dsp_bq_t *s, double *x, int n)
     }
     s->z1 = z1;
     s->z2 = z2;
+    dsp_seen(&s->y1, &s->y2, x, n);
 }
 
 /* Correcteurs : un pas vers la valeur visée (bornée à ±12 dB), coefficients recalculés s'ils ont bougé. */
@@ -128,6 +130,8 @@ static inline void tone_glide(mixz_t *m, int s, const double *tdb, double k)
         v = b->db + (t - b->db) * k;
         b->db = fabs(v - t) < 0.01 ? t : v;
         b->c = tone_design(j, m->fs, b->db);
+        dsp_adapt(&b->c, &b->s[0]);
+        dsp_adapt(&b->c, &b->s[1]);
     }
 }
 
@@ -190,6 +194,13 @@ static inline int mix_run_mx(mixz_t *m, int32_t *a, const int32_t *b, const int3
         }
     }
     if (!b && !c && g0[0] == 1.0 && g1[0] == 1.0 && flat && f0[0] == 1.0 && f1[0] == 1.0) {
+        const int e = n < 2 ? (int)n : 2;
+        for (s = 0; s < 2; s++) {                     /* fin de la période : le correcteur qui repart suit ce son */
+            for (i = 0; i < e; i++)
+                x[s][i] = a[2 * (n - e + i) + s];
+            for (j = 0; j < TONE_NB; j++)
+                dsp_through(&m->t[0][j].s[s], x[s], e);
+        }
         if (tap) {
             double pk = 0.0;
             for (i = 0; i < n; i++) {
@@ -224,6 +235,9 @@ static inline int mix_run_mx(mixz_t *m, int32_t *a, const int32_t *b, const int3
                 if (on[s][j]) {
                     tone_run(&m->t[s][j].c, &m->t[s][j].s[0], x[0], len);
                     tone_run(&m->t[s][j].c, &m->t[s][j].s[1], x[1], len);
+                } else {
+                    dsp_through(&m->t[s][j].s[0], x[0], len);
+                    dsp_through(&m->t[s][j].s[1], x[1], len);
                 }
             if (tap) {                                /* source seule, avant son fader */
                 double *o = tap + 2 * n * s + off, pk = 0.0;
