@@ -271,20 +271,32 @@ signalé à l'autre, et chaque projet modifie son propre dépôt. Les plugins et
 À chaque travail du cœur terminé ici : chercher le même défaut dans AudioPiTx et prévenir la session qui tient son cœur ;
 de même, reprendre ici ce qu'elle annonce d'utile.
 
-**Signalé à AudioPiTx** (2026-12-31, réponse attendue) :
-- limiteur : son gain reste bloqué à -0,017 dB après une première crête ; la condition qui manque est dans `engine/limiter.h` ;
-- fichier provisoire du Wi-Fi partagé par deux demandes simultanées (corrigé ici : 811d741).
+**Signalé à AudioPiTx** (2026-12-31) :
+- limiteur : son gain reste bloqué à -0,017 dB après une première crête ; la condition qui manque est dans `engine/limiter.h`.
+  Confirmé et corrigé sur sa branche `limiteur` (f0e2c58), pas encore dans son `main` ;
+- fichier provisoire du Wi-Fi partagé par deux demandes simultanées (corrigé ici : 811d741) : noté dans sa feuille de route.
 
-**À reprendre du chantier 43 d'AudioPiTx** (plan d'amélioration DSP), quand ses résultats seront là :
+**À reprendre du chantier 43 d'AudioPiTx** (plan d'amélioration DSP), quand ce sera dans son `main` et mesuré sur un Pi
+(aujourd'hui sur sa branche `limiteur`, f0e2c58, vérifié sur PC et par ses contrôles ARM) :
 - [ ] limiteur : détection des crêtes entre deux échantillons (True Peak, 4x ou 8x), conçue et mesurée chez AudioPiTx. Ici, jusqu'à
   quatre limiteurs (un par zone) : charge à mesurer sur le Pi 3 avant de la garder, déjà 48 % d'un cœur à 48 kHz et 98 % à
-  96 kHz quand tout est en service dans les quatre zones ;
+  96 kHz quand tout est en service dans les quatre zones. Annoncé sur PC, son fort : 1,4 fois l'ancien limiteur à 96 kHz, 2,2 fois
+  à 48 kHz ; calcul sauté loin du plafond ; retard de 78 trames au lieu de 62 à 48 kHz ;
 - [ ] limiteur : facteur de crête, signaux complexes, distorsion en conditions réelles ;
-- [ ] filtres : balayage fin, pôles et zéros, stabilité des cascades, par un calcul indépendant du moteur, appliqué aussi à ce
+- [ ] filtres : balayage fin, pôles et zéros, stabilité des cascades, par un calcul indépendant du moteur (son
+  `engine/test_filtres.c`, dont les fonctions de mesure sont à adapter), appliqué aussi à ce
   qui est propre à AudioPiRx (filtres de voies de `dsp.h`, correcteur par source de `mix.h`) ;
 - [ ] phase : réponse et retard de groupe de chaque filtre et des cascades, transitions.
 
 **À faire ici** :
+- [ ] claquement quand un filtre change de réglage pendant la lecture (piste d'AudioPiTx) : **corrigé et essayé, branche `claquement`**
+  (ca97154, 2026-12-31), reste à fusionner. Mémoire des filtres refaite (égaliseurs, correcteur par source, filtres de voies) et
+  fréquences de coupure qui glissent. Mesuré dans le moteur en marche sur le Pi 3 (96 kHz), 10 bandes de -12 à +12 dB, son de
+  100 Hz à -20 dBFS : crête de -69 dBFS au-dessus de 4 kHz au lieu de -31 ; à 1 kHz, -46 au lieu de -30. Coupures des voies : -83 au
+  pire au lieu de -33, vérifiées par `engine/test_dsp.c` seulement (PC et Pi). Charge : 6,9 % d'un cœur au lieu de 6,5 ;
+- [ ] essai « régime établi » (`tests/test_engine.py`) : encore un échec au hasard en CI le 2026-12-31 (partie sanitizers, réussi au
+  second passage), malgré la lecture par pas de 2,7 ms : cause à chercher ;
+- [ ] indicateurs de bandes (`bandmeter.h`, calcul en `float`) : écart dans les graves à mesurer, AudioPiTx en a trouvé un chez lui ;
 - [ ] essai du limiteur : après une crête dans un son qui continue, retour au bit près (son retardé) ; aujourd'hui, seul le
   retour au repos pendant un silence est vérifié (`engine/test_dsp.c`) ;
 - [ ] référence de charge à refaire avant d'ajouter du calcul au limiteur (voir « Mesure de charge en CI », chantier 1).
