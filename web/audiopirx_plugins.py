@@ -149,34 +149,35 @@ def ensure_token(m):
         return
     if not os.path.exists(path):
         write_atomic(path, f"AUDIOPIRX_API_TOKEN={secrets.token_hex(24)}\n", 0o600)
-    _TOKENS.clear()
+    _TOKENS_T[0] = -1e9                      # relu à la prochaine demande
 
 
 _TOKENS = {}                        # jeton -> (id du plugin, droits), relu au plus toutes les 10 s
-_TOKENS_T = [0.0]
+_TOKENS_T = [-1e9]
+_TOKENS_LOCK = threading.Lock()     # relu par une requête pendant qu'une autre le parcourt : erreur, demande sans réponse
 
 
 def token_lookup(tok):
     """(id, droits) du plugin à qui appartient ce jeton, ou None."""
-    if not tok or len(tok) > 100:
+    if not tok or len(tok) > 100 or not tok.isascii():
         return None
-    if not _TOKENS or time.time() - _TOKENS_T[0] > 10:
-        found = {}
-        for pid in installed_ids():
-            try:
-                m = manifest_cached(os.path.join(ROOT, pid))
-                with open(token_path(pid), encoding="utf-8") as f:
-                    t = f.read().strip().partition("=")[2]
-            except (OSError, ValueError):
-                continue
-            if m["api"] and t:
-                found[t] = (pid, tuple(m["api"]))
-        _TOKENS.clear()
-        _TOKENS.update(found)
-        _TOKENS_T[0] = time.time()
-    for t, v in _TOKENS.items():
-        if hmac.compare_digest(t, tok):
-            return v
+    with _TOKENS_LOCK:
+        now = time.monotonic()
+        if now - _TOKENS_T[0] > 10:
+            _TOKENS_T[0] = now              # avant la lecture : un jeton écrit pendant ce temps est relu ensuite
+            _TOKENS.clear()
+            for pid in installed_ids():
+                try:
+                    m = manifest_cached(os.path.join(ROOT, pid))
+                    with open(token_path(pid), encoding="utf-8") as f:
+                        t = f.read().strip().partition("=")[2]
+                except (OSError, ValueError):
+                    continue
+                if m["api"] and t:
+                    _TOKENS[t] = (pid, tuple(m["api"]))
+        for t, v in _TOKENS.items():
+            if hmac.compare_digest(t, tok):
+                return v
     return None
 
 
@@ -1085,6 +1086,19 @@ def _check_url(url):
         raise ValueError("adresse http:// ou https:// attendue")
 
 
+def _put_back(old, dest, unit):
+    """Mise à jour ratée après l'échange des dossiers : version d'avant remise, et relancée si elle tournait (unit)."""
+    shutil.rmtree(dest, ignore_errors=True)
+    os.rename(old, dest)
+    try:
+        write_unit(load_manifest(dest))
+    except (ValueError, OSError):           # son service d'avant est resté en place
+        pass
+    run("systemctl", "daemon-reload")
+    if unit:
+        run("systemctl", "restart", unit)
+
+
 def _install(kind, payload):
     os.makedirs(ROOT, exist_ok=True)
     stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
@@ -1116,11 +1130,17 @@ def _install(kind, payload):
             was_active = update and run("systemctl", "is-active", unit).strip() == "active"
             if was_active:
                 run("systemctl", "stop", unit)
+            old = os.path.join(stage, "old")
             if update:
-                os.rename(dest, os.path.join(stage, "old"))
-            os.rename(base, dest)
-            write_conf(m, merged_conf(m))
-            write_unit(m)
+                os.rename(dest, old)
+            try:
+                os.rename(base, dest)
+                write_conf(m, merged_conf(m))
+                write_unit(m)
+            except Exception:               # carte pleine… : la version d'avant reprend sa place et repart, au lieu d'un plugin arrêté
+                if update:
+                    _put_back(old, dest, unit if was_active else None)
+                raise
             run("systemctl", "daemon-reload")
             if was_active:
                 run("systemctl", "reset-failed", unit)

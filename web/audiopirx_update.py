@@ -24,7 +24,7 @@ Ligne de commande :
   audiopirx_update.py --install | --rollback travail du service audiopirx-update (root)
 Bibliothèque standard uniquement.
 """
-import glob, hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, urllib.error, urllib.parse
+import glob, hashlib, json, os, re, shutil, subprocess, sys, tarfile, tempfile, threading, time, urllib.error, urllib.parse
 import urllib.request
 
 REPO = os.environ.get("AUDIOPIRX_UPDATE_REPO", "AlexandreLuce/AudioPiRx")
@@ -149,7 +149,7 @@ def set_enabled(on):
 
 
 def _write(path, text, mode=None):
-    tmp = path + ".tmp"
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"     # vérification du jour et bouton « Vérifier » à la fois
     with open(tmp, "w", encoding="utf-8") as f:
         if mode is not None and hasattr(os, "fchmod"):
             os.fchmod(f.fileno(), mode)

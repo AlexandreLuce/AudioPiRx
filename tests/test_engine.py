@@ -68,7 +68,9 @@ with open(SINK, "w") as f:
 out = open({OUT!r}, "ab", buffering=0)
 src = open(0, "rb", buffering=0)       # sans tampon : celui des Python récents (128 Kio) viderait le tube d'un coup,
                                        # et le moteur avancerait par à-coups de 170 ms, ce qu'aucun DAC ne fait
-t0, n, step = time.monotonic(), 0, {RATE // 100 * FB}
+# Pas de 2,7 ms : lu par pas de 10 ms, comme la source d'essai écrit les siens, la réserve vue par le moteur changeait de 10 ms selon
+# lequel des deux se réveillait le premier, et le rattrapage d'horloge ne se calmait jamais (« régime établi » en échec, au hasard)
+t0, n, step = time.monotonic(), 0, 128 * {FB}
 while True:
     b = src.read(step)
     if not b:
@@ -486,6 +488,26 @@ try:
     else:
         print("info  retour à la réserve non vu dans la fenêtre (machine trop lente ?) : non vérifié", flush=True)
 
+    # Trop d'avance qui dure (120 ms, sous la limite de 8 périodes, rattrapée peu à peu), puis ramenée d'un coup
+    # à la réserve : sa moyenne aussi. Restée haute, elle faisait encore retirer des trames à une réserve déjà juste
+    def vban():
+        return next((x for x in level().get("sources", []) if x.get("name") == "vban"), {})
+    settle()
+    v0 = vban()
+    fa.burst = RATE * 12 // 100
+    time.sleep(2.5)
+    v1 = vban()
+    fa.burst = RATE // 10
+    time.sleep(0.5)
+    v2 = vban()
+    print(f"info  trop d'avance : {[(v.get('over'), v.get('corr'), v.get('under'), v.get('fill_ms')) for v in (v0, v1, v2)]} "
+          "(retours, rattrapages, manques, réserve en ms)", flush=True)
+    if v1.get("over") == v0.get("over") and v2.get("over", 0) == v1.get("over", 0) + 1 and v2.get("under") == v0.get("under"):
+        check(v2["fill_ms"] <= v2["reserve_ms"] + 10, f"réserve ramenée d'un coup, sa moyenne aussi ({v2['fill_ms']} ms pour "
+              f"{v2['reserve_ms']} ms visées, {v1['fill_ms']} avant)")
+    else:
+        print("info  retour à la réserve non isolé (machine chargée ?) : non vérifié", flush=True)
+
     # Source qui reprend après un silence : rien de perdu au début (2 ms de fondu), que le moteur l'ait gardée ouverte
     # (moins de 1,5 s) ou fermée puis rouverte
     for hush, what in ((1.2, "source gardée"), (2.0, "source rouverte")):
@@ -638,7 +660,7 @@ finally:
 
 # ------------------------------------------------ source VBAN : chien de garde
 MSGS.clear()
-vb = subprocess.Popen([VBAN, "-p", str(20000 + os.getpid() % 20000), "-s", "Stream1", "-l", "20", "-r", str(RATE),
+vb = subprocess.Popen([VBAN, "-p", str(20000 + os.getpid() % 20000), "-l", "20", "-r", str(RATE),
                        "-B", os.path.join(TMP, "vban-ring"), "-D", "null"],
                       env={**os.environ, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"},
                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -646,6 +668,21 @@ try:
     time.sleep(2.5)
     check(vb.poll() is None, "source VBAN en marche, sans paquet")
     check(bool(got("READY=1")) and len(got("WATCHDOG=1")) >= 2, "source VBAN : READY=1 puis WATCHDOG=1")
+    pkt = b"VBAN" + bytes([3, 63, 1, 1]) + b'St\xe9r"eo'.ljust(16, b"\0") + struct.pack("<I", 1) + bytes(64 * 4)   # nom codé par Windows
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.sendto(pkt, ("127.0.0.1", 20000 + os.getpid() % 20000))
+    seen = None
+    for _ in range(30):
+        try:
+            with open("/run/audiopirx-vban/status.json", encoding="utf-8") as f:
+                st = json.load(f)
+            seen = st.get("seen") if st.get("pid") == vb.pid else None
+        except (OSError, ValueError) as e:
+            seen = repr(e)
+        if seen == "St?r?eo":
+            break
+        time.sleep(0.1)
+    check(seen == "St?r?eo", f"source VBAN : flux au nom accentué ou avec un guillemet, état lisible ({seen!r})")
 finally:
     vb.terminate()
     try:
