@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "e896e7aed7a9da48d062bfcbaadecb1b47b4907b+modifié",
+ "commit": "883d92deb551b528b5a59d1d4c76462ac11b8e22+modifié",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
