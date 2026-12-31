@@ -2459,7 +2459,7 @@ static void test_bands_low(void)
             memset(&s, 0, sizeof s);
             bm_design(&c, 0, BM_LP, RATES[r], F[k], M_SQRT1_2);
             for (n = 0; n < warm + len; ) {
-                float x[BM_BLK];
+                float x[BM_BLK] = { 0 };
                 const long end = n < warm ? warm : warm + len;
                 const int m = end - n < BM_BLK ? (int)(end - n) : BM_BLK;
                 if (n == warm)
