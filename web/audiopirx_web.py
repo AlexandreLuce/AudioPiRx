@@ -21,7 +21,7 @@ Réglages en cours dans /run/audiopirx-web (lus par le moteur en 10 ms) ; enregi
 2 s après le dernier changement, forcés sur la carte SD (fsync) avec une copie .bak : tourner un bouton n'use pas la
 carte SD et une coupure de courant ne laisse pas de réglage vide.
 """
-import base64, glob, hashlib, io, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
+import base64, glob, hashlib, io, ipaddress, json, math, os, platform, re, shutil, signal, socket, socketserver, subprocess, sys
 import threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -883,6 +883,19 @@ class H(BaseHTTPRequestHandler):
                 return v.strip()
         return ""
 
+    def client_key(self):
+        """Adresse comptée pour la limite des essais de mot de passe. Les pages des plugins le vérifient par 127.0.0.1, en donnant
+        l'adresse de leur visiteur : sans cela, un visiteur qui se trompe bloquait ces pages pour tous. Venu du réseau, cet
+        en-tête est ignoré."""
+        addr = self.client_address[0]
+        via = self.headers.get("X-AudioPiRx-Client")
+        if via and addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            try:
+                return auth.VIA_PLUGIN + str(ipaddress.ip_address(via.strip()))
+            except ValueError:
+                pass
+        return addr
+
     def auth_ok(self):
         m = auth.mode()
         if m == "open":
@@ -894,10 +907,10 @@ class H(BaseHTTPRequestHandler):
         h = self.headers.get("Authorization", "")
         if not h.startswith("Basic "):      # scripts (Home Assistant…) : même mot de passe, mêmes limites
             return False
-        key, now = hashlib.sha256(h.encode()).hexdigest(), time.monotonic()
+        key, now = hashlib.sha256((auth.stamp() + h).encode()).hexdigest(), time.monotonic()
         if now - self._BASIC.get(key, -1e9) < 60:
             return True
-        ip = self.client_address[0]
+        ip = self.client_key()
         if auth.wait_for(ip):
             return False
         try:

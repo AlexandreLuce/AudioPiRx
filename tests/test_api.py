@@ -319,6 +319,25 @@ try:
     code, _, _ = req("GET", "/api/status", headers=basic("faux"))
     check(code == 401, "Basic avec un faux mot de passe : refusé")
 
+    # ------------------------------------------------ page d'un plugin : essais comptés par visiteur
+    def visitor(ip, pw):
+        return req("GET", "/api/auth", headers={**basic(pw), "X-AudioPiRx-Host": f"127.0.0.1:{PORT}", "X-AudioPiRx-Client": ip})[0]
+    codes = [visitor("192.0.2.7", f"faux{i}") for i in range(5)]
+    check(codes == [401] * 5 and visitor("192.0.2.7", "motdepasse1 ") == 401, "page d'un plugin : un visiteur se trompe cinq fois")
+    check(visitor("192.0.2.8", "motdepasse1") == 200, "page d'un plugin : un autre visiteur n'est pas bloqué")
+    code, _, _ = req("GET", "/api/status", headers={"Authorization": "Basic " + base64.b64encode(b"autre:motdepasse1").decode()})
+    check(code == 200, "page elle-même : pas bloquée non plus")
+    code = req("GET", "/api/auth", headers={"Authorization": "Basic " + base64.b64encode(b"x:motdepasse1").decode(),
+                                            "X-AudioPiRx-Host": f"127.0.0.1:{PORT}", "X-AudioPiRx-Client": "192.0.2.7"})[0]
+    check(code == 401, "page d'un plugin : ce visiteur-là attend, même avec le bon mot de passe")
+    prog = ("import types, audiopirx_web as w\n"
+            "for a in ('192.0.2.9', '127.0.0.1'):\n"
+            "    print(w.H.client_key(types.SimpleNamespace(client_address=(a, 1), headers={'X-AudioPiRx-Client': '192.0.2.10'})))\n")
+    r = subprocess.run([sys.executable, "-c", prog], env=dict(ENV, PYTHONPATH=os.path.join(ROOT, "web")), capture_output=True, text=True,
+                       timeout=30)
+    check(r.stdout.split("\n")[:2] == ["192.0.2.9", "plugin 192.0.2.10"],
+          f"adresse du visiteur : crue d'un plugin du Pi, jamais du réseau ({r.stdout!r} {r.stderr[-200:]})")
+
     # ------------------------------------------------ POST : chaque adresse, refusée sans en-tête, sans session, jeton faux
     POSTS = [("/api/dsp", {"zone1_volume_db": -6}), ("/api/zones", {"zone1_volume_db": -6}),
              ("/api/eq", {"geq_3": 2}), ("/api/siren", {"gate": 1}), ("/api/source", {"id": "vban", "enabled": 0}),
@@ -510,6 +529,8 @@ try:
     check(code == 200 and ck3.startswith("apx_session="), "mot de passe changé")
     code, _, _ = req("GET", "/api/status", cookie=ck)
     check(code == 401, "ancienne session fermée par le changement")
+    codes = [req("GET", "/api/status", headers=basic(pw))[0] for pw in ("motdepasse1", "nouveaumdp2")]
+    check(codes == [401, 200], f"Basic : ancien mot de passe refusé aussitôt, nouveau accepté ({codes})")
     code, _, _ = req("GET", "/api/status", cookie=ck3)
     check(code == 200, "nouvelle session valable")
     code, _, r = req("POST", "/api/logout", {}, cookie=ck3)

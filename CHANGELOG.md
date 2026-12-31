@@ -6,6 +6,12 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Corrections
+
+- **Pages des plugins, mot de passe** : les erreurs sont comptées par visiteur ; un visiteur qui se trompait bloquait cette façon de
+  se connecter pour tous. Demande le kit des plugins 1.7.2.
+- **Mot de passe changé** : l'ancien est refusé aussitôt par l'en-tête « Basic » ; il marchait encore une minute.
+
 ## 0.4.2 — 2026-12-31
 
 ### Corrections

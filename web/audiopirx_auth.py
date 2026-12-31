@@ -26,6 +26,8 @@ SCRYPT = {"n": 1 << 14, "r": 8, "p": 1}            # ≈ 0,1 s sur un Pi 3 ; 16 
 FAIL_FREE, FAIL_WAIT, FAIL_MAX = 5, 30, 900
 GLOBAL_PER_MIN, GLOBAL_WAIT = 30, 60
 
+VIA_PLUGIN = "plugin "                              # devant l'adresse donnée par la page d'un plugin : comptée à part
+
 _LOCK = threading.RLock()
 _ST = None
 _MT = None                                          # date du fichier lu : relu s'il change sous la page
@@ -117,6 +119,12 @@ def check_password(pw):
         return hmac.compare_digest(_digest(pw, salt, params), ref)
     except (ValueError, TypeError):
         return False
+
+
+def stamp():
+    """Change avec le mot de passe : une identification gardée en mémoire ne lui survit pas."""
+    with _LOCK:
+        return str(_load().get("hash", ""))
 
 
 def valid_new(pw):
