@@ -280,16 +280,28 @@ def level():
     return {}
 
 
-def settle(name="vban", secs=20):
-    """Attend que la réserve de la source soit centrée : ni rattrapage, ni manque, ni retour à la réserve pendant 2 s."""
-    end, last, since = time.monotonic() + secs, None, time.monotonic()
-    while time.monotonic() < end:
-        c = next(([x.get(k) for k in ("corr", "under", "over")] for x in level().get("sources", []) if x.get("name") == name), None)
-        if c != last:
+PERIOD = 1024                                         # période du moteur essayé (option -P)
+# Au pire, la source part avec une période et un pas d'écriture (10 ms) de trop dans sa réserve ; le moteur les retire une
+# trame par période au plus : 32 s ici. Avec 20 s d'attente, « régime établi » échouait une fois sur 72, le moteur ayant
+# presque fini. Plus 8 s de marge : la moyenne de la réserve (1 s) et les 2 s de calme.
+SETTLE_S = (PERIOD + RATE // 100) * PERIOD / RATE + 8
+
+
+def settle(name="vban", secs=SETTLE_S):
+    """Attend que la réserve de la source soit centrée : ni rattrapage, ni manque, ni retour à la réserve pendant 2 s.
+    Rend la main dès que c'est le cas ; faux si la source ne se calme pas à temps."""
+    t0, last, since = time.monotonic(), None, time.monotonic()
+    while time.monotonic() - t0 < secs:
+        x = next((x for x in level().get("sources", []) if x.get("name") == name), {})
+        c = [x.get(k) for k in ("corr", "under", "over")]
+        if None in c or c != last:                    # source absente du relevé : pas du calme
             last, since = c, time.monotonic()
         elif time.monotonic() - since >= 2:
+            print(f"info  {name} calme après {since - t0:.1f} s (rattrapages, manques, retours : {c})", flush=True)
             return True
         time.sleep(0.1)
+    print(f"info  {name} pas calmé en {secs:.0f} s (rattrapages, manques, retours : {last}, réserve {x.get('fill_ms')} ms)",
+          flush=True)
     return False
 
 
@@ -302,7 +314,7 @@ settings(zone1_source="vban")
 env = {**os.environ, "HOME": TMP, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000",
        "ALSA_CONFIG_PATH": f"{SYS_ALSA}:{ALSACONF}"}
 t_start = time.monotonic()
-eng = subprocess.Popen([ENGINE, "-d", "apxout", "-r", str(RATE), "-c", "2", "-x", "4096", "-P", "1024", "-t", "40",
+eng = subprocess.Popen([ENGINE, "-d", "apxout", "-r", str(RATE), "-c", "2", "-x", "4096", "-P", str(PERIOD), "-t", "40",
                         "-V", "40", "-a", "apxout2:2 apxabsente:2"], env=env, stdout=open(os.path.join(TMP, "engine.log"), "w"),
                        stderr=subprocess.STDOUT)
 try:
@@ -336,7 +348,8 @@ try:
     calm = settle()                                     # réserve centrée : le son passe intact, sans un seul glissement
     fr, _ = tail(1.5)
     run = longest_count_run(fr)
-    check(calm and run >= len(fr) - 2, f"régime établi : {run} trames d'affilée au bit près sur {len(fr)}, aucun rattrapage")
+    check(calm and run >= len(fr) - 2, f"régime établi : {run} trames d'affilée au bit près sur {len(fr)}, "
+          f"{'aucun rattrapage' if calm else 'rattrapages toujours en cours'}")
 
     # Cartes supplémentaires : voies 3 et 4 de la matrice sur la seconde carte (horloge différente : une trame de plus
     # ou de moins de loin en loin) ; la troisième, absente, ne gêne rien
