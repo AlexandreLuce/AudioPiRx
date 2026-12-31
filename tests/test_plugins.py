@@ -165,7 +165,7 @@ api("POST", "/api/eq", {"mix_a_dly": 60, "mix_c_mute": 1, "mix_echo_ret": -6, "m
 m.show(ap.eq())
 text, ok, data, kv = said[-1]
 check(text == "En service" and ok and data["bypass"] is False and (kv["Source A"], kv["Source B"], kv["Source C"]) == ("0 dB, délai 60 %", "0 dB", "coupée")
-      and kv["Sirène"] == "0 dB, écho 50 %, réverb 30 %" and kv["Retours"] == "écho −6 dB, réverb coupé", f"mixage : état publié voie par voie ({kv})")
+      and kv["Instruments"] == "0 dB, écho 50 %, réverb 30 %" and kv["Retours"] == "écho −6 dB, réverb coupé", f"mixage : état publié voie par voie ({kv})")
 m.reset(None)
 check(EQ["mix_bypass"] == 1 and all(EQ[k] == v for k, v in m.DEFAULT.items()), "mixage : réglages par défaut, en bypass")
 CALLS.clear()

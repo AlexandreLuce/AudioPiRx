@@ -1091,8 +1091,8 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div class="chead"><h2>Mixage<span class="byptag">BYPASS</span></h2>
         <div class="tools"><span class="b bmut" id="mxrSt"></span>
           <div class="hpre" data-plug="mixer" role="group" aria-label="Préréglages du mixage" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="mixer"></span>
-          <button class="rst" type="button" data-rst="mixer" title="Réglages par défaut : faders et retours à 0 dB, seule la sirène part vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : faders et retours à 0 dB, seule la sirène part vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
-          <button class="sw" type="button" role="switch" aria-checked="true" id="mxrByp" title="En bypass, les effets se suivent comme sans mixage : filtre, sirène, délai, écho, réverbération"><i></i>Bypass</button></div></div>
+          <button class="rst" type="button" data-rst="mixer" title="Réglages par défaut : faders et retours à 0 dB, seuls les instruments partent vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : faders et retours à 0 dB, seuls les instruments partent vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="mxrByp" title="En bypass, les effets se suivent comme sans mixage : filtre, instruments, délai, écho, réverbération"><i></i>Bypass</button></div></div>
       <div class="mxrow">
         <section aria-label="Voies et départs"><h4>VOIES ET DÉPARTS</h4><div class="mxg" id="mxrCh"></div></section>
         <section aria-label="Retours des effets"><h4>RETOURS DES EFFETS</h4><div class="mxg" id="mxrRet"></div></section>
@@ -3949,8 +3949,10 @@ const MXR_CH = [
   { id: "a", name: "Source A", of: "de la source A", c: "#2dd4bf" },
   { id: "b", name: "Source B", of: "de la source B", c: "#38bdf8" },
   { id: "c", name: "Source C", of: "de la source C", c: "#a3e635" },
-  { id: "sir", name: "Sirène", of: "de la sirène", c: "#fb7185" },
+  { id: "sir", name: "Instruments", of: "des instruments", c: "#fb7185" },
 ];
+// Plugins entendus par la voie des instruments (« sir » : le nom d'origine de ses réglages) : en ajouter un ici
+const MXR_INS = [() => EQV.sir_on, () => SYN.on, () => TBC.on, () => T8.on];
 const MXR_FX = [
   { id: "flt", name: "Filtre", to: "le filtre résonant", of: "du filtre résonant", c: "#f472b6", plug: "Filtre résonant" },
   { id: "dly", name: "Délai", to: "le délai", of: "du délai", c: "#fbbf24", plug: "Délai analogique" },
@@ -4006,7 +4008,7 @@ function mxrMeters(zs) {                   // le plus fort de toutes les zones o
 function mxrRouting() {                    // routage en service, en clair
   const pre = MXR_CH.filter(c => EQV[`mix_${c.id}_pre`]), out = [];
   out.push(pre.length === MXR_CH.length ? "Départs avant les faders" : pre.length ? `Départs avant le fader : ${pre.map(c => c.name.toLowerCase().replace(/ [abc]$/, x => x.toUpperCase())).join(", ")}` : "Départs après les faders");
-  if (EQV.mix_flt_pos) out.push(EQV.mix_flt_pos === 1 ? "filtre en série sur le son de la zone" : "filtre en série sur la sirène");
+  if (EQV.mix_flt_pos) out.push(EQV.mix_flt_pos === 1 ? "filtre en série sur le son de la zone" : "filtre en série sur les instruments");
   MXR_FX.forEach((a, i) => MXR_FX.slice(i + 1).forEach(b => { if (EQV[`mix_${a.id}_${b.id}`] && !(a.id === "flt" && EQV.mix_flt_pos)) out.push(`retour ${a.of} dans ${b.to}`); }));
   return out.join(" · ");
 }
@@ -4021,8 +4023,9 @@ function mxrRender() {
   if (!EQV.mix_on) return;
   const note = (el, txt) => { const n = el.querySelector(".mnote"); n.hidden = !txt; n.textContent = txt; };
   c.querySelectorAll("[data-mxr]").forEach(b => b.setAttribute("aria-pressed", !!EQV[b.dataset.mxr]));
-  $("#mst-sir").classList.toggle("off", !EQV.sir_on);
-  note($("#mst-sir"), EQV.sir_on ? "" : "plugin arrêté");
+  const heard = MXR_INS.some(f => f());
+  $("#mst-sir").classList.toggle("off", !heard);
+  note($("#mst-sir"), heard ? "" : "aucun plugin activé");
   for (const e of MXR_FX) {
     const el = $("#mst-" + e.id), led = el.querySelector(".led"), [has, run] = MXR_ST[e.id].slice(0, 2).map(f => !!f()), ser = e.id === "flt" && !!EQV.mix_flt_pos;
     el.classList.toggle("off", !run);
@@ -4032,7 +4035,7 @@ function mxrRender() {
     led.textContent = !has ? "—" : run ? "ON" : "BYP";
     led.title = !has ? `Plugin « ${e.plug} » arrêté` : run ? "En service ; un appui : bypass" : "En bypass, l'effet reste muet ; un appui : en service";
     led.setAttribute("aria-label", `Mise en service ${e.of}`);
-    note(el, ser ? (EQV.mix_flt_pos === 1 ? "en série sur la zone" : "en série sur la sirène") : "");
+    note(el, ser ? (EQV.mix_flt_pos === 1 ? "en série sur la zone" : "en série sur les instruments") : "");
     for (const ch of MXR_CH) keHost(`mix_${ch.id}_${e.id}`).classList.toggle("off", !run || ser);
   }
   $("#mxrInfo").textContent = mxrRouting();

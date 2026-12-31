@@ -446,6 +446,12 @@ def console(page, errs, width):
     check(info == "Départs avant le fader : source A · filtre en série sur le son de la zone · retour du délai dans la réverbération"
           and h == [True, True, False, False, False, True, False, True] and page.locator("#mst-flt .mnote").is_visible(),
           f"mixage : routage écrit en clair, vumètres des voies et des retours ({info} ; {h})")
+    notes = page.evaluate("""() => {
+      const all = [[EQV, "sir_on"], [SYN, "on"], [TBC, "on"], [T8, "on"]], was = all.map(([o, k]) => o[k]), out = [], n = $("#mst-sir .mnote");
+      for (let i = -1; i < all.length; i++) { all.forEach(([o, k], j) => { o[k] = i === j; }); mxrRender(); out.push(n.hidden ? "" : n.textContent); }
+      all.forEach(([o, k], j) => { o[k] = was[j]; }); mxrRender();
+      return [$("#mst-sir h3").textContent, ...out]; }""")
+    check(notes == ["Instruments", "aucun plugin activé", "", "", "", ""], f"mixage : voie des instruments, grisée si aucun de leurs plugins n'est activé ({notes})")
     if SHOTS:
         page.locator("#mxrCard").screenshot(path=os.path.join(SHOTS, "1280-mixage-service.png"))
     r = page.locator('[data-rst="mixer"]')

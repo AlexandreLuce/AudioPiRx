@@ -13,6 +13,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   clavier les transpose. Le son s'ajoute à celui du synthé, puis passe par le délai et l'écho. Moteur audio à mettre à jour.
 - **Surface de contrôle MIDI 2.8.0** : programme « TB-303 + TR-808 » pour l'Akai MPK mini mk2, appelé par le bouton « MPK » de la carte.
 - Un instrument dont la version ne va pas avec celle du moteur audio le dit dans son état, au lieu de rester muet sans explication.
+- **Mixage 1.0.1** : la voie « Sirène » s'appelle « Instruments » ; elle reçoit la sirène dub, les sons 8 bits, le synthé et les autres
+  plugins joués en direct. Réglages, préréglages et correspondances MIDI inchangés. **Surface de contrôle MIDI 2.9.1** : même nom.
 
 ### Corrections
 
