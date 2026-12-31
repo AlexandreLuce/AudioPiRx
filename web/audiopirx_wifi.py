@@ -625,6 +625,11 @@ def watchdog():
                 break
 
 
+def sans_secret(etat):
+    """État sans le mot de passe du point d'accès : jamais à l'écran ni dans un journal."""
+    return {k: {x: y for x, y in v.items() if x != "password"} if k == "ap" else v for k, v in etat.items()}
+
+
 if __name__ == "__main__":
     if "--init" in sys.argv:
         ensure_conf()
@@ -632,4 +637,4 @@ if __name__ == "__main__":
     elif "--watchdog" in sys.argv:
         watchdog()
     else:
-        print(json.dumps(status(), ensure_ascii=False, indent=1))
+        print(json.dumps(sans_secret(status()), ensure_ascii=False, indent=1))
