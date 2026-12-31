@@ -49,6 +49,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **12. Wiki de documentation** (fait : détail du README repris dans le wiki ; reste : câblage des DAC, mesure d'un système actif)
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
 - [x] **14. Raccordement à AP-Plugins**
+- [ ] **15. Améliorations communes avec AudioPiTx** (limiteur, validation des filtres, phase ; échange avec le cœur d'AudioPiTx)
 
 ---
 
@@ -261,3 +262,29 @@ jouent les zones :
 
 Fait : plugins et SDK déposés dans `plugins/` depuis AP-Plugins, avec leurs empreintes (`plugins/ap-plugins.json`) ;
 `tests/test_ap_plugins.py` signale un plugin modifié ici. Publié dans la 0.4.1.
+
+## 15. Améliorations communes avec AudioPiTx
+
+Ajouté le 2026-12-31. Les deux moteurs ont des traitements de même origine : ce qui est trouvé ou amélioré d'un côté est
+signalé à l'autre, et chaque projet modifie son propre dépôt. Les plugins et leur SDK restent dans AP-Plugins.
+
+À chaque travail du cœur terminé ici : chercher le même défaut dans AudioPiTx et prévenir la session qui tient son cœur ;
+de même, reprendre ici ce qu'elle annonce d'utile.
+
+**Signalé à AudioPiTx** (2026-12-31, réponse attendue) :
+- limiteur : son gain reste bloqué à -0,017 dB après une première crête ; la condition qui manque est dans `engine/limiter.h` ;
+- fichier provisoire du Wi-Fi partagé par deux demandes simultanées (corrigé ici : 811d741).
+
+**À reprendre du chantier 43 d'AudioPiTx** (plan d'amélioration DSP), quand ses résultats seront là :
+- [ ] limiteur : détection des crêtes entre deux échantillons (True Peak, 4x ou 8x), conçue et mesurée chez AudioPiTx. Ici, jusqu'à
+  quatre limiteurs (un par zone) : charge à mesurer sur le Pi 3 avant de la garder, déjà 48 % d'un cœur à 48 kHz et 98 % à
+  96 kHz quand tout est en service dans les quatre zones ;
+- [ ] limiteur : facteur de crête, signaux complexes, distorsion en conditions réelles ;
+- [ ] filtres : balayage fin, pôles et zéros, stabilité des cascades, par un calcul indépendant du moteur, appliqué aussi à ce
+  qui est propre à AudioPiRx (filtres de voies de `dsp.h`, correcteur par source de `mix.h`) ;
+- [ ] phase : réponse et retard de groupe de chaque filtre et des cascades, transitions.
+
+**À faire ici** :
+- [ ] essai du limiteur : après une crête dans un son qui continue, retour au bit près (son retardé) ; aujourd'hui, seul le
+  retour au repos pendant un silence est vérifié (`engine/test_dsp.c`) ;
+- [ ] référence de charge à refaire avant d'ajouter du calcul au limiteur (voir « Mesure de charge en CI », chantier 1).
