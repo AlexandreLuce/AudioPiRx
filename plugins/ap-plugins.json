@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "e2f719136e11c37f676f938d0ce780f671f9f239+modifié",
+ "commit": "dd370fa67613455ceafe0c4d55132764c0bb5ae9+modifié",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -39,7 +39,7 @@
   "peq/image.svg": "ed1fcf6cdbe41447c813b5c642531806804b9da8d081dc5c6ee8b55f0c0c7418",
   "peq/main.py": "db60fc5688d9744b50da4d31d6fe2ea84af7e4a176353caf93959e3481367315",
   "peq/plugin.json": "c8657692e35885457e2eb64901cac5ed4215508c4e9c15c534b21daa6809991a",
-  "sdk/audiopirx_plugin.py": "f56025d4d60263b66a1f372e04d40314d8098c5e74bdd875237c75476b9ab978",
+  "sdk/audiopirx_plugin.py": "12be7a001c9d36fd367eb9ef2481c0a4694f185f15d721457c8c1da6bdc8f29c",
   "signal-webhook/image.svg": "04743eafd94bf503e417ead652dbeb309437f81a2f16109c15a8d6e86b641c67",
   "signal-webhook/main.py": "171b76c1d8e55023a8c1e4a03d0926e0df8c616a6fa97aeb56951fe2c3435f72",
   "signal-webhook/plugin.json": "b6af5ed1fecad9cb9875371b0a18dd3b2c81b568bf2d4c1488dd3a11df355150",
@@ -66,7 +66,7 @@
   "tr808/panneau.css": "c6b5b43aa826984e1d3bd700e9916d57fec48fa6d5fb795680e31b7ac5bb59ea",
   "tr808/panneau.js": "857f15d498b748bfe3268852207fb49fee73b795c61c2f75bf460eb1af8e054d",
   "tr808/plugin.json": "f3cc8fca8f1f6b402d5da5a9a2e03c512c40d804ab3afc7269a6fc4c6e2f7f15",
-  "tr808/tr808.h": "810232799fcb8dff9ab91921d93cdaeb6c518a207a59683970f224e1a8a00e54",
+  "tr808/tr808.h": "51e01b545bccbbb7145babe7c27a0b32ad9009da7330d2a3b4fe55d0ee6ef862",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
