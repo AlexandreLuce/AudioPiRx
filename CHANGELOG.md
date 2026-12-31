@@ -14,6 +14,11 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Surface de contrôle MIDI 2.8.0** : programme « TB-303 + TR-808 » pour l'Akai MPK mini mk2, appelé par le bouton « MPK » de la carte.
 - Un instrument dont la version ne va pas avec celle du moteur audio le dit dans son état, au lieu de rester muet sans explication.
 
+### Corrections
+
+- **Synthé analogique 1.0.1** : un message ou un fichier de réglages abîmé pouvait le rendre sourd à la console et au clavier jusqu'à son
+  redémarrage, ou l'empêcher de démarrer ; le message « réglages non enregistrés » s'efface dès qu'un enregistrement réussit.
+
 ## 0.4.2 — 2026-12-31
 
 ### Corrections
