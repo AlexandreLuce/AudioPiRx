@@ -1141,7 +1141,7 @@ class H(BaseHTTPRequestHandler):
                 if body.get("gate") not in (0, 1):                      # True == 1, False == 0
                     return self.send(400, {"error": "gate : 0 ou 1"})
                 return self.send(200, SIREN.set(int(body["gate"]), body.get("mode", "hold")))
-            if self.path in plugins.INSTRUMENT_API:    # réglages, touches, motifs : voir command() dans plugins/ID/main.py
+            if self.path in plugins.INSTRUMENT_API:      # réglages, touches, motifs : voir command() dans plugins/ID/main.py
                 pid = plugins.INSTRUMENT_API[self.path]
                 if len(json.dumps(body)) > 3000:                        # un datagramme par commande
                     return self.send(400, {"error": "commande trop longue"})

@@ -6,6 +6,14 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Nouveautés
+
+- **Basse acid** (plugin) : une ligne de basse dans l'esprit de la TB-303, avec un séquenceur de 16 pas calculé par le moteur audio.
+  Seize motifs, huit sons, façade complète dans la console ; les motifs se choisissent aussi par changement de programme MIDI, et un
+  clavier les transpose. Le son s'ajoute à celui du synthé, puis passe par le délai et l'écho. Moteur audio à mettre à jour.
+- **Surface de contrôle MIDI 2.8.0** : programme « TB-303 + TR-808 » pour l'Akai MPK mini mk2, appelé par le bouton « MPK » de la carte.
+- Un instrument dont la version ne va pas avec celle du moteur audio le dit dans son état, au lieu de rester muet sans explication.
+
 ## 0.4.2 — 2026-12-31
 
 ### Corrections

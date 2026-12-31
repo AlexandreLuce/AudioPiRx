@@ -561,6 +561,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .chipact { display:flex; gap:10px; flex-wrap:wrap; } #chipSeq path { stroke-width:2; }
 /* délai analogique : son direct et répétitions selon le mélange */
 #synCard .hpre { --pc:#ffa24a; }
+#tbCard .hpre { --pc:#ff6a5c; }
 /* synthé, façade (css) : début */
 /* ---------- Synthé (plugin) : façade noire, joues de bois, boutons à jupe crantée (copie de plugins/synth/panneau.css) ---------- */
 .mg{--mgw:#f1ead9;--mgc:#ffa24a;container-type:inline-size;user-select:none;-webkit-user-select:none}
@@ -612,6 +613,67 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 @container (max-width:560px){.mg-case{padding:9px 8px 10px}.mg-face section{flex:1 1 100%;border-left:0;padding:10px 6px}.mg-face section:nth-child(3){--n:3!important}.mg-face section:nth-child(3) .mg-g{grid-auto-flow:column;grid-template-rows:auto auto}.mg-face section:nth-child(1){--n:4!important}.mg-face section:nth-child(5){--n:3!important}
   .mg-bar{gap:9px 12px}.mg-bed{padding:10px 6px 0;gap:4px}.mg-wh{width:34px}.mg-wh b{font-size:9px;overflow:visible}.mg-w{width:22px}.mg-kb{--w:calc(100%/8);overflow:hidden;height:128px}.mg-kb i[data-n="60"]~i{display:none}}
 /* synthé, façade (css) : fin */
+/* basse acid, façade (css) : début */
+/* ---------- Basse acid (plugin) : façade gris argent, boutons blancs, voyants rouges (copie de plugins/tb303/panneau.css) ---------- */
+.tb{--tbk:#26282b;--tbl:rgba(38,40,43,.34);--tbr:#e5231b;container-type:inline-size;user-select:none;-webkit-user-select:none;color:var(--tbk)}
+.tb-defs{position:absolute}
+.tb-case{padding:10px 14px 14px;border-radius:10px;border:1px solid #8b8f93;box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 #fff,inset 0 -3px 0 rgba(0,0,0,.18);
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.13) 0 1px,rgba(0,0,0,.018) 1px 3px,transparent 3px 4px),linear-gradient(180deg,#e4e5e6,#cfd1d3 55%,#bec1c4) #cfd1d3}
+.tb b{font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.03em;text-align:center;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tb button{font:inherit;color:inherit;cursor:pointer}
+.tb :focus-visible{outline:2px solid #0a63c9;outline-offset:2px}
+.tb-top{display:flex;align-items:center;gap:14px;padding:2px 2px 10px;border-bottom:2px solid var(--tbk)}
+.tb-id{display:flex;flex-direction:column;line-height:1.1}.tb-id strong{font:italic 800 23px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:-.01em;white-space:nowrap}.tb-id span{font:600 10.5px/1.3 system-ui,sans-serif;letter-spacing:.05em}
+.tb-lcd{flex:1;min-width:0;margin-left:auto;max-width:560px;display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:5px;background:linear-gradient(180deg,#120605,#240a08);box-shadow:inset 0 2px 6px #000,0 1px 0 rgba(255,255,255,.8);
+  font:600 13px/1.2 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:#ff7565;overflow:hidden;white-space:nowrap}
+.tb-lcd i{font-style:normal;font-size:18px;color:#ff5140;text-shadow:0 0 8px rgba(255,60,40,.6)}.tb-lcd span{overflow:hidden;text-overflow:ellipsis}.tb-lcd .tb-info{margin-left:auto;color:#e79a90;font-size:12px}.tb-lcd.warn .tb-info{color:#ffd35c}
+.tb-row{display:flex;align-items:stretch;padding:11px 0;border-bottom:1px solid var(--tbl)}
+.tb-row>*{flex:1 1 0;min-width:0;border-left:1px solid var(--tbl)}.tb-row>:first-child{border-left:0}
+.tb-k{display:flex;flex-direction:column;align-items:center;gap:1px;padding:0 3px}
+.tb-d{width:min(100%,68px);aspect-ratio:1;border-radius:50%;cursor:ns-resize;touch-action:none}.tb-k.big .tb-d{width:min(100%,86px)}
+.tb-d svg{display:block;width:100%;height:100%;overflow:visible}.tb-d .t{stroke:var(--tbk);stroke-width:1.7;fill:none}.tb-d .r{transform:rotate(var(--a,0deg));transform-origin:50px 50px}
+.tb-d .o{fill:rgba(0,0,0,.25)}.tb-d .p{stroke:#17181a;stroke-width:5;stroke-linecap:round}.tb-d .f{fill:url(#tbSkirt);stroke:#85898d;stroke-width:.8}.tb-d .c{fill:url(#tbCap);stroke:#b4b7ba;stroke-width:.7}
+.tb output{font:600 11px/1.25 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:#3c3f43;white-space:nowrap}
+.tb-wave{display:flex;flex-direction:column;align-items:center;gap:7px;padding:0 6px}
+.tb-wave div{display:flex;gap:0;max-width:100%;border-radius:5px;overflow:hidden;border:1px solid #6d7175;margin:auto 0}
+.tb-wave button{border:0;padding:8px 9px;background:linear-gradient(180deg,#fbfbfb,#d8dadc) #e6e7e8}.tb-wave svg{display:block;width:23px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.tb-wave [aria-pressed=true]{background:#2a2c2f;color:#fff}
+.tb-mid{align-items:center}.tb-mid .tb-pats{flex:5 1 0;padding:0 12px}.tb-mid .tb-k{flex:1 1 0}
+.tb-ph{display:flex;align-items:center;gap:6px;margin-bottom:7px;flex-wrap:wrap}.tb-ph>b{font-size:11px;margin-right:auto}
+.tb-b{border:1px solid #7b7f83;border-radius:5px;background:linear-gradient(180deg,#fdfdfd,#d9dbdd);padding:4px 8px;font:600 11px/1.2 system-ui,sans-serif!important;box-shadow:0 1px 1px rgba(0,0,0,.25);white-space:nowrap}
+.tb-b:hover{border-color:#2a2c2f}.tb-b:active{transform:translateY(1px);box-shadow:none}.tb-b[aria-pressed=true]{background:#2a2c2f;color:#fff}
+.tb-pg{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.tb-pg button{position:relative;height:29px;padding:0 0 0 12px;border:1px solid #7b7f83;border-radius:4px;background:linear-gradient(180deg,#fff,#dcdee0);font:700 12px system-ui,sans-serif;box-shadow:0 2px 0 #8e9296;color:#63676b}
+.tb-pg button.has{color:var(--tbk)}.tb-pg button::before{content:"";position:absolute;left:7px;top:10px;width:7px;height:7px;border-radius:50%;background:#7a2420;box-shadow:inset 0 1px 1px rgba(0,0,0,.5)}
+.tb-pg [aria-current=true]{background:linear-gradient(180deg,#fff,#f3e3e1);border-color:var(--tbr)}.tb-pg [aria-current=true]::before,.tb-pg .play::before{background:#ff3a2c;box-shadow:0 0 7px #ff3a2c}
+.tb-pg .wait::before{animation:tbw .5s steps(2) infinite}.tb-pg.arm button{border-color:var(--tbr);border-style:dashed}
+@keyframes tbw{50%{background:#7a2420;box-shadow:none}}
+.tb-seq{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;padding:11px 0;border-bottom:1px solid var(--tbl)}
+.tb-s{display:flex;flex-direction:column;gap:3px;min-width:0;padding:3px 2px 4px;border-radius:5px;background:rgba(255,255,255,.34)}.tb-s:nth-child(4n+1){background:rgba(255,255,255,.72)}
+.tb-s.off{opacity:.32}.tb-s.sel{box-shadow:0 0 0 2px var(--tbr)}
+.tb-s>button{border:1px solid #8b8f93;border-radius:4px;background:linear-gradient(180deg,#fdfdfd,#dbdddf);height:23px;padding:0;min-width:0;font:700 10px/1 system-ui,sans-serif}
+.tb-s .n{display:flex;align-items:center;justify-content:center;gap:4px;border:0;background:none;color:#3c3f43}.tb-s .n i{width:8px;height:8px;border-radius:50%;background:#7a2420;box-shadow:inset 0 1px 1px rgba(0,0,0,.5)}
+.tb-s.now .n i{background:#ff3a2c;box-shadow:0 0 9px 1px #ff3a2c}
+.tb-p{position:relative;height:74px;border-radius:4px;background:#2a2c2f;box-shadow:inset 0 2px 5px #000;cursor:ns-resize;touch-action:none;overflow:hidden}
+.tb-p i{position:absolute;left:3px;right:3px;height:5px;bottom:calc(var(--y)*52px + 2px);border-radius:2px;background:#f3f4f5}.tb-p em{position:absolute;left:0;right:0;top:3px;text-align:center;font:700 10.5px/1.1 ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:#fff}
+.tb-s[data-k="0"] .tb-p i,.tb-s[data-k="0"] .tb-p em{opacity:.28}.tb-s[data-k="2"] .tb-p i{left:-3px;right:-3px;opacity:.6}.tb-s[data-k="2"] .tb-p em{opacity:.5}.tb-s.ac .tb-p i{background:#ff5a4c;box-shadow:0 0 6px #ff3a2c}
+.tb-s .k svg{width:16px;height:12px;vertical-align:middle;fill:currentColor}.tb-s .a[aria-pressed=true]{background:var(--tbr);color:#fff;border-color:#9c120c}.tb-s .g[aria-pressed=true]{background:#2a2c2f;color:#fff}
+.tb-bed{display:flex;gap:12px;align-items:stretch;padding-top:12px}
+.tb-run{flex:none;width:86px;border:1px solid #6d7175;border-radius:6px;background:linear-gradient(180deg,#fff,#d3d5d8);box-shadow:0 3px 0 #85898d,0 5px 8px rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+.tb-run i{width:12px;height:12px;border-radius:50%;background:#7a2420;box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}.tb-run[aria-pressed=true] i{background:#ff3a2c;box-shadow:0 0 12px 2px #ff3a2c}.tb-run:active{transform:translateY(2px);box-shadow:0 1px 0 #85898d}
+.tb-kb{position:relative;flex:1;min-width:0;height:112px;touch-action:none;cursor:pointer;border-radius:4px;background:#8f9397;box-shadow:inset 0 2px 4px rgba(0,0,0,.4)}
+.tb-kb i{position:absolute;box-sizing:border-box;border-radius:3px}.tb-kb .w{left:calc(var(--x)*100%/15 + 1px);width:calc(100%/15 - 2px);top:2px;bottom:2px;background:linear-gradient(180deg,#e2e3e4,#fcfcfb 40%,#eeefef);border-bottom:4px solid #b2b5b8}
+.tb-kb .b{left:calc(var(--x)*100%/15 - 2.1%);width:4.2%;top:2px;height:60%;z-index:1;background:linear-gradient(180deg,#5b5e62,#37393c 85%,#222427);border-bottom:4px solid #17181a}
+.tb-kb i.on{background:linear-gradient(180deg,#ffb1aa,#ff6a5d)}.tb-kb .w::after{content:attr(data-t);position:absolute;left:0;right:0;bottom:4px;text-align:center;font:600 9.5px system-ui,sans-serif;font-style:normal;color:#63676b}
+.tb-opt{flex:none;display:flex;flex-direction:column;justify-content:space-between;gap:6px;width:158px}
+.tb-sw{display:flex;align-items:center;gap:6px}.tb-sw>b{flex:1;text-align:left}.tb-sw div{display:flex;align-items:center;gap:3px}.tb-sw output{min-width:34px;text-align:center}
+@container (max-width:760px){
+  .tb-row{flex-wrap:wrap;row-gap:10px}.tb-row>*{flex:1 1 32%}.tb-row>:nth-child(3n+1){border-left:0}.tb-mid>.tb-pats{flex:1 1 100%;order:3;padding:0;border:0}.tb-mid>.tb-k{flex:1 1 25%}.tb-mid>:nth-child(n){border-left:1px solid var(--tbl)}.tb-mid>:first-child,.tb-mid>.tb-pats{border-left:0!important}
+  .tb-seq{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px 3px}.tb-bed{flex-wrap:wrap}.tb-run{width:76px;min-height:58px}.tb-kb{order:3;flex:1 1 100%}.tb-opt{flex:1}
+}
+@container (max-width:460px){.tb-case{margin:0 -4px}.tb-top{flex-wrap:wrap;gap:8px}.tb-lcd{flex:1 1 100%;max-width:none}.tb-pg button{padding-left:9px}.tb-pg button::before{left:3px;width:6px;height:6px}.tb-kb .w::after{content:none}}
+@media (prefers-reduced-motion:reduce){.tb-pg .wait::before{animation:none}}
+/* basse acid, façade (css) : fin */
 #dlyCard { --c:#fbbf24; } #dlyCard .hpre { --pc:#fbbf24; }
 #dlySvg { display:block; width:100%; height:auto; margin:4px 0 14px; background:var(--ink); border:1px solid var(--line); border-radius:14px; box-shadow:inset 0 2px 10px rgba(0,0,0,.6); }
 #dlySvg .gl { stroke:rgba(255,255,255,.055); stroke-width:1; } #dlySvg .gl.z { stroke:rgba(255,255,255,.2); } #dlySvg text { fill:var(--faint); font:11px var(--mono); }
@@ -686,7 +748,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   color:var(--dim);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
 .mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--txt);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
 .mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
-#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#t8Card .mpkb{--mc:#ff6a2b}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#tbCard .mpkb{--mc:#ff6a5c}#t8Card .mpkb{--mc:#ff6a2b}
 .rst.arm { color:#1b1300; background:var(--warn); border-color:var(--warn); box-shadow:0 0 12px rgba(234,179,8,.5); animation:rstarm 1s ease-in-out infinite; }
 @keyframes rstarm { 50% { box-shadow:0 0 2px rgba(234,179,8,.2); } }
 /* limiteur : réduction en cours, ou saturation quand il est éteint */
@@ -973,6 +1035,16 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <a class="rst" id="synWeb" target="_blank" rel="noopener" title="Page du synthé : boutons du contrôleur" aria-label="Page du synthé : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
       <div id="synBox"></div>
     </div>
+    <div class="card" id="tbCard" hidden>
+      <div class="chead"><h2>Basse acid</h2>
+        <div class="tools"><span class="b bmut" id="tbSt"></span>
+          <button class="mpkb" type="button" data-mpk="acid" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <div class="hpre" id="tbPre" role="group" aria-label="Sons de la basse"></div>
+          <button class="rst" type="button" id="tbRst" title="Réglages par défaut de la basse ; volume, tempo, sons et motifs gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut de la basse ; volume, tempo, sons et motifs gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <a class="rst" id="tbWeb" target="_blank" rel="noopener" title="Page de la basse : boutons du contrôleur" aria-label="Page de la basse : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="tbBox"></div>
+    </div>
+
     <div class="card" id="t8Card" hidden>
       <div class="chead"><h2>Boîte à rythmes 808</h2>
         <div class="tools"><span class="b bmut" id="t8St"></span>
@@ -2056,7 +2128,7 @@ const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? 
 /* ---------- Mixage : une carte par zone (sources A, B et C avec correcteurs, master), égaliseurs ;
    cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
 const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
-const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "synCard", "t8Card", "dlyCard", "fxCard", "mxrCard"];
+const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "synCard", "tbCard", "t8Card", "dlyCard", "fxCard", "mxrCard"];
 const MIX_ST = { order: [], folded: [], hidden: [] };         // hidden : zones masquées dans la console (1 à 4)
 try {
   const j = JSON.parse(localStorage.getItem(MIX_KEY) || "{}");
@@ -2498,10 +2570,10 @@ function renderEq() {
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
   const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
   $("#sirWarn").hidden = !!zl.length;
-  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#synSt", "#t8St", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
+  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#synSt", "#tbSt", "#t8St", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
   if (EQV.flt_type !== undefined) renderFx();
 }
-cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#synCard", "#t8Card", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
+cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#synCard", "#tbCard", "#t8Card", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
 
 /* ---------- filtre double, sirène, délai, écho et réverbération (plugins), appliqués aux mêmes zones que les égaliseurs */
 const fmtPct = v => [String(Math.round(v)), "%"];
@@ -3252,6 +3324,298 @@ function synPoll(ms) {
   b.onclick = () => { if (!b.classList.contains("arm")) return arm(true); arm(false); synMoog.push({ reset: 1 }); };
 }
 
+/* basse acid, façade (js) : début */
+/* ---------- Basse acid (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
+ * Source : plugins/tb303/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_tb303.py les compare).
+ * Acid(boîte, {send, pre, fail}) : send(commande) rend une promesse de l'état ; pre : groupe des sons ; .update(état) */
+// réglage : [nom, description, minimum, maximum, courbe, pas, unité, valeur par défaut] ; mêmes bornes que main.py (PARAMS)
+const TB_P = {
+  wave: ["Onde", "Forme d'onde : dent de scie ou carré", 0, 1, "lin", 1, "", 0],
+  tune: ["Accord", "Accord de la basse, en centièmes de demi-ton", -1200, 1200, "lin", 5, "ct", 0],
+  cut: ["Coupure", "Filtre de la basse : fréquence de coupure", 100, 5000, "log", 0, "Hz", 420],
+  res: ["Résonance", "Filtre de la basse : résonance", 0, 100, "lin", 1, "%", 70],
+  env: ["Enveloppe", "Filtre de la basse : ouverture par l'enveloppe", 0, 100, "lin", 1, "%", 50],
+  decay: ["Déclin", "Durée de l'enveloppe ; une note accentuée reste brève", 100, 3000, "log", 0, "ms", 400],
+  acc: ["Accent", "Force des accents : volume et ouverture du filtre", 0, 100, "lin", 1, "%", 60],
+  drive: ["Saturation", "Saturation en sortie", 0, 100, "lin", 1, "%", 10],
+  slide: ["Glissé", "Durée du glissé d'une note à l'autre", 10, 400, "log", 0, "ms", 60],
+  tempo: ["Tempo", "Tempo du motif, en noires par minute", 40, 240, "lin", 0.5, "bpm", 128],
+  shuf: ["Shuffle", "Retard des pas pairs ; 50 : droit, 66 : ternaire", 50, 75, "lin", 1, "%", 50],
+  level: ["Volume", "Niveau de la basse (crête, dBFS)", -60, -3, "lin", 0.5, "dB", -12],
+  trans: ["Transposer", "Transposition du motif, en demi-tons", -24, 24, "lin", 1, "±", 0],
+  kb: ["Clavier", "Ce que fait le clavier pendant que le motif tourne", 0, 1, "lin", 1, "", 1],
+  oct: ["Octave", "Octave du clavier", -3, 3, "lin", 1, "±", -1],
+  force: ["Seuil d'accent", "Force de frappe à partir de laquelle une touche est accentuée", 1, 127, "lin", 1, "", 105],
+};
+const TB_NOTES = "C C♯ D D♯ E F F♯ G G♯ A A♯ B".split(" "), TB_LOW = 24, TB_HIGH = 72, TB_REST = 0, TB_TIE = 2, TB_ACC = 1024, TB_GLI = 2048;
+const TB_KIND = [["Silence", "M5 5h6v2H5z"], ["Note", "M8 1a5 5 0 1 0 0 10A5 5 0 0 0 8 1z"], ["Prolongée : la note d'avant continue", "M0 4h16v4H0z"]];
+const TB_KEYS = "KeyZ KeyS KeyX KeyD KeyC KeyV KeyG KeyB KeyH KeyN KeyJ KeyM KeyQ Digit2 KeyW Digit3 KeyE KeyR Digit5 KeyT Digit6 KeyY Digit7 KeyU KeyI".split(" ");
+function Acid(root, opt) {
+  const V = {}, K = {}, id = "p" + Math.random().toString(36).slice(2, 10), q = (s, e = root) => e.querySelector(s), qa = (s, e = root) => [...e.querySelectorAll(s)];
+  const loc = {en: "en-GB", de: "de-DE"}[window.APX_LANG && window.APX_LANG.lang] || "fr-FR";
+  const num = (v, d) => v.toLocaleString(loc, {minimumFractionDigits: d, maximumFractionDigits: d}).replace("-", "−");
+  const lim = (v, a, b) => Math.min(b, Math.max(a, v)), sign = v => (v > 0 ? "+" : "") + num(v, 0), name = n => TB_NOTES[n % 12] + (Math.floor(n / 12) - 1);
+  for (const k in TB_P) V[k] = TB_P[k][7];
+  let st = null, last = -1e9, drag = 0, arm = false, armT = 0, copy = false, sel = -1, PAT = {n: 1, len: 16, steps: Array(16).fill(36)};
+
+  /* valeur <-> position du bouton (0 à 1), et son texte */
+  const pos = (k, v) => { const [, , a, b, c] = TB_P[k]; return lim(c === "log" ? Math.log(v / a) / Math.log(b / a) : (v - a) / (b - a), 0, 1); };
+  const val = (k, x) => { const [, , a, b, c, s] = TB_P[k], v = c === "log" ? a * Math.pow(b / a, x) : a + (b - a) * x;
+    return s ? +(Math.round(v / s) * s).toFixed(3) : +v.toPrecision(v < 100 ? 2 : 3); };
+  function txt(k) {
+    const v = V[k];
+    switch (TB_P[k][6]) {
+      case "Hz": return v >= 1000 ? num(v / 1000, 1) + " kHz" : num(v, 0) + " Hz";
+      case "ms": return v >= 1000 ? num(v / 1000, 1) + " s" : num(v, 0) + " ms";
+      case "%": return num(v, 0) + " %";
+      case "dB": return num(v, 1) + " dB";
+      case "bpm": return num(v, v % 1 ? 1 : 0);
+      case "ct": return sign(v) + " ct";
+      default: return sign(v);
+    }
+  }
+
+  /* commandes : une à la fois, dans l'ordre ; les réglages et les retouches qui attendent se regroupent, les touches jamais */
+  const queue = [];
+  let busy = false;
+  async function push(c) {
+    const t = queue[queue.length - 1];
+    if (c.set && t && t.set) Object.assign(t.set, c.set); else if (c.edit && t && t.edit && t.edit.n === c.edit.n) t.edit = c.edit; else queue.push(c);
+    if (busy) return;
+    busy = true;
+    let r = null;
+    while (queue.length) {
+      try { r = await opt.send(queue.shift()); } catch (e) { r = null; if (opt.fail) opt.fail(e); }
+    }
+    busy = false;
+    if (r && r.v) update(r, true);
+  }
+  function set(k, v) {
+    if (V[k] === v) return;
+    V[k] = v;
+    last = performance.now();
+    show(k);
+    push({set: {[k]: v}});
+  }
+  function write(f) {                                      // retouche du motif affiché : le motif entier part à chaque fois
+    PAT = {n: PAT.n, len: PAT.len, steps: PAT.steps.slice()};
+    f(PAT);
+    last = performance.now();
+    draw();
+    push({edit: PAT});
+  }
+
+  /* boutons blancs, repère noir ; glisser de haut en bas, molette, flèches, double clic */
+  const xy = (a, r) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(v => v.toFixed(1));
+  const TICKS = Array.from({length: 11}, (_, i) => { const a = -140 + 28 * i, [x, y] = xy(a, 41), [u, w] = xy(a, i % 5 ? 45 : 48); return `<path class="t" d="M${x} ${y}L${u} ${w}"/>`; }).join("");
+  const SKIRT = "M" + Array.from({length: 40}, (_, i) => xy(i * 9, i % 2 ? 34 : 36).join(" ")).join("L") + "Z";
+  const DIAL = `<svg viewBox="0 0 100 100" aria-hidden="true">${TICKS}<circle class="o" cx="50" cy="54" r="36"/><g class="r"><path class="f" d="${SKIRT}"/></g><circle class="c" cx="50" cy="50" r="27"/><g class="r"><path class="p" d="M50 17V44"/></g></svg>`;
+  function gesture(el, k, size, get, put) {                 // glisser, molette, clavier, retour au réglage par défaut
+    let g = null, acc = 0;
+    const p = TB_P[k];
+    get = get || (() => V[k]);
+    put = put || (v => set(k, v));
+    const ps = v => k ? pos(k, v) : (v - TB_LOW) / (TB_HIGH - TB_LOW), vl = x => k ? val(k, x) : Math.round(TB_LOW + x * (TB_HIGH - TB_LOW));
+    const step = (n, fine) => { if (!k) return put(lim(get() + n, TB_LOW, TB_HIGH)); const s = p[5]; put(s && ((p[3] - p[2]) / s <= 50 || fine) ? lim(+(get() + (fine ? n : Math.sign(n)) * s).toFixed(3), p[2], p[3]) : val(k, lim(pos(k, get()) + n / 50, 0, 1))); };
+    el.addEventListener("pointerdown", e => { if (e.button) return; el.setPointerCapture(e.pointerId); e.preventDefault(); el.focus({preventScroll: true}); g = {y: e.clientY, x: ps(get())}; drag++; });
+    el.addEventListener("pointermove", e => { if (!g) return; const d = (g.y - e.clientY) / size / (e.shiftKey ? 8 : 1); g.y = e.clientY; g.x = lim(g.x + d, 0, 1); const v = vl(g.x); if (v !== get()) put(v); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, () => { if (g) { g = null; drag--; } });
+    el.addEventListener("wheel", e => { if (document.activeElement !== el) return; e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) < 30) return; step(acc < 0 ? 1 : -1, e.shiftKey); acc = 0; }, {passive: false});
+    if (k) el.addEventListener("dblclick", () => put(p[7]));
+    el.addEventListener("keydown", e => {
+      const n = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: k ? 5 : 12, PageDown: k ? -5 : -12}[e.key];
+      if (n) step(n, e.shiftKey); else if (e.key === "Home") put(k ? p[2] : TB_LOW); else if (e.key === "End") put(k ? p[3] : TB_HIGH); else return;
+      e.preventDefault();
+    });
+  }
+  const knob = (k, big) => `<div class="tb-k${big ? " big" : ""}"><b>${TB_P[k][0]}</b><div class="tb-d" tabindex="0" role="slider" data-tb="${k}" aria-label="${TB_P[k][1]}" title="${TB_P[k][1]}" aria-valuemin="${TB_P[k][2]}" aria-valuemax="${TB_P[k][3]}">${DIAL}</div><output></output></div>`;
+  const spin = k => `<div class="tb-sw"><b title="${TB_P[k][1]}">${TB_P[k][0]}</b><div role="group" aria-label="${TB_P[k][1]}"><button class="tb-b" type="button" data-up="${k}" data-v="-1" aria-label="Moins">−</button><output data-o="${k}"></output><button class="tb-b" type="button" data-up="${k}" data-v="1" aria-label="Plus">+</button></div></div>`;
+  const black = n => [1, 3, 6, 8, 10].includes(n % 12), lo = 48, hi = 72;
+  let white = 0;
+  const keys = Array.from({length: hi - lo + 1}, (_, i) => { const n = lo + i, b = black(n); return `<i data-n="${n}" data-t="${TB_NOTES[n % 12]}" class="${b ? "b" : "w"}" style="--x:${b ? white : white++}"></i>`; }).join("");
+  const steps = Array.from({length: 16}, (_, i) => `<div class="tb-s" data-i="${i}" role="group" aria-label="Pas ${i + 1}"><button class="n" type="button" aria-pressed="false" title="Choisir ce pas : les touches du clavier y écrivent leur note, puis passent au suivant"><i></i>${i + 1}</button>
+      <div class="tb-p" tabindex="0" role="slider" aria-label="Note du pas ${i + 1}" title="Note : glisser de haut en bas" aria-valuemin="${TB_LOW}" aria-valuemax="${TB_HIGH}"><em></em><i></i></div>
+      <button class="k" type="button"></button><button class="a" type="button" title="Accent" aria-label="Accent">AC</button><button class="g" type="button" title="Glissé : lie cette note à la suivante" aria-label="Glissé vers la note suivante">GL</button></div>`).join("");
+  root.classList.add("tb");
+  root.innerHTML = `<svg width="0" height="0" class="tb-defs" aria-hidden="true"><defs>
+      <linearGradient id="tbSkirt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#d2d5d7"/><stop offset="1" stop-color="#94989c"/></linearGradient>
+      <radialGradient id="tbCap" cx=".36" cy=".3" r=".9"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#eceded"/><stop offset="1" stop-color="#c3c6c9"/></radialGradient></defs></svg>
+    <div class="tb-case"><div class="tb-top"><div class="tb-id"><strong>Basse acid</strong><span>Ligne de basse, 16 pas</span></div>
+        <div class="tb-lcd"><i></i><span class="tb-name"></span><span class="tb-info"></span></div></div>
+      <div class="tb-row"><div class="tb-wave"><b>${TB_P.wave[0]}</b><div role="group" aria-label="${TB_P.wave[1]}"><button type="button" data-sw="wave" data-v="0" title="Dent de scie" aria-label="Dent de scie"><svg viewBox="0 0 24 12" aria-hidden="true"><path d="M1 11 12 1v10L23 1v10"/></svg></button><button type="button" data-sw="wave" data-v="1" title="Carré" aria-label="Carré"><svg viewBox="0 0 24 12" aria-hidden="true"><path d="M1 11V1h7v10h7V1h8"/></svg></button></div></div>
+        ${["tune", "cut", "res", "env", "decay", "acc", "drive", "slide"].map(k => knob(k)).join("")}</div>
+      <div class="tb-row tb-mid">${knob("tempo", 1)}${knob("shuf")}<div class="tb-pats"><div class="tb-ph"><b>Motif</b>
+          <button class="tb-b" type="button" data-do="left" title="Décaler le motif d'un pas vers la gauche" aria-label="Décaler vers la gauche">◀</button><button class="tb-b" type="button" data-do="right" title="Décaler le motif d'un pas vers la droite" aria-label="Décaler vers la droite">▶</button>
+          <button class="tb-b" type="button" data-do="alea" title="Remplacer ce motif par un autre, tiré au sort (deux appuis)">Hasard</button><button class="tb-b" type="button" data-do="copy" aria-pressed="false" title="Copier ce motif : appuyer, puis choisir où le ranger">Copier</button><button class="tb-b" type="button" data-do="clear" title="Vider ce motif (deux appuis)">Vider</button></div>
+        <div class="tb-pg" role="group" aria-label="Choisir le motif">${Array.from({length: 16}, (_, i) => `<button type="button" data-pat="${i + 1}" title="Motif ${i + 1}">${i + 1}</button>`).join("")}</div></div>${knob("level", 1)}</div>
+      <div class="tb-seq">${steps}</div>
+      <div class="tb-bed"><button class="tb-run" type="button" aria-pressed="false" title="Marche ou arrêt du motif"><i></i><b>Marche</b></button>
+        <div class="tb-kb" tabindex="0" role="application" aria-label="Clavier de la basse : touches de l'ordinateur, de W à la virgule et de A à I" title="À la souris, au doigt, ou au clavier de l'ordinateur une fois cliqué (deux rangées de lettres)">${keys}</div>
+        <div class="tb-opt"><div class="tb-sw"><b title="${TB_P.kb[1]}">${TB_P.kb[0]}</b><div role="group" aria-label="${TB_P.kb[1]}"><button class="tb-b" type="button" data-sw="kb" data-v="1" title="Pendant que le motif tourne, une touche le transpose">Transpose</button><button class="tb-b" type="button" data-sw="kb" data-v="0" title="Une touche joue par-dessus le motif">Joue</button></div></div>
+          ${spin("trans")}${spin("oct")}<div class="tb-sw"><b title="Longueur du motif">Pas</b><div role="group" aria-label="Longueur du motif"><button class="tb-b" type="button" data-len="-1" aria-label="Moins">−</button><output class="tb-len"></output><button class="tb-b" type="button" data-len="1" aria-label="Plus">+</button></div></div></div></div></div>`;
+  for (const el of qa(".tb-d")) { K[el.dataset.tb] = el; gesture(el, el.dataset.tb, 190); }
+  for (const b of qa("[data-sw]")) b.onclick = () => set(b.dataset.sw, +b.dataset.v);
+  for (const b of qa("[data-up]")) b.onclick = () => { const k = b.dataset.up; set(k, lim(V[k] + +b.dataset.v, TB_P[k][2], TB_P[k][3])); };
+  for (const b of qa("[data-len]")) b.onclick = () => { const n = lim(PAT.len + +b.dataset.len, 1, 16); if (n !== PAT.len) write(p => { p.len = n; }); };
+  function show(k) {
+    const el = K[k];
+    if (el) {
+      const t = txt(k);
+      el.style.setProperty("--a", (-140 + 280 * pos(k, V[k])).toFixed(1) + "deg");
+      el.nextElementSibling.textContent = t;
+      el.setAttribute("aria-valuenow", V[k]); el.setAttribute("aria-valuetext", t);
+    }
+    for (const b of qa(`[data-sw="${k}"]`)) b.setAttribute("aria-pressed", +b.dataset.v === V[k]);
+    for (const o of qa(`[data-o="${k}"]`)) o.textContent = txt(k);
+    if (k === "tempo") info();
+  }
+
+  /* grille des pas */
+  const cols = qa(".tb-s"), kind = x => x >> 8 & 3;
+  const pick = i => { sel = i; draw(); };
+  cols.forEach((c, i) => {
+    q(".n", c).onclick = () => pick(sel === i ? -1 : i);
+    q(".k", c).onclick = () => write(p => { p.steps[i] = p.steps[i] & ~768 | [1, 2, 0][kind(p.steps[i])] << 8; });
+    q(".a", c).onclick = () => write(p => { p.steps[i] ^= TB_ACC; });
+    q(".g", c).onclick = () => write(p => { p.steps[i] ^= TB_GLI; });
+    gesture(q(".tb-p", c), "", 130, () => PAT.steps[i] & 127, v => write(p => { p.steps[i] = p.steps[i] & ~127 | v; if (kind(p.steps[i]) === TB_REST) p.steps[i] |= 256; }));
+  });
+  function draw() {
+    cols.forEach((c, i) => {
+      const x = PAT.steps[i], n = x & 127, k = kind(x), s = q(".tb-p", c), kb = q(".k", c);
+      if (+c.dataset.k !== k || !kb.firstChild) { c.dataset.k = k; kb.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true"><path d="${TB_KIND[k][1]}"/></svg>`; kb.title = TB_KIND[k][0]; kb.setAttribute("aria-label", TB_KIND[k][0]); }
+      c.classList.toggle("off", i >= PAT.len); c.classList.toggle("sel", i === sel); c.classList.toggle("ac", k === 1 && !!(x & TB_ACC));
+      q(".n", c).setAttribute("aria-pressed", i === sel);
+      s.style.setProperty("--y", ((n - TB_LOW) / (TB_HIGH - TB_LOW)).toFixed(3)); s.firstElementChild.textContent = name(n);
+      s.setAttribute("aria-valuenow", n); s.setAttribute("aria-valuetext", name(n));
+      q(".a", c).setAttribute("aria-pressed", !!(x & TB_ACC)); q(".g", c).setAttribute("aria-pressed", !!(x & TB_GLI));
+    });
+    q(".tb-len").textContent = PAT.len;
+  }
+
+  /* motifs */
+  const DO = {}, twice = b => { if (b.dataset.arm) { delete b.dataset.arm; b.setAttribute("aria-pressed", false); return true; } b.dataset.arm = 1; b.setAttribute("aria-pressed", true); setTimeout(() => { delete b.dataset.arm; b.setAttribute("aria-pressed", false); }, 3000); return false; };
+  const setCopy = on => { copy = on; q("[data-do=copy]").setAttribute("aria-pressed", on); q(".tb-pg").classList.toggle("arm", on); };
+  DO.left = () => write(p => { p.steps.splice(p.len - 1, 0, p.steps.shift()); });
+  DO.right = () => write(p => { p.steps.unshift(p.steps.splice(p.len - 1, 1)[0]); });
+  DO.alea = b => { if (twice(b)) { last = -1e9; push({alea: PAT.n}); } };
+  DO.clear = b => { if (twice(b)) write(p => { p.steps = Array(16).fill(36); p.len = 16; }); };
+  DO.copy = () => setCopy(!copy);
+  for (const b of qa("[data-do]")) b.onclick = () => DO[b.dataset.do](b);
+  for (const b of qa("[data-pat]")) b.onclick = () => { const n = +b.dataset.pat, c = copy ? {copy: n} : {pattern: n}; setCopy(false); last = -1e9; push(c); };
+  q(".tb-run").onclick = () => push({run: st && st.run ? 0 : 1});
+
+  /* voyant du pas joué : calculé ici entre deux relevés, d'après la position donnée par le Pi */
+  let ref = null, lamp = -1;
+  const phase = () => ref.at + (performance.now() - ref.t) * V.tempo / 15000;
+  function light() {
+    let i = -1;
+    if (ref && st && st.run && st.play === PAT.n) { const p = phase(); if (p >= 0) i = Math.floor(p) % st.plen; }
+    if (i !== lamp) { if (cols[lamp]) cols[lamp].classList.remove("now"); if (cols[i]) cols[i].classList.add("now"); lamp = i; }
+  }
+  setInterval(() => { if (!document.hidden && (lamp >= 0 || (st && st.run))) light(); }, 25);
+
+  /* clavier : la liste des touches tenues part à chaque changement, et chaque seconde (page fermée : le Pi les relâche seul) */
+  const held = new Map(), kb = q(".tb-kb");               // origine (doigt ou touche de l'ordinateur) -> note
+  let vel = 0.7;
+  const lit = () => { const on = new Set([...held.values(), ...((st && st.keys) || [])]); for (const i of kb.children) i.classList.toggle("on", on.has(+i.dataset.n)); };
+  const sendKeys = () => push({keys: [...new Set(held.values())], vel, id});
+  function hold(src, n) {
+    if (held.get(src) === n || (n === undefined && !held.has(src))) return;
+    const first = !held.has(src);
+    if (n === undefined) held.delete(src); else { held.delete(src); held.set(src, n); }
+    lit();
+    if (sel >= 0 && first) { const i = sel; sel = (sel + 1) % PAT.len; write(p => { p.steps[i] = p.steps[i] & ~895 | 256 | lim(n + 12 * V.oct, TB_LOW, TB_HIGH); }); }
+    if (sel < 0 || !(st && st.run) || n === undefined) sendKeys();          // pas choisi : la touche l'écrit ; motif à l'arrêt, elle s'entend aussi
+  }
+  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY); if (!el || el.parentElement !== kb) return;
+    const r = el.getBoundingClientRect(); vel = +lim(0.4 + 0.6 * (e.clientY - r.top) / r.height, 0.3, 1).toFixed(2); return +el.dataset.n; };      // tout en bas de la touche : accentuée
+  kb.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); kb.focus({preventScroll: true}); kb.setPointerCapture(e.pointerId); hold(e.pointerId, under(e)); });
+  kb.addEventListener("pointermove", e => { if (held.has(e.pointerId)) { const n = under(e); if (n !== undefined) hold(e.pointerId, n); } });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) kb.addEventListener(ev, e => hold(e.pointerId));
+  kb.addEventListener("contextmenu", e => e.preventDefault());
+  kb.addEventListener("keydown", e => { const i = TB_KEYS.indexOf(e.code); if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { vel = e.shiftKey ? 1 : 0.7; hold(e.code, lo + i); } });
+  kb.addEventListener("keyup", e => hold(e.code));
+  const drop = () => { if (held.size) { held.clear(); lit(); sendKeys(); } };
+  kb.addEventListener("blur", drop);
+  window.addEventListener("blur", drop);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) drop(); });
+  setInterval(() => { if (!busy && held.size) sendKeys(); }, 1000);
+
+  /* sons : le groupe commun aux cartes ; Rec puis un numéro : y ranger les réglages en cours */
+  const pre = opt.pre;
+  function rec(on) { arm = on; clearTimeout(armT); if (on) armT = setTimeout(() => rec(false), 8000); info(); }
+  if (pre) {
+    pre.innerHTML = Array.from({length: 8}, (_, i) => `<button type="button" data-n="${i + 1}">${i + 1}</button>`).join("")
+      + `<button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>`;
+    q(".prerec", pre).onclick = () => rec(!arm);
+    for (const b of qa("[data-n]", pre)) b.onclick = () => { const n = +b.dataset.n, c = arm ? {save: n} : {preset: n}; rec(false); last = -1e9; push(c); };
+  }
+  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (arm) rec(false); if (copy) setCopy(false); if (sel >= 0) pick(-1); });
+  function info() {
+    const n = st ? st.preset : 0, names = st ? st.names : [], run = !!(st && st.run);
+    q(".tb-lcd i").textContent = String(PAT.n).padStart(2, "0") + " " + txt("tempo");
+    q(".tb-name").textContent = arm ? "Choisir le numéro…" : n ? names[n - 1] : "Réglage modifié";
+    q(".tb-info").textContent = st ? st.hint || st.kbd : "";
+    q(".tb-lcd").classList.toggle("warn", !!(st && st.hint));
+    q(".tb-run").setAttribute("aria-pressed", run); q(".tb-run b").textContent = run ? "Arrêt" : "Marche";
+    for (const b of qa("[data-pat]")) {
+      const i = +b.dataset.pat, on = i === PAT.n;
+      b.setAttribute("aria-current", on); b.classList.toggle("has", !st || !!st.used[i - 1]);
+      b.classList.toggle("play", run && i === st.play); b.classList.toggle("wait", run && on && i !== st.play);
+    }
+    if (!pre) return;
+    pre.classList.toggle("arm", arm);
+    q(".prerec", pre).setAttribute("aria-pressed", arm);
+    for (const b of qa("[data-n]", pre)) { const i = +b.dataset.n; b.setAttribute("aria-current", i === n); b.title = names[i - 1] ? `${i}. ${names[i - 1]}` : `Préréglage ${i}`; }
+  }
+  function update(s, mine) {                               // état du Pi : suivi sauf pendant un geste d'ici
+    st = s;
+    if (!drag && !busy && (mine || performance.now() - last > 1200)) {
+      for (const k in V) if (typeof s.v[k] === "number" && s.v[k] !== V[k]) { V[k] = s.v[k]; show(k); }
+      if (s.pat !== PAT.n) sel = -1;
+      PAT = {n: s.pat, len: s.len, steps: s.steps.slice()};
+      draw();
+    }
+    if (s.run && s.at >= 0) {
+      const t = performance.now(), at = s.at + (s.age || 0) * V.tempo / 15;
+      if (!ref || Math.abs(phase() - at) > 0.3) ref = {at, t}; else ref = {at: phase() + 0.2 * (at - phase()), t};
+    } else ref = null;
+    info(); lit(); light();
+  }
+  for (const k in V) show(k);
+  draw(); info();
+  return {update, push, el: K};
+}
+/* basse acid, façade (js) : fin */
+/* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : la même que la page du plugin ----------
+ * Réglages, motifs et touches passent par /api/tb303, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
+const TBC = {on: false, t: 0};
+const tbAcid = Acid($("#tbBox"), {pre: $("#tbPre"), fail: e => toast("Basse acid", e.message, "err"),
+  send: c => api("/api/tb303", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
+function tbRender(p) {
+  const was = TBC.on;
+  TBC.on = !!p;
+  $("#tbWeb").hidden = !(p && p.web_port);
+  if (p && p.web_port) $("#tbWeb").href = `${location.protocol}//${location.hostname}:${p.web_port}/`;
+  if (was !== TBC.on) tbPoll(0);
+}
+function tbPoll(ms) {
+  clearTimeout(TBC.t);
+  TBC.t = setTimeout(async () => {
+    if (!TBC.on) return;                                 // relancé par tbRender
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/tb303")); } catch (_) { /* plugin en cours de redémarrage */ }
+    tbPoll(500);
+  }, ms);
+}
+{                                                        // réglages par défaut : deux appuis, comme les autres cartes
+  const b = $("#tbRst");
+  let t = 0;
+  const disarm = () => { clearTimeout(t); t = 0; b.classList.remove("arm"); };
+  b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); tbAcid.push({reset: 1}); };
+  b.addEventListener("blur", disarm);
+}
+
 /* ---------- boîte à rythmes 808 (plugin) : carte présente tant qu'elle est en marche. Façade : la même que la page du plugin
  * (AP-Plugins, plugins/tr808/panneau.js) ; commandes par /api/tr808 ; état relu deux fois par seconde, carte visible */
 /* boîte à rythmes, façade (js) : début */
@@ -3553,10 +3917,162 @@ function t8Poll(ms) {
     t8Poll(500);
   }, ms);
 }
+
 /* ---------- MPK mini mk2 : programme Synthé ou Sirène appelé depuis la carte ----------
+=======
+    if (k === "tempo") info();
+  }
+
+  /* grille des pas */
+  const cols = qa(".tb-s"), kind = x => x >> 8 & 3;
+  const pick = i => { sel = i; draw(); };
+  cols.forEach((c, i) => {
+    q(".n", c).onclick = () => pick(sel === i ? -1 : i);
+    q(".k", c).onclick = () => write(p => { p.steps[i] = p.steps[i] & ~768 | [1, 2, 0][kind(p.steps[i])] << 8; });
+    q(".a", c).onclick = () => write(p => { p.steps[i] ^= TB_ACC; });
+    q(".g", c).onclick = () => write(p => { p.steps[i] ^= TB_GLI; });
+    gesture(q(".tb-p", c), "", 130, () => PAT.steps[i] & 127, v => write(p => { p.steps[i] = p.steps[i] & ~127 | v; if (kind(p.steps[i]) === TB_REST) p.steps[i] |= 256; }));
+  });
+  function draw() {
+    cols.forEach((c, i) => {
+      const x = PAT.steps[i], n = x & 127, k = kind(x), s = q(".tb-p", c), kb = q(".k", c);
+      if (+c.dataset.k !== k || !kb.firstChild) { c.dataset.k = k; kb.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true"><path d="${TB_KIND[k][1]}"/></svg>`; kb.title = TB_KIND[k][0]; kb.setAttribute("aria-label", TB_KIND[k][0]); }
+      c.classList.toggle("off", i >= PAT.len); c.classList.toggle("sel", i === sel); c.classList.toggle("ac", k === 1 && !!(x & TB_ACC));
+      q(".n", c).setAttribute("aria-pressed", i === sel);
+      s.style.setProperty("--y", ((n - TB_LOW) / (TB_HIGH - TB_LOW)).toFixed(3)); s.firstElementChild.textContent = name(n);
+      s.setAttribute("aria-valuenow", n); s.setAttribute("aria-valuetext", name(n));
+      q(".a", c).setAttribute("aria-pressed", !!(x & TB_ACC)); q(".g", c).setAttribute("aria-pressed", !!(x & TB_GLI));
+    });
+    q(".tb-len").textContent = PAT.len;
+  }
+
+  /* motifs */
+  const DO = {}, twice = b => { if (b.dataset.arm) { delete b.dataset.arm; b.setAttribute("aria-pressed", false); return true; } b.dataset.arm = 1; b.setAttribute("aria-pressed", true); setTimeout(() => { delete b.dataset.arm; b.setAttribute("aria-pressed", false); }, 3000); return false; };
+  const setCopy = on => { copy = on; q("[data-do=copy]").setAttribute("aria-pressed", on); q(".tb-pg").classList.toggle("arm", on); };
+  DO.left = () => write(p => { p.steps.splice(p.len - 1, 0, p.steps.shift()); });
+  DO.right = () => write(p => { p.steps.unshift(p.steps.splice(p.len - 1, 1)[0]); });
+  DO.alea = b => { if (twice(b)) { last = -1e9; push({alea: PAT.n}); } };
+  DO.clear = b => { if (twice(b)) write(p => { p.steps = Array(16).fill(36); p.len = 16; }); };
+  DO.copy = () => setCopy(!copy);
+  for (const b of qa("[data-do]")) b.onclick = () => DO[b.dataset.do](b);
+  for (const b of qa("[data-pat]")) b.onclick = () => { const n = +b.dataset.pat, c = copy ? {copy: n} : {pattern: n}; setCopy(false); last = -1e9; push(c); };
+  q(".tb-run").onclick = () => push({run: st && st.run ? 0 : 1});
+
+  /* voyant du pas joué : calculé ici entre deux relevés, d'après la position donnée par le Pi */
+  let ref = null, lamp = -1;
+  const phase = () => ref.at + (performance.now() - ref.t) * V.tempo / 15000;
+  function light() {
+    let i = -1;
+    if (ref && st && st.run && st.play === PAT.n) { const p = phase(); if (p >= 0) i = Math.floor(p) % st.plen; }
+    if (i !== lamp) { if (cols[lamp]) cols[lamp].classList.remove("now"); if (cols[i]) cols[i].classList.add("now"); lamp = i; }
+  }
+  setInterval(() => { if (!document.hidden && (lamp >= 0 || (st && st.run))) light(); }, 25);
+
+  /* clavier : la liste des touches tenues part à chaque changement, et chaque seconde (page fermée : le Pi les relâche seul) */
+  const held = new Map(), kb = q(".tb-kb");               // origine (doigt ou touche de l'ordinateur) -> note
+  let vel = 0.7;
+  const lit = () => { const on = new Set([...held.values(), ...((st && st.keys) || [])]); for (const i of kb.children) i.classList.toggle("on", on.has(+i.dataset.n)); };
+  const sendKeys = () => push({keys: [...new Set(held.values())], vel, id});
+  function hold(src, n) {
+    if (held.get(src) === n || (n === undefined && !held.has(src))) return;
+    const first = !held.has(src);
+    if (n === undefined) held.delete(src); else { held.delete(src); held.set(src, n); }
+    lit();
+    if (sel >= 0 && first) { const i = sel; sel = (sel + 1) % PAT.len; write(p => { p.steps[i] = p.steps[i] & ~895 | 256 | lim(n + 12 * V.oct, TB_LOW, TB_HIGH); }); }
+    if (sel < 0 || !(st && st.run) || n === undefined) sendKeys();          // pas choisi : la touche l'écrit ; motif à l'arrêt, elle s'entend aussi
+  }
+  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY); if (!el || el.parentElement !== kb) return;
+    const r = el.getBoundingClientRect(); vel = +lim(0.4 + 0.6 * (e.clientY - r.top) / r.height, 0.3, 1).toFixed(2); return +el.dataset.n; };      // tout en bas de la touche : accentuée
+  kb.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); kb.focus({preventScroll: true}); kb.setPointerCapture(e.pointerId); hold(e.pointerId, under(e)); });
+  kb.addEventListener("pointermove", e => { if (held.has(e.pointerId)) { const n = under(e); if (n !== undefined) hold(e.pointerId, n); } });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) kb.addEventListener(ev, e => hold(e.pointerId));
+  kb.addEventListener("contextmenu", e => e.preventDefault());
+  kb.addEventListener("keydown", e => { const i = TB_KEYS.indexOf(e.code); if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { vel = e.shiftKey ? 1 : 0.7; hold(e.code, lo + i); } });
+  kb.addEventListener("keyup", e => hold(e.code));
+  const drop = () => { if (held.size) { held.clear(); lit(); sendKeys(); } };
+  kb.addEventListener("blur", drop);
+  window.addEventListener("blur", drop);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) drop(); });
+  setInterval(() => { if (!busy && held.size) sendKeys(); }, 1000);
+
+  /* sons : le groupe commun aux cartes ; Rec puis un numéro : y ranger les réglages en cours */
+  const pre = opt.pre;
+  function rec(on) { arm = on; clearTimeout(armT); if (on) armT = setTimeout(() => rec(false), 8000); info(); }
+  if (pre) {
+    pre.innerHTML = Array.from({length: 8}, (_, i) => `<button type="button" data-n="${i + 1}">${i + 1}</button>`).join("")
+      + `<button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>`;
+    q(".prerec", pre).onclick = () => rec(!arm);
+    for (const b of qa("[data-n]", pre)) b.onclick = () => { const n = +b.dataset.n, c = arm ? {save: n} : {preset: n}; rec(false); last = -1e9; push(c); };
+  }
+  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (arm) rec(false); if (copy) setCopy(false); if (sel >= 0) pick(-1); });
+  function info() {
+    const n = st ? st.preset : 0, names = st ? st.names : [], run = !!(st && st.run);
+    q(".tb-lcd i").textContent = String(PAT.n).padStart(2, "0") + " " + txt("tempo");
+    q(".tb-name").textContent = arm ? "Choisir le numéro…" : n ? names[n - 1] : "Réglage modifié";
+    q(".tb-info").textContent = st ? st.hint || st.kbd : "";
+    q(".tb-lcd").classList.toggle("warn", !!(st && st.hint));
+    q(".tb-run").setAttribute("aria-pressed", run); q(".tb-run b").textContent = run ? "Arrêt" : "Marche";
+    for (const b of qa("[data-pat]")) {
+      const i = +b.dataset.pat, on = i === PAT.n;
+      b.setAttribute("aria-current", on); b.classList.toggle("has", !st || !!st.used[i - 1]);
+      b.classList.toggle("play", run && i === st.play); b.classList.toggle("wait", run && on && i !== st.play);
+    }
+    if (!pre) return;
+    pre.classList.toggle("arm", arm);
+    q(".prerec", pre).setAttribute("aria-pressed", arm);
+    for (const b of qa("[data-n]", pre)) { const i = +b.dataset.n; b.setAttribute("aria-current", i === n); b.title = names[i - 1] ? `${i}. ${names[i - 1]}` : `Préréglage ${i}`; }
+  }
+  function update(s, mine) {                               // état du Pi : suivi sauf pendant un geste d'ici
+    st = s;
+    if (!drag && !busy && (mine || performance.now() - last > 1200)) {
+      for (const k in V) if (typeof s.v[k] === "number" && s.v[k] !== V[k]) { V[k] = s.v[k]; show(k); }
+      if (s.pat !== PAT.n) sel = -1;
+      PAT = {n: s.pat, len: s.len, steps: s.steps.slice()};
+      draw();
+    }
+    if (s.run && s.at >= 0) {
+      const t = performance.now(), at = s.at + (s.age || 0) * V.tempo / 15;
+      if (!ref || Math.abs(phase() - at) > 0.3) ref = {at, t}; else ref = {at: phase() + 0.2 * (at - phase()), t};
+    } else ref = null;
+    info(); lit(); light();
+  }
+  for (const k in V) show(k);
+  draw(); info();
+  return {update, push, el: K};
+}
+/* basse acid, façade (js) : fin */
+/* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : la même que la page du plugin ----------
+ * Réglages, motifs et touches passent par /api/tb303, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
+const TBC = {on: false, t: 0};
+const tbAcid = Acid($("#tbBox"), {pre: $("#tbPre"), fail: e => toast("Basse acid", e.message, "err"),
+  send: c => api("/api/tb303", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
+function tbRender(p) {
+  const was = TBC.on;
+  TBC.on = !!p;
+  $("#tbWeb").hidden = !(p && p.web_port);
+  if (p && p.web_port) $("#tbWeb").href = `${location.protocol}//${location.hostname}:${p.web_port}/`;
+  if (was !== TBC.on) tbPoll(0);
+}
+function tbPoll(ms) {
+  clearTimeout(TBC.t);
+  TBC.t = setTimeout(async () => {
+    if (!TBC.on) return;                                 // relancé par tbRender
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/tb303")); } catch (_) { /* plugin en cours de redémarrage */ }
+    tbPoll(500);
+  }, ms);
+}
+{                                                        // réglages par défaut : deux appuis, comme les autres cartes
+  const b = $("#tbRst");
+  let t = 0;
+  const disarm = () => { clearTimeout(t); t = 0; b.classList.remove("arm"); };
+  b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); tbAcid.push({reset: 1}); };
+  b.addEventListener("blur", disarm);
+}
+
+/* ---------- MPK mini mk2 : programme Synthé, Sirène ou TB-303 + TR-808 appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
- * mpk_synth et mpk_siren, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
-const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène"};
+ * mpk_synth, mpk_siren et mpk_acid, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
+const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "TB-303 + TR-808"};
 function mpkRender(p) {
   const d = p && p.status && p.status.data;
   MPK.d = d && d.mpk_prog ? d : null;
@@ -3846,7 +4362,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tr808", "#t8Card"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tb303", "#tbCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");
@@ -3856,7 +4372,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data); synRender(C.synth); t8Render(C.tr808); mpkRender(C.midi);
+    chipRender(C.siren?.status?.data); synRender(C.synth); tbRender(C.tb303); mpkRender(C.midi);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }

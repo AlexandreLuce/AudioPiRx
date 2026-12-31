@@ -504,7 +504,7 @@ def _groups_present(groups):
     return out
 
 
-INSTRUMENTS = {"synth": "Synthé", "tr808": "Boîte à rythmes 808"}      # joués par le moteur audio, une carte chacun dans la console
+INSTRUMENTS = {"synth": "Synthé", "tb303": "Basse acid", "tr808": "Boîte à rythmes 808"}  # joués par le moteur audio, une carte chacun dans la console
 INSTRUMENT_API = {f"/api/{k}": k for k in INSTRUMENTS}
 LIVE = ("midi", *INSTRUMENTS)                            # plugins joués en direct
 
@@ -784,13 +784,15 @@ def web_port(m, conf):
 
 
 def instrument_state(pid):
-    """État d'un instrument (INSTRUMENTS), tel qu'il le publie pour sa carte dans la console ; None s'il ne tourne pas."""
+    """État d'un instrument (INSTRUMENTS), tel qu'il le publie, pour sa carte dans la console ; None s'il ne tourne pas. age :
+    ancienneté de cet état, en secondes (l'heure du navigateur n'est pas celle du Pi)."""
     raw = read_from_plugin(f"/run/{PREFIX}{pid}/state.json")
     try:
         st = json.loads(raw.decode("utf-8"), parse_constant=lambda _: None) if raw else None
     except (ValueError, RecursionError):
         return None
-    return st if isinstance(st, dict) and state_age(st) < 5 else None
+    age = state_age(st) if isinstance(st, dict) else math.inf
+    return {**st, "age": max(0.0, age)} if age < 5 else None
 
 
 def instrument_send(pid, body):
