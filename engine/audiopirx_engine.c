@@ -81,7 +81,7 @@
 #include "sdnotify.h"
 #include "../plugins/synth/synth.h"
 
-#define VERSION     "0.4.0"
+#define VERSION     "0.4.1"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
 #define NSRC        10            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
 #define NZ          DSP_MAX_ZONES

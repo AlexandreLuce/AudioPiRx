@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.4.0**,
+essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.4.1**,
 préversion).
 
 Ce dépôt est dédié au **cœur d'AudioPiRx** : moteur, lecteurs, VBAN, page web, installateur. Les plugins et leur SDK se
@@ -48,7 +48,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
 - [ ] **12. Wiki de documentation** (fait : détail du README repris dans le wiki ; reste : câblage des DAC, mesure d'un système actif)
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
-- [ ] **14. Raccordement à AP-Plugins** (fait, pas encore publié dans une version)
+- [x] **14. Raccordement à AP-Plugins**
 
 ---
 
@@ -260,4 +260,4 @@ jouent les zones :
 ## 14. Raccordement à AP-Plugins
 
 Fait : plugins et SDK déposés dans `plugins/` depuis AP-Plugins, avec leurs empreintes (`plugins/ap-plugins.json`) ;
-`tests/test_ap_plugins.py` signale un plugin modifié ici. Reste : la prochaine version, et la mise à jour des Pi.
+`tests/test_ap_plugins.py` signale un plugin modifié ici. Publié dans la 0.4.1.

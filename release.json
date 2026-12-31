@@ -1,10 +1,10 @@
 {
  "format": 1,
- "release": "0.4.0",
+ "release": "0.4.1",
  "repo": "AlexandreLuce/AudioPiRx",
  "components": {
-  "page": "0.4.0",
-  "engine": "0.4.0",
+  "page": "0.4.1",
+  "engine": "0.4.1",
   "vban": "0.1.2",
   "sendspin": "1.4.2",
   "sdk": "1.7.1",

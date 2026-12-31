@@ -6,6 +6,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+## 0.4.1 — 2026-12-31
+
 ### Nouveautés
 
 - **Synthé analogique** (plugin) : un petit synthé monophonique dans l'esprit du Minimoog, joué au clavier d'un contrôleur
