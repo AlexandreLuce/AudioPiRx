@@ -1380,7 +1380,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
     for (z = 0; z < NZ && zl >= 0 && zl < (int)sizeof zones; z++) {
         char zi[100], zm[90];
         int act = S->active[z];
-        if (json_meter(zi, sizeof zi, &st->in[z], 2, fr, act < 0) < 0)
+        if (json_meter(zi, sizeof zi, &st->in[z], 2, fr, act < 0 && S->mixact[z][0] < 0 && S->mixact[z][1] < 0) < 0)
             return;
         mixer_json(zm, sizeof zm, &eqp[z], &mg[z]);
         st->held[z] += lim_db(&eqp[z]) >= 0.1;
