@@ -689,6 +689,10 @@ def engine():
         return "off", "Moteur audio arrêté"
     if "tb303" not in lv:
         return "old", "Moteur audio trop ancien : il ne connaît pas la basse acid, le mettre à jour"
+    proto = lv.get("proto")                              # version du bloc attendue ; sans elle : moteur d'avant ce relevé
+    n = proto.get("tb303") if isinstance(proto, dict) else None
+    if isinstance(n, int) and n != VOICE_OUT.MAGIC:      # bloc refusé sans un mot : muet. Le chiffre de version est l'octet de poids fort
+        return ("old", "Moteur audio à mettre à jour : il attend un plugin plus ancien") if n < VOICE_OUT.MAGIC else ("plugin", "Plugin à mettre à jour : le moteur audio en attend un plus récent")
     zones = lv.get("zones")
     if isinstance(zones, list) and zones and not any(z.get("eq") for z in zones if isinstance(z, dict)):
         return "zones", "Aucune zone n'a ses traitements allumés : la basse ne s'entendra pas"

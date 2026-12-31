@@ -171,7 +171,7 @@ KEYS = """() => {                              // élément qui a le focus clavi
     || [...el.querySelectorAll(".fcap")].some(shadow);
   return { tag: el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset.tab ? "[" + el.dataset.tab + "]" : ""), ring };
 }"""
-CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "synth": "synCard", "delay": "dlyCard", "echo": "fxCard",
+CARDS = {"peq": "peqCard", "eq10": "geqCard", "filter": "fltCard", "siren": "sirCard", "synth": "synCard", "tb303": "tbCard", "delay": "dlyCard", "echo": "fxCard",
          "mixer": "mxrCard"}
 
 
@@ -297,6 +297,9 @@ def console(page, errs, width):
     syn = {"t": 1, "v": {"cut": 800, "res": 30}, "preset": 1, "names": [f"Son {i}" for i in range(1, 9)], "note": 60, "keys": [60], "engine": "ok", "hint": "",
            "kbd": "MPK mini 2", "kbd_on": True, "own": True, "cc": {"cut": 70}, "learn": None, "last": ""}
     page.route("**/api/synth", lambda r: r.fulfill(json=syn if r.request.method == "GET" else {}))
+    acid = {**syn, "v": {"cut": 700, "res": 80, "tempo": 128}, "run": 1, "pat": 2, "len": 16, "steps": [1316, 292, 2352, 36] * 4, "used": [1] * 6 + [0] * 10,
+            "play": 2, "plen": 16, "at": 3.5, "age": 0.1}
+    page.route("**/api/tb303", lambda r: r.fulfill(json=acid if r.request.method == "GET" else {}))
 
     def on_eq(route):                                              # relevé des réglages : le son choisi y est, comme sur le Pi
         if route.request.method != "GET":                          # réglage du son changé dans la page : c'est lui qui compte

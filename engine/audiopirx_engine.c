@@ -45,6 +45,7 @@
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin,
  *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid (plugin du même nom,
  *   plugins/tb303/tb303.h) : de même, avec son séquenceur, compté en trames ; les instruments sont additionnés (ins_sum).
+ *   Relevé des niveaux, « proto » : version du bloc attendue de chacun (MAGIC de son .h) ; un plugin d'une autre version le dit.
  * - Niveau de chaque bande des égaliseurs (bandmeter.h), pour les bargraphes de la console : mesuré seulement tant
  *   qu'une page le demande (/run/audiopirx-web/bands, touché chaque seconde), dans une zone, sans toucher au son.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
@@ -1412,12 +1413,12 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
-        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), eqs, bands, in0, out0, dacl);
+        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), SYN_MAGIC, TB3_MAGIC, eqs, bands, in0, out0, dacl);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(LEVEL_FILE, buf, n);
     memset(st->in, 0, sizeof st->in);
