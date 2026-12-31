@@ -2302,6 +2302,11 @@ function ppRender(b, sid) {
   b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", playing);
 }
 let mixSig = "";
+// Limiteur d'une zone ; Pi 2 : sans crêtes vraies (True Peak), pour ménager son processeur
+function limTitle() {
+  const pi2 = /^Raspberry Pi 2 /.test(PIMODEL), u = pi2 ? "dBFS" : "dBTP";
+  return `Limiteur de la zone : retient les crêtes à −1 ${u}, ${pi2 ? "" : "y compris celles qui naissent entre deux échantillons (True Peak ; pas à 88,2 kHz ou plus avec plusieurs zones traitées), "}traitements en service ou non. Retard ajouté : moins de 2 ms. Éteint, il protège encore un son traité contre la saturation, à −0,1 ${u}, et ne touche pas à un son non traité`;
+}
 function zoneCard(z, ids) {
   const k = `zone${z}_`, opt = (list, lab) => list.map(p => `<option value="${p}">${esc(lab(p))}</option>`).join("");
   const deck = D => `<div class="deck d${D.s}" data-deck="${D.s}"><h3><b>${D.s.toUpperCase()}</b>${D.title}<small data-now="${D.s}"></small>${D.on
@@ -2315,7 +2320,7 @@ function zoneCard(z, ids) {
     <div class="chead"><h2><span class="zn">Zone ${z}</span></h2>
       <div class="tools"><span class="b bwarn" data-lim hidden title="Réduction en cours du limiteur dans cette zone"></span><span class="b bmut" data-lat title="Retard ajouté par AudioPiRx : réserve de la source + tampon du DAC"></span>
         <button class="sw go" type="button" role="switch" aria-checked="false" data-eqz="${z}" title="Traitements de la zone : égaliseurs, filtres, sirène, délai, écho et réverbération (plugins). Éteint : son inchangé"><i></i>Traitements</button>
-        <button class="sw go" type="button" role="switch" aria-checked="false" data-limz="${z}" title="Limiteur de la zone : retient les crêtes à −1 dBFS, traitements en service ou non. Retard ajouté : 1,3 ms. Éteint, il protège encore un son traité contre la saturation, à −0,1 dBFS, et ne touche pas à un son non traité"><i></i>Limiteur</button></div></div>
+        <button class="sw go" type="button" role="switch" aria-checked="false" data-limz="${z}" title="${limTitle()}"><i></i>Limiteur</button></div></div>
     <div class="mixer">${DECKS.map(deck).join("")}
       <div class="master"><h3>Master</h3>
         <div><div class="satl" data-sat role="img" aria-label="Saturation : aucune" title="${SAT_TIP}"><i></i><i></i></div>
@@ -2381,6 +2386,7 @@ function renderMix() {
     W.vol.set(vol);
     c.querySelector("[data-eqz]").setAttribute("aria-checked", !!d[k + "eq"]);
     c.querySelector("[data-limz]").setAttribute("aria-checked", !!d[k + "lim"]);
+    c.querySelector("[data-limz]").title = limTitle();
     c.querySelector("[data-mute]").setAttribute("aria-pressed", vol <= -80);
     const outs = Array.from({ length: nch() }, (_, i) => i).filter(i => d[`out${i + 1}_zone`] === z && d[`out${i + 1}_src`] !== "off").length;
     const lat = c.querySelector("[data-lat]");

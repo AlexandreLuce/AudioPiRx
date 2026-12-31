@@ -1598,6 +1598,7 @@ int main(int argc, char **argv)
     dacbuf = calloc(period * nch, sizeof(int32_t));
     dsp_cfg_default(&c0, (int)ntot);                    /* matrice : voies du DAC puis des cartes supplémentaires */
     eq_default(&e0);
+    lim_simple = lim_pi2("/proc/device-tree/model");     /* Pi 2 : limiteur sans crête vraie (limiter.h) */
     if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !tap || !ins[0] || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
@@ -1807,6 +1808,7 @@ int main(int argc, char **argv)
         bm_zone(&st.bm, bands ? bands_zone(&S, &oc, t) : -1);
 
         /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres ; zone 1 -> flux commun */
+        eq_lim_share(eqp, nz_run);                           /* plusieurs zones traitées à 88,2 kHz ou plus : limiteurs allégés */
         for (z = 0; z < nz_run; z++) {
             const int32_t *mx[NMX];
             double tg[MIX_NS], fd[MIX_NS];

@@ -763,6 +763,17 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n, long off)
     return 1;
 }
 
+/* Limiteurs des nz zones, avant chaque période : la recherche des crêtes entre les échantillons est trop lourde pour un Pi 3
+ * quand plusieurs zones ont du son à limiter ou à protéger à 88,2 kHz ou plus ; échantillons seuls alors (limiter.h). */
+static inline void eq_lim_share(eqp_t *p, int nz)
+{
+    int z, run = 0;
+    for (z = 0; z < nz; z++)
+        run += p[z].lim.mix != 0.0 && !lim_quiet(&p[z].lim);
+    for (z = 0; z < nz; z++)
+        p[z].lim.light = run > 1 && p[z].fs > 80000;
+}
+
 /* n trames stéréo en place. Renvoie 1 si le son a été modifié (pour le voyant BitPerfect). */
 static inline int eq_process(eqp_t *p, int32_t *buf, int n)
 {

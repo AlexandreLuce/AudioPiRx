@@ -272,17 +272,25 @@ signalé à l'autre, et chaque projet modifie son propre dépôt. Les plugins et
 de même, reprendre ici ce qu'elle annonce d'utile.
 
 **Signalé à AudioPiTx** (2026-12-31) :
-- limiteur : son gain reste bloqué à -0,017 dB après une première crête ; la condition qui manque est dans `engine/limiter.h`.
-  Confirmé et corrigé sur sa branche `limiteur` (f0e2c58), pas encore dans son `main` ;
+- limiteur : son gain reste bloqué à -0,017 dB après une première crête. Corrigé chez lui (4554cff) ;
+- limiteur : recherche des crêtes vraies allégée ici, noté dans sa feuille de route ;
 - fichier provisoire du Wi-Fi partagé par deux demandes simultanées (corrigé ici : 811d741) : noté dans sa feuille de route.
 
-**À reprendre du chantier 43 d'AudioPiTx** (plan d'amélioration DSP), quand ce sera dans son `main` et mesuré sur un Pi
-(aujourd'hui sur sa branche `limiteur`, f0e2c58, vérifié sur PC et par ses contrôles ARM) :
-- [ ] limiteur : détection des crêtes entre deux échantillons (True Peak, 4x ou 8x), conçue et mesurée chez AudioPiTx. Ici, jusqu'à
-  quatre limiteurs (un par zone) : charge à mesurer sur le Pi 3 avant de la garder, déjà 48 % d'un cœur à 48 kHz et 98 % à
-  96 kHz quand tout est en service dans les quatre zones. Annoncé sur PC, son fort : 1,4 fois l'ancien limiteur à 96 kHz, 2,2 fois
-  à 48 kHz ; calcul sauté loin du plafond ; retard de 78 trames au lieu de 62 à 48 kHz ;
-- [ ] limiteur : facteur de crête, signaux complexes, distorsion en conditions réelles ;
+**À reprendre du chantier 43 d'AudioPiTx** (plan d'amélioration DSP ; dans son `main` depuis le 2026-12-31, 4554cff et 6c5604f) :
+- [x] limiteur : crêtes vraies entre deux échantillons (True Peak), sur la branche `limiteur`. Plafonds de -1 et -0,1 dB tenus à 0,02 dB près
+  (jusqu'à 3 dB au-dessus avant). Allégé ici : le filtre de mesure n'est calculé que là où il peut changer le gain, avec les mêmes crêtes
+  retenues, vérifié trame par trame. Quatre limiteurs sur le Pi 3, vraie musique, en % d'un cœur, ancien puis nouveau : 96 kHz, 4,2 et
+  5,0 sans gain, 5,2 et 8,1 poussé de 12 dB ; 48 kHz, 2,0 et 2,5, puis 2,6 et 4,8. Pire cas, bruit blanc poussé de 12 dB : 5,7 et 15,7 à 96 kHz ;
+- [x] limiteur : signaux complexes, intermodulation, retour au son exact après une crête (`engine/test_dsp.c`) ;
+- [x] Pi 2 : pas de crête vraie, échantillons seuls (consigne de l'utilisateur) ; pas essayé sur un vrai Pi 2 ;
+- [x] moteur entier sur le Pi 3 (96 kHz, période 128, 3 minutes par cas) : musique, synthé, TB-303 et TR-808 à 300 bpm, délai et mixage en
+  service, limiteur allumé et son poussé jusqu'à 23 dB de réduction. Une zone : charge 31 puis 33 % (ancien, nouveau), pire période 83 puis
+  92 %, aucune coupure. Quatre zones : 50 puis 53 %, trois coupures de chaque côté, périodes au-delà de 100 % 89 puis 244 fois
+  sur 3599 relevés : trop pour un Pi 3, déjà avec l'ancien limiteur ;
+- [x] limiteur : échantillons seuls, comme sur un Pi 2, quand plusieurs zones ont du son traité à 88,2 kHz ou plus (`eq_lim_share`). Même
+  retard, même rampe de gain : le passage ne s'entend pas (essais dans `engine/test_dsp.c`). Quatre limiteurs seuls sur le Pi 3 à 96 kHz :
+  9,3 puis 6,0 % d'un cœur sur la musique à +12 dB, 15,7 puis 6,5 % sur du bruit. Moteur entier à quatre zones : pas remesuré ;
+- [ ] facteur de crête dans la page (`crestRender` de sa `vumetres.js`) ; distorsion en conditions réelles : mesurée chez AudioPiTx seulement ;
 - [ ] filtres : balayage fin, pôles et zéros, stabilité des cascades, par un calcul indépendant du moteur (son
   `engine/test_filtres.c`, dont les fonctions de mesure sont à adapter), appliqué aussi à ce
   qui est propre à AudioPiRx (filtres de voies de `dsp.h`, correcteur par source de `mix.h`) ;
@@ -299,7 +307,7 @@ de même, reprendre ici ce qu'elle annonce d'utile.
   période de 1024). Attente portée à 40 s, calculée, avec la même exigence sur le son ; le message dit maintenant si les rattrapages durent ;
 - [ ] départ de VBAN mieux centré, comme Sendspin (`lead` dans `src_take`) : rien à rattraper ensuite, au lieu de 30 s de glissements au
   pire (inaudibles, mais le son n'est pas au bit près pendant ce temps) ;
-- [ ] indicateurs de bandes (`bandmeter.h`, calcul en `float`) : écart dans les graves à mesurer, AudioPiTx en a trouvé un chez lui ;
-- [ ] essai du limiteur : après une crête dans un son qui continue, retour au bit près (son retardé) ; aujourd'hui, seul le
-  retour au repos pendant un silence est vérifié (`engine/test_dsp.c`) ;
+- [x] indicateurs de bandes (`bandmeter.h`, calcul en `float`) : le niveau d'un plateau grave réglé vers 20 Hz était faux de 0,4 dB à 88,2 kHz
+  et de 1,3 dB à 192 kHz ; 0,13 et 1 dB après correction (branche `limiteur`). Affichage seulement, le son n'était pas touché ;
+- [x] essai du limiteur : après une crête dans un son qui continue, retour au bit près (branche `limiteur`) ;
 - [ ] référence de charge à refaire avant d'ajouter du calcul au limiteur (voir « Mesure de charge en CI », chantier 1).

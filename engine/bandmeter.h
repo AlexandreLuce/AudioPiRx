@@ -29,7 +29,7 @@ _Static_assert(EQ_NB == 4, "un vecteur de mesure pour l'égaliseur paramétrique
 enum { BM_BP, BM_LP, BM_HP };
 
 /* Quatre filtres à la fois (un par voie d'un vecteur), en simple précision, que NEON (Pi 2 et suivants) calcule quatre
- * par quatre : l'écart avec le calcul en double reste bien en dessous du dixième de dB affiché. */
+ * par quatre. Écart avec le calcul exact : 0,13 dB au pire jusqu'à 96 kHz, 1 dB vers 20 Hz à 192 kHz. */
 typedef struct { float b0[4], b1[4], b2[4], a1[4], a2[4]; } bm_coef_t;
 typedef struct { float p1[4], p2[4], q1[4], q2[4]; } bm_state_t;
 
@@ -46,16 +46,20 @@ typedef struct {
     unsigned long frames;
 } bandm_t;
 
-/* Filtres du « Audio EQ Cookbook » : passe-bande (0 dB au centre), passe-bas, passe-haut. */
+/* Filtres du « Audio EQ Cookbook » : passe-bande (0 dB au centre), passe-bas, passe-haut.
+ * Dans le grave, le gain d'un passe-bas tient à 1 + a1 + a2, minuscule (4e-7 à 20 Hz et 192 kHz) : arrondis en simple précision,
+ * a1 et a2 le faussaient. Les b sont recalés sur les a arrondis : passe-bas à 0 Hz, passe-bande à son sommet (AudioPiTx). */
 static inline void bm_design(bm_coef_t *c, int lane, int type, double fs, double f, double q)
 {
     const double w = 2.0 * M_PI * fmin(f, fs * 0.45) / fs, cw = cos(w), al = sin(w) / (2.0 * q), a0 = 1.0 + al;
     const double h = type == BM_LP ? 1.0 - cw : 1.0 + cw;
-    c->b0[lane] = (float)((type == BM_BP ? al : h / 2.0) / a0);
-    c->b1[lane] = (float)((type == BM_BP ? 0.0 : type == BM_LP ? h : -h) / a0);
-    c->b2[lane] = (float)((type == BM_BP ? -al : h / 2.0) / a0);
-    c->a1[lane] = (float)(-2.0 * cw / a0);
-    c->a2[lane] = (float)((1.0 - al) / a0);
+    const double a1 = -2.0 * cw / a0, a2 = (1.0 - al) / a0, r1 = (float)a1, r2 = (float)a2;
+    const double g = (type == BM_LP ? (1.0 + r1 + r2) / (1.0 + a1 + a2) : type == BM_BP ? (1.0 - r2) / (1.0 - a2) : 1.0) / a0;
+    c->b0[lane] = (float)((type == BM_BP ? al : h / 2.0) * g);
+    c->b1[lane] = (float)((type == BM_BP ? 0.0 : type == BM_LP ? h : -h) * g);
+    c->b2[lane] = (float)((type == BM_BP ? -al : h / 2.0) * g);
+    c->a1[lane] = (float)a1;
+    c->a2[lane] = (float)a2;
 }
 
 static inline void bm_clear(bandm_t *m)              /* après un relevé */

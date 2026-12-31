@@ -216,7 +216,7 @@ EQ["chp_level"] = ("CHP_LEVEL", -60, -3, -18.0)
 EQ["chp_sel"] = ("CHP_SEL", 0, 8, 1)
 CHIP_KEYS = ("chp_wave", "chp_pitch", "chp_slide", "chp_seq", "chp_rate", "chp_len", "chp_hold")   # gardés pour chaque son
 # Limiteur : dernier traitement de chaque zone, réglé zone par zone (zoneN_lim, plus haut). Éteint, il protège quand même
-# le son traité (-0,1 dBFS) ; allumé, il agit sur tous les sons de la zone, à -1 dBFS (1,3 ms de retard). LIM_ON : ancien
+# le son traité (-0,1 dBTP) ; allumé, il agit sur tous les sons de la zone, à -1 dBTP (moins de 2 ms de retard). LIM_ON : ancien
 # limiteur commun à toutes les zones traitées, gardé pour reprendre les réglages d'avant (read_dsp)
 EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}

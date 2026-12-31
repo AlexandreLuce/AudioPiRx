@@ -19,12 +19,17 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - Un instrument dont la version ne va pas avec celle du moteur audio le dit dans son état, au lieu de rester muet sans explication.
 - **Mixage 1.0.1** : la voie « Sirène » s'appelle « Instruments » ; elle reçoit la sirène dub, les sons 8 bits, le synthé et les autres
   plugins joués en direct. Réglages, préréglages et correspondances MIDI inchangés. **Surface de contrôle MIDI 2.9.1** : même nom.
+- **Limiteur à crêtes vraies** (True Peak), repris d'AudioPiTx : il retient aussi les crêtes qui naissent entre deux échantillons, que
+  le DAC reconstruit jusqu'à 3 dB plus haut. Plafonds inchangés (-1 dB bouton allumé, -0,1 dB en protection), tenus à 0,02 dB près dans
+  les essais. Le son traité ou limité arrive 0,1 à 0,4 ms plus tard qu'avant. Pour ménager le processeur, il mesure les
+  échantillons seuls, comme avant, sur un Pi 2, et sur tous les Pi quand plusieurs zones sont traitées à 88,2 kHz ou plus.
 
 ### Corrections
 
 - **Claquement pendant un réglage** : tourner un égaliseur, le correcteur d'une source ou une fréquence de coupure des voies pendant
   la lecture, ou rappeler un préréglage, ajoutait un petit claquement au son. Les fréquences de coupure glissent maintenant vers
   leur nouvelle valeur, en une fraction de seconde, au lieu de sauter.
+- **Niveau par bande** : pour un plateau grave réglé vers 20 Hz, le niveau affiché était faux de 0,4 dB au pire (1,3 dB à 192 kHz).
 - **Télécommande infrarouge 1.1.4** : un fichier de réglages abîmé l'empêchait de démarrer.
 - **Synthé analogique 1.0.1** : un message ou un fichier de réglages abîmé pouvait le rendre sourd à la console et au clavier jusqu'à son
   redémarrage, ou l'empêcher de démarrer ; le message « réglages non enregistrés » s'efface dès qu'un enregistrement réussit.
