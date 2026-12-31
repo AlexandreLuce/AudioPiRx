@@ -376,7 +376,7 @@ def console(page, errs, width):
     if SHOTS:
         page.locator("#t8Card").screenshot(path=os.path.join(SHOTS, f"{width}-tr808.png"))
     check({"run": 1} in t8sent and {"row": [0, "bd", 0x1115]} in t8sent, f"boîte à rythmes ({width} px) : départ et pas envoyés au plugin ({t8sent[-3:]})")
-    page.locator("#smpCard .mp-go").click()                         # sampler : départ, pad frappé puis relâché, frappe posée dans la grille
+    page.locator("#smpCard .mp-go").first.click()                   # sampler : départ, pad frappé puis relâché, frappe posée dans la grille
     page.locator('#smpCard [data-pad="2"]').click()
     page.locator('#smpCard [data-c="15,4"]').click()
     page.wait_for_timeout(500)
@@ -390,10 +390,12 @@ def console(page, errs, width):
     page.wait_for_timeout(300)
     sgets.clear()
     page.wait_for_timeout(1500)
-    quiet = not sgets
+    asked = len(sgets)
     gone.clear()
     page.wait_for_selector("#smpCard", state="visible", timeout=8000)
-    check(quiet, f"sampler arrêté ({width} px) : carte absente, aucune requête pour elle ({len(sgets)})")
+    page.wait_for_timeout(800)                                     # carte revenue : la page ne bouge plus sous la souris
+    check(not asked, f"sampler arrêté ({width} px) : carte absente, aucune requête pour elle ({asked})")
+    page.evaluate("() => scrollTo(0, 0)")                          # la suite repart du haut : rien sous la barre des onglets
     if width != 1280:
         return
     a = page.evaluate(A11Y, "#tab-mix")
