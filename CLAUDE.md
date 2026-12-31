@@ -9,3 +9,13 @@ pour AudioPiRx. Règle fixée par l'utilisateur le 2026-12-31 ; lui seul peut y 
 - Pas de fusion dans `main` ni de version avec un plugin non approuvé. `tests/test_ap_plugins.py` le refuse.
 - Changer ici ce dont les plugins se servent (SDK, page web, réglages du son, moteur) : faire relever le contrat dans AP-Plugins
   (`python tools/apx.py contrat ../AudioPiRx`) et relancer ses essais avant de publier une version.
+
+## Cartes son : vérifier avant de mesurer
+
+**Avant toute mesure, comparaison ou essai sur un Pi, vérifier les ADC et DAC réellement branchés.** Règle fixée par l'utilisateur le
+2026-12-31 : une carte a changé sans que les sessions le sachent, et ce n'est pas la première fois.
+
+- Ne se fier ni aux réglages, ni aux notes, ni à un ancien bilan : regarder `/proc/asound/cards` et ce que dit le moteur, puis demander à
+  l'utilisateur dans le doute.
+- Une sortie S/PDIF ne dit rien du DAC ou de l'ampli placé derrière : le Pi ne voit que sa propre carte.
+- Écrire la carte dans les relevés, et ne jamais comparer des mesures faites avec deux cartes différentes.
