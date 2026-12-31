@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "485888f845afeac425aefd2fb957a1f9f848598a",
+ "commit": "bc25d9651dbf9e99fccb9c1466322a8cfb80305d",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -72,7 +72,7 @@
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d",
   "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
   "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
-  "sampler/main.py": "360ac945d0c29d87fe2744bbcd6a886fc55ed188f235e2bdedbc923f5e1bab11",
+  "sampler/main.py": "03203bfc1859ddce2ad7b6abe2a7b139105cad69426201690601f85526594026",
   "sampler/page.html": "df8f00f142f0ed2c44c87386dbe97323d9da6e67f98d2786644399289c522771",
   "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
   "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
