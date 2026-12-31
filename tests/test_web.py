@@ -474,7 +474,10 @@ def ask(i):
             miss.append(i)
 
 
+_sw = sys.getswitchinterval()
+sys.setswitchinterval(1e-6)                       # fils entrelacés au plus serré
 bad = at_once(*[lambda i=i: ask(i) for i in range(6)])
+sys.setswitchinterval(_sw)
 check(not bad and not miss, f"jetons des plugins relus pendant d'autres demandes : aucun refus à tort ({len(miss)} refus, {bad[:1]})")
 check(P.token_lookup("é" * 48) is None and P.token_lookup("9" * 48) is None, "jeton inconnu ou pas en ASCII : refusé")
 

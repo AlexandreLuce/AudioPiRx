@@ -154,7 +154,7 @@ def ensure_token(m):
 
 _TOKENS = {}                        # jeton -> (id du plugin, droits), relu au plus toutes les 10 s
 _TOKENS_T = [-1e9]
-_TOKENS_LOCK = threading.Lock()     # relu par une requête pendant qu'une autre le parcourt : refus à tort
+_TOKENS_LOCK = threading.Lock()     # relu par une requête pendant qu'une autre le parcourt : erreur, demande sans réponse
 
 
 def token_lookup(tok):
@@ -1133,7 +1133,7 @@ def _install(kind, payload):
                 os.rename(base, dest)
                 write_conf(m, merged_conf(m))
                 write_unit(m)
-            except Exception:               # carte pleine… : la version d'avant reprend sa place, sinon elle partait avec stage
+            except Exception:               # carte pleine… : la version d'avant reprend sa place et repart, au lieu d'un plugin arrêté
                 if update:
                     _put_back(old, dest, unit if was_active else None)
                 raise
