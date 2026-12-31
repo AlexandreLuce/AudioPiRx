@@ -11,13 +11,18 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Basse acid** (plugin) : une ligne de basse dans l'esprit de la TB-303, avec un séquenceur de 16 pas calculé par le moteur audio.
   Seize motifs, huit sons, façade complète dans la console ; les motifs se choisissent aussi par changement de programme MIDI, et un
   clavier les transpose. Le son s'ajoute à celui du synthé, puis passe par le délai et l'écho. Moteur audio à mettre à jour.
-- **Surface de contrôle MIDI 2.8.0** : programme « TB-303 + TR-808 » pour l'Akai MPK mini mk2, appelé par le bouton « MPK » de la carte.
+- **Boîte à rythmes 808** (plugin) : des sons dans l'esprit de la TR-808 et un séquenceur de 16 pas, calculés par le moteur audio, avec
+  leur façade dans la console. Elle se joue aussi aux pads d'un contrôleur MIDI. Elle suit son propre tempo : son départ n'est pas calé
+  sur celui de la basse acid.
+- **Surface de contrôle MIDI 2.9.0** : programme « TB-303 + TR-808 » pour l'Akai MPK mini mk2 (clavier et boutons pour la basse, pads pour
+  la boîte à rythmes), appelé par le bouton « MPK » de la carte.
 - Un instrument dont la version ne va pas avec celle du moteur audio le dit dans son état, au lieu de rester muet sans explication.
 - **Mixage 1.0.1** : la voie « Sirène » s'appelle « Instruments » ; elle reçoit la sirène dub, les sons 8 bits, le synthé et les autres
   plugins joués en direct. Réglages, préréglages et correspondances MIDI inchangés. **Surface de contrôle MIDI 2.9.1** : même nom.
 
 ### Corrections
 
+- **Télécommande infrarouge 1.1.4** : un fichier de réglages abîmé l'empêchait de démarrer.
 - **Synthé analogique 1.0.1** : un message ou un fichier de réglages abîmé pouvait le rendre sourd à la console et au clavier jusqu'à son
   redémarrage, ou l'empêcher de démarrer ; le message « réglages non enregistrés » s'efface dès qu'un enregistrement réussit.
 - **Pages des plugins, mot de passe** : les erreurs sont comptées par visiteur ; un visiteur qui se trompait bloquait cette façon de
