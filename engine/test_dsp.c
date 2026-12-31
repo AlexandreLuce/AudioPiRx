@@ -32,6 +32,7 @@
 #include "../plugins/tr808/tr808.h"
 
 #define FS 48000.0
+#define LATE 78                                      /* retard du limiteur à 48 kHz, trames */
 #define N  32768
 
 static int failures;
@@ -413,10 +414,10 @@ static void test_fx(void)
     eq_init(&p, FS, &e);
     for (i = 0; i < L; i += 128)
         eq_process(&p, buf + 2 * i, 128);
-    for (i = 24062 + 4800 - 2; i < 24062 + 4800 + 200; i++)   /* 62 trames : avance du limiteur, qui protège le son traité */
+    for (i = 24000 + LATE + 4800 - 2; i < 24000 + LATE + 4800 + 200; i++)   /* avance du limiteur, qui protège le son traité */
         sum += buf[2 * i] / 268435456.0;
     check(fabs(sum - 0.5) < 0.01, "écho : retour à 100 ms, moitié du son", sum);
-    check(buf[2 * 24062] == 1 << 28, "écho : son direct inchangé, 1,3 ms plus tard", buf[2 * 24062]);
+    check(buf[2 * (24000 + LATE)] == 1 << 28, "écho : son direct inchangé, 1,6 ms plus tard", buf[2 * (24000 + LATE)]);
     e.fx_bypass = 1;                                   /* bypass : retour au bit près une fois la ligne vide */
     eq_set(&p, &e);
     for (i = 0; i < 2 * L; i++)
@@ -464,7 +465,7 @@ static void test_fx(void)
     for (i = 0; i < L; i += 128)
         eq_process(&p, buf + 2 * i, 128);
     eq_free(&p);
-    for (i = 24063; i < L; i++) {
+    for (i = 24000 + LATE + 1; i < L; i++) {
         double y = buf[2 * i] / 268435456.0, v = y * y;
         if (!isfinite(y)) ok = 0;
         if (fabs(y) > peak) peak = fabs(y);
@@ -948,13 +949,13 @@ static void test_delay(void)
     check(r == 0, "en service, sans son : aucun calcul", r);
     b[2 * 1000] = b[2 * 1000 + 1] = 1 << 28;
     run_eq(&p, b, L);
-    check(fabs(b[2 * 1062] / 268435456.0 - M_SQRT1_2) < 1e-6 && !b[2 * 1000],   /* 62 trames : avance du limiteur */
-          "premier son après un silence : mélange et limiteur en place, sans fondu", b[2 * 1062] / 268435456.0);
-    for (i = 1063; i < L; i++) {
+    check(fabs(b[2 * (1000 + LATE)] / 268435456.0 - M_SQRT1_2) < 1e-6 && !b[2 * 1000],   /* avance du limiteur */
+          "premier son après un silence : mélange et limiteur en place, sans fondu", b[2 * (1000 + LATE)] / 268435456.0);
+    for (i = 1000 + LATE + 1; i < L; i++) {
         y = fabs(b[2 * i] / 268435456.0);
         if (i < 1000 + 14000 && y > first) {
             first = y;
-            at = i - 1062;
+            at = i - 1000 - LATE;
         }
         if (i > 1000 + 14000 && i < 1000 + 24000)
             late = fmax(late, y);
@@ -1039,9 +1040,9 @@ static void test_limiter(void)
         b[i] = ref[i] = rnd24() / 4 & (int32_t)0xFFFFFF00;
     eq_init(&p, FS, &e);
     run_eq(&p, b, L);
-    for (i = 62, same = 1; i < L; i++)
-        same &= b[2 * i] == ref[2 * (i - 62)] && b[2 * i + 1] == ref[2 * (i - 62) + 1];
-    check(same && p.lim_gr == 0.0, "rien à retenir : son retardé de 62 trames, sinon identique", same);
+    for (i = LATE, same = 1; i < L; i++)
+        same &= b[2 * i] == ref[2 * (i - LATE)] && b[2 * i + 1] == ref[2 * (i - LATE) + 1];
+    check(same && p.lim_gr == 0.0, "rien à retenir : son retardé de 78 trames, sinon identique", same);
     e.eq_on = 1;                                      /* +12 dB sur un bruit fort */
     e.gain = 12;
     eq_set(&p, &e);
@@ -1106,6 +1107,261 @@ static void test_limiter(void)
     check(r == 0 && !memcmp(b, ref, sizeof b), "éteint : au bit près", r);
     memset(b, 0, sizeof b);
     eq_free(&p);
+}
+
+/* ------------------------------------------------ limiteur : crêtes entre les échantillons (True Peak), repris d'AudioPiTx */
+enum { TN = 30000 };
+static double tpx[2][TN], tpy[2][TN];
+
+/* Son tpx poussé de gain dB, par appels de blk trames ; bouton allumé (on) ou protection du son traité. */
+static double tp_run(double fs, double gain, int on, int blk)
+{
+    static int32_t b[2 * TN];
+    static eqp_t p;
+    eq_t e;
+    int i, ch;
+    eq_default(&e);
+    e.eq_on = 1;
+    e.gain = gain;
+    e.lim_on = on;
+    eq_init(&p, fs, &e);
+    for (i = 0; i < TN; i++)
+        for (ch = 0; ch < 2; ch++)
+            b[2 * i + ch] = (int32_t)lrint(fmax(-1.0, fmin(0.9999999, tpx[ch][i])) * 8388608.0) * 256;
+    for (i = 0; i < TN; i += blk)
+        eq_process(&p, b + 2 * i, TN - i < blk ? TN - i : blk);
+    for (i = 0; i < TN; i++)
+        for (ch = 0; ch < 2; ch++)
+            tpy[ch][i] = b[2 * i + ch] / FULL;
+    eq_free(&p);
+    return p.lim_gr;
+}
+
+/* Crête vraie d'une voie, mesurée à part du moteur : 16 points entre deux échantillons, sinus cardinal de 64 trames sous
+ * une fenêtre de Hann. */
+static double true_peak(const double *x, int n)
+{
+    static double h[16][64];
+    double top = 0;
+    int i, k, q;
+    for (q = 0; h[0][31] == 0.0 && q < 16; q++)
+        for (k = 0; k < 64; k++) {
+            const double t = k - 31 - (15 - q) / 16.0;   /* h[0][31] : rempli par la première passe, sans arrêter la boucle */
+            h[15 - q][k] = (t == 0 ? 1 : sin(M_PI * t) / (M_PI * t)) * (0.5 + 0.5 * cos(M_PI * t / 32.5));
+        }
+    for (i = 32; i < n - 33; i++)
+        for (q = 0; q < 16; q++) {
+            double v = 0;
+            for (k = 0; k < 64; k++)
+                v += h[q][k] * x[i - 31 + k];
+            top = fmax(top, fabs(v));
+        }
+    return 20 * log10(top);
+}
+
+/* Pics espacés de per trames et, juste au milieu, une bouffée dont les crêtes vraies dépassent les échantillons de 3 dB */
+static double between(long n, long per)
+{
+    const long a = n % per;
+    return a == 0 ? 3.0 : labs(a - per / 2) < 8 ? 1.5 * sin(M_PI / 2 * (double)(n % 4) + M_PI / 4) : 0.0;
+}
+
+static void test_true_peak(void)
+{
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    static const char *const NAME[] = { "sinus à fs/4 entre les échantillons", "19 et 20 kHz", "carré de 997 Hz sous 20 kHz",
+                                        "60 sons purs au hasard" };
+    enum { AT = 20000, LEN = 5000 };
+    static double ref[TN];
+    char what[160];
+    int r, s, i, f, on, k, ok;
+    printf("\nLimiteur : crêtes entre les échantillons\n");
+    srand(7);
+    for (r = 0; r < 4; r++)
+        for (s = 0; s < 4; s++) {
+            const double fs = RATES[r];
+            double fr[60], ph[60], am[60], top = 0;
+            int n = 0;
+            if (s == 0) { fr[0] = fmin(fs / 4, 20000); ph[0] = M_PI / 4; am[n++] = 1; }
+            if (s == 1) { fr[0] = 19000; fr[1] = 20000; ph[0] = ph[1] = 0; am[0] = am[1] = 1; n = 2; }
+            if (s == 2)
+                for (k = 1; 997 * k < 20000; k += 2) { fr[n] = 997 * k; ph[n] = 0; am[n++] = 1.0 / k; }
+            if (s == 3)
+                for (; n < 60; n++) {
+                    fr[n] = 40 * pow(500, rand() / (RAND_MAX + 1.0));
+                    ph[n] = rand() / (RAND_MAX + 1.0) * 2 * M_PI;
+                    am[n] = 1;
+                }
+            for (i = 0; i < TN; i++) {
+                double v = 0;
+                for (f = 0; f < n; f++)
+                    v += am[f] * sin(2 * M_PI * fmod(fr[f] * i / fs, 1.0) + ph[f]);
+                tpx[0][i] = v;
+                top = fmax(top, fabs(v));
+            }
+            for (i = 0; i < TN; i++)
+                tpx[1][i] = -0.5 * (tpx[0][i] *= 0.7 / top);
+            for (on = 1; on >= 0; on--) {             /* +6 dB ; plafond à -1 ou à -0,1 dB, 0,15 dB au plus au-dessus */
+                const double goal = on ? -1.0 : -0.1;
+                double tp;
+                tp_run(fs, 6, on, 128);
+                tp = true_peak(tpy[0] + AT, LEN);
+                snprintf(what, sizeof what, "%.0f Hz, %s, %s : crête vraie (dB)", fs, NAME[s], on ? "allumé" : "protection");
+                /* au hasard : le gain peut encore remonter, la crête est plus basse */
+                check(tp < goal + 0.15 && (s == 3 || tp > goal - 0.2), what, tp);
+            }
+        }
+    /* le découpage en blocs ne change rien */
+    for (i = 0; i < TN; i++) {
+        tpx[0][i] = i < 12000 && (i / 1500) % 2 == 0 ? rnd24() / FULL : 0;
+        tpx[1][i] = 0.3 * tpx[0][i];
+    }
+    tp_run(FS, 6, 1, 239);
+    memcpy(ref, tpy[0], sizeof ref);
+    for (k = 0, ok = 1; k < 4; k++) {
+        static const int BLK[] = { 1, 7, 256, 1000 };
+        tp_run(FS, 6, 1, BLK[k]);
+        for (i = 0; i < TN; i++)
+            ok &= fabs(ref[i] - tpy[0][i]) < 3e-7;
+    }
+    check(ok, "même son par appels de 1, 7, 239, 256 ou 1000 trames", ok);
+    /* Crêtes cherchées seulement là où elles comptent : à chaque trame, la plus haute de la fenêtre du minimum (dès qu'elle
+     * dépasse le plafond) est exactement celle du calcul complet. Le son sorti ne suffit pas à le voir : après une crête,
+     * le gain qui remonte cache les plus petites. */
+    for (r = 0; r < 4; r++) {
+        enum { PN = 400000 };
+        static lim_t part, full;
+        static float pk[2][PN + LIM_BLK + 4];
+        static double x[2][LIM_BLK];
+        double low[2] = { 0, 0 }, gain = 1.0;
+        long n, bad = 0, over = 0;
+        memset(&part, 0, sizeof part);
+        memset(&full, 0, sizeof full);
+        lim_init(&part, RATES[r], 1);
+        lim_init(&full, RATES[r], 1);
+        full.quiet = 0.0;                             /* aucune économie : filtre calculé pour chaque trame */
+        full.w2 = 1e9;
+        for (n = 0; n < PN; ) {
+            const int len = rand() % 3 ? LIM_BLK : 1 + rand() % LIM_BLK, kind = (int)(n / 5000) % 6;
+            if (kind == 5)                            /* pics espacés juste au-delà de la fenêtre */
+                gain = 1.0;
+            else if (rand() % 8 == 0)
+                gain = pow(10.0, rand() / (RAND_MAX + 1.0) * 0.8 - 0.1);
+            for (i = 0; i < len; i++)
+                for (k = 0; k < 2; k++) {
+                    const double w = rnd24() / FULL, u = 2 * M_PI * (double)(n + i) / RATES[r];
+                    x[k][i] = gain * (kind == 0 ? w : kind == 1 ? 0.6 * sin(80 * u) + 0.4 * sin(440.3 * u) :
+                                      kind == 2 ? 0.5 * sin(9000 * u + k) + 0.5 * sin(15300.7 * u) :
+                                      kind == 5 ? between(n + i, part.win + 6) :
+                                      kind == 3 ? (fabs(w) > 0.997 ? w : 0.02 * w) : (low[k] = 0.98 * low[k] + 0.1 * w) + 0.05 * w);
+                }
+            lim_peaks(&part, LIM_CEIL, x[0], x[1], len, pk[0] + n);
+            lim_peaks(&full, LIM_CEIL, x[0], x[1], len, pk[1] + n);
+            n += len;
+        }
+        for (n = part.win; n < PN; n++) {
+            float a = (float)LIM_CEIL, c = a;
+            for (i = 0; i < (int)part.win; i++) {
+                a = fmaxf(a, pk[0][n - i]);
+                c = fmaxf(c, pk[1][n - i]);
+            }
+            bad += a != c;
+            over += c > (float)LIM_CEIL;
+        }
+        snprintf(what, sizeof what, "%.0f Hz : recherche des crêtes allégée, mêmes crêtes retenues (trames fausses)", RATES[r]);
+        check(bad == 0 && over > PN / 4, what, (double)bad);
+    }
+    {   /* 60 Hz et 7 kHz (4:1), 9 dB trop fort : le gain ne suit pas l'onde des graves */
+        static const double F[] = { 6880, 6940, 7060, 7120, 7000 };
+        double lv[5], im = 0;
+        for (i = 0; i < TN; i++)
+            tpx[0][i] = tpx[1][i] = 0.56 * sin(2 * M_PI * fmod(60.0 * i / FS, 1.0)) + 0.14 * sin(2 * M_PI * fmod(7000.0 * i / FS, 1.0));
+        tp_run(FS, 12, 1, 128);
+        for (k = 0; k < 5; k++) {
+            double a = 0, c = 0;
+            for (i = TN - 24000; i < TN; i++) {      /* une demi-seconde : nombre entier de périodes */
+                a += tpy[0][i] * cos(2 * M_PI * fmod(F[k] * i / FS, 1.0));
+                c += tpy[0][i] * sin(2 * M_PI * fmod(F[k] * i / FS, 1.0));
+            }
+            lv[k] = hypot(a, c);
+        }
+        for (k = 0; k < 4; k++)
+            im = fmax(im, lv[k] / lv[4]);
+        check(20 * log10(im) < -90, "60 Hz et 7 kHz, 9 dB trop fort : intermodulation (dB)", 20 * log10(im));
+    }
+    for (r = 0; r < 4; r++) {                         /* après une crête, le son qui continue redevient exact */
+        static int32_t in[2 * 256], past[1024];
+        static eqp_t p;
+        const double fs = RATES[r];
+        eq_t e;
+        long n, bad = 0, seen = 0;
+        int j;
+        eq_default(&e);
+        e.lim_on = 1;
+        eq_init(&p, fs, &e);
+        for (n = 0; n < (long)(3 * fs); n += 256) {
+            for (j = 0; j < 256; j++) {               /* pleine échelle pendant 0,3 s, puis petit son */
+                const double v = (n < (long)(0.3 * fs) ? 0.9999 : 0.05) * sin((double)(n + j) * (double)(n + j) * 1e-6);
+                in[2 * j] = in[2 * j + 1] = past[(n + j) & 1023] = (int32_t)lrint(v * 8388607.0) * 256;
+            }
+            eq_process(&p, in, 256);
+            for (j = 0; j < 256 && n > (long)(2.9 * fs); j++, seen++)
+                bad += in[2 * j] != past[(n + j - (long)p.lim.delay) & 1023] || in[2 * j + 1] != in[2 * j];
+        }
+        snprintf(what, sizeof what, "%.0f Hz, 2,5 s après une crête : son exact, retard de %.2f ms (trames différentes)", fs,
+                 p.lim.delay / fs * 1000);
+        check(bad == 0 && seen > 1000 && p.lim_gr > 0.05 && p.lim.r == 1.0 && !p.lim.busy, what, (double)bad);
+        eq_free(&p);
+    }
+}
+
+/* Pi 2 : limiteur sans crête vraie */
+static void test_lim_pi2(void)
+{
+    static const double RATES[] = { 44100, 48000, 96000, 192000 };
+    static const int DELAY[] = { 62, 62, 126, 254 };
+    static const struct { const char *model; int pi2; } M[] = {
+        { "Raspberry Pi 2 Model B Rev 1.1", 1 }, { "Raspberry Pi 2 Model B Rev 1.2", 1 }, { "Raspberry Pi 3 Model B Rev 1.2", 0 },
+        { "Raspberry Pi Zero 2 W Rev 1.0", 0 }, { "Raspberry Pi 4 Model B Rev 1.5", 0 }, { "", 0 } };
+    char what[120];
+    int i, k, r, ok = 1;
+    printf("\nLimiteur du Pi 2\n");
+    for (k = 0; k < (int)(sizeof M / sizeof M[0]); k++) {
+        FILE *f = fopen("test_dsp_model.txt", "wb");
+        if (!f) {
+            ok = 0;
+            break;
+        }
+        fwrite(M[k].model, 1, strlen(M[k].model) + 1, f);
+        fclose(f);
+        ok &= lim_pi2("test_dsp_model.txt") == M[k].pi2;
+    }
+    remove("test_dsp_model.txt");
+    check(ok && !lim_pi2("test_dsp_absent.txt"), "Pi 2 reconnu, pas les autres modèles", ok);
+    lim_simple = 1;
+    for (r = 0; r < 4; r++) {
+        static double x[2][TN], y[2][TN];
+        static lim_t l;
+        double pk = 0;
+        long bad = 0;
+        for (k = 0; k < 2; k++) {                     /* bruit 12 dB trop fort, puis son faible */
+            memset(&l, 0, sizeof l);
+            lim_init(&l, RATES[r], 1);
+            for (i = 0; i < TN; i++) {
+                x[0][i] = y[0][i] = k ? 0.8 * sin((double)i * i * 1e-6) : 4.0 * rnd24() / FULL;
+                x[1][i] = y[1][i] = -0.5 * x[0][i];
+            }
+            for (i = 0; i < TN; i += LIM_BLK)
+                lim_block(&l, 1, LIM_CEIL, RATES[r], y[0] + i, y[1] + i, TN - i < LIM_BLK ? TN - i : LIM_BLK);
+            for (i = 0; i < TN && !k; i++)
+                pk = fmax(pk, fmax(fabs(y[0][i]), fabs(y[1][i])));
+            for (i = DELAY[r]; i < TN && k; i++)
+                bad += y[0][i] != x[0][i - DELAY[r]] || y[1][i] != x[1][i - DELAY[r]];
+        }
+        snprintf(what, sizeof what, "%.0f Hz : échantillons sous -1 dBFS, son faible intact (crête, dB)", RATES[r]);
+        check(pk <= LIM_CEIL + 1e-7 && pk > 0.99 * LIM_CEIL && !bad && l.delay == (uint32_t)DELAY[r], what, 20 * log10(pk));
+    }
+    lim_simple = 0;
 }
 
 /* Valeur non finie dans l'état d'un filtre : silence d'un bloc, traitements remis à zéro, le son revient. */
@@ -1918,18 +2174,18 @@ static void test_mixer(void)
             check(ok, what, 20 * log10(lv[1] / fmax(lv[0], 1e-12)));
         }
 
-    /* écho : impulsion de 10 ms, répétition à 100 ms (son traité : 62 trames de plus, le limiteur) ; égaliseurs sur le son direct seulement */
+    /* écho : impulsion de 10 ms, répétition à 100 ms (son traité : LATE trames de plus, le limiteur) ; égaliseurs sur le son direct seulement */
     mx_sine(xa, 1000, 0.25, 24000, 24480);
     e = mx_eq();
     e.mix_send[MX_A][MX_ECHO] = 50;
     mx_run(&e, NULL, NULL);
-    v = mx_rel(xa, 28862, 29342, 24000, 24480);
+    v = mx_rel(xa, 28800 + LATE, 29280 + LATE, 24000, 24480);
     check(fabs(v + 6.02) < 0.05 && mx_same(xo, xa, 0, 24000), "départ écho 50 % : répétition 100 ms après, à -6 dB", v);
     e.geq_on = 1;
     e.geq[5] = -12;
     mx_run(&e, NULL, NULL);
-    v = mx_rel(xa, 28862, 29342, 24000, 24480);
-    w = mx_rel(xa, 24062, 24542, 24000, 24480);
+    v = mx_rel(xa, 28800 + LATE, 29280 + LATE, 24000, 24480);
+    w = mx_rel(xa, 24000 + LATE, 24480 + LATE, 24000, 24480);
     check(w < -8 && fabs(v + 6.02) < 0.05, "  départ pris avant les égaliseurs : la répétition garde son niveau", v);
     e = mx_eq();
     e.mix_send[MX_A][MX_ECHO] = 100;
@@ -2295,6 +2551,8 @@ int main(void)
     test_synth();
     test_delay();
     test_limiter();
+    test_true_peak();
+    test_lim_pi2();
     test_blown();
     test_glide();
     test_quant();
