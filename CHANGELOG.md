@@ -12,7 +12,9 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   MIDI USB comme l'Akai MPK mini, à la souris ou au clavier de l'ordinateur. Trois oscillateurs, filtre résonant 24 dB, deux
   enveloppes, huit préréglages, façade complète dans la console. Le son passe par la voie de la sirène, donc par le délai et
   l'écho. Moteur audio à mettre à jour.
-- **Surface de contrôle MIDI 2.6.0** : les réglages du synthé s'associent aux boutons, et les touches lui sont transmises.
+- **Surface de contrôle MIDI 2.7.0** : les réglages du synthé s'associent aux boutons, et les touches lui sont transmises. Deux
+  programmes pour l'Akai MPK mini mk2, « Synthé » et « Sirène » (son clavier joue la sirène à la hauteur de la touche), appelés par
+  un bouton « MPK » dans les cartes du synthé et de la sirène ; l'original de chaque programme remplacé est sauvegardé.
 
 ### Corrections
 

@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "cade1a972bbeea975ab1e6e5995f10a48db261e6",
+ "commit": "f28aa1b18474abf597bd75825cf0e546d8447fc3",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -29,10 +29,10 @@
   "ir/page.html": "1eeb0c7a743af483d9f26ae08159e4ab255867ca02d50d91e829735b5938ac67",
   "ir/plugin.json": "32adafb51eeef6c9c4589f482d8555b7d41b865ba8eb3de517b72d3952e19c25",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/main.py": "53696d6609512468e999d18fcf5d2e4ce1c35e249d6883c964a915f658178ff1",
-  "midi/page.html": "d48cb2d465fa33724332fb0886090bab2441437e4e2fe6d36276e6236f32aa3a",
-  "midi/plugin.json": "569eca61e158e8cbab6b770b803cf2c25d290341f8cf5faafa012908571aafba",
-  "midi/profiles.py": "2b00649559bd63e2ab7bc2b3c5e908a72970017a6b0e2fea2c6a0678855da348",
+  "midi/main.py": "fad56193d75d808f0030020a9901f411ddc02077a24c94bca0d7905b2ea76205",
+  "midi/page.html": "b7b86bb18bb3775c14cfebeff7a35294d7bbf6e336e1601e81de602300ae801f",
+  "midi/plugin.json": "694ff8f25997adb74d8673cac6c7a7e42ffe6aedb6295ea292bd666bf8ba7047",
+  "midi/profiles.py": "c3dbdf0c9db36f68896d966fd5d314d443bef089d6c0dc3e8f728b47e62a79c6",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
   "mixer/main.py": "37414b63bc08682e6bb0fea7d4412bcd73ddb4c6ac594673fd26d85b0f82bb06",
   "mixer/plugin.json": "1a7747f6861752e2054e38cb78a5a06cb239acc064513df54455aa07b11ce85e",
