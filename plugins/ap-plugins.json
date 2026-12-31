@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "02df5802e6b9a52cae9848025ba6f43907c27eb9",
+ "commit": "f8ac96484626b25b6b5e80f5fd74bf68f9cf7716",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -29,13 +29,13 @@
   "ir/page.html": "1eeb0c7a743af483d9f26ae08159e4ab255867ca02d50d91e829735b5938ac67",
   "ir/plugin.json": "1105c82e1af0f7e77a5d1a1e604f5c0bb0f11c5616866b045bdca311963930c8",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/main.py": "a454b860664bf153254067f3a9d3e25da64f63432e898eb17772b44c874d6ee8",
+  "midi/main.py": "bb1ed51525cd6b78ac557a3d3ac2812a4ec0e55e704f19286e19ee56b6be9d23",
   "midi/page.html": "d10746259f6ffc9a1064965e16028273c02420e7a1836c60a670c521b97d48f5",
-  "midi/plugin.json": "335251cdbe73951bc7cfed185cb4b7ea44fe173b8ff9f0af40458d481c39d613",
+  "midi/plugin.json": "71bca09ea608891583056d15f0bc5dcb7f98837ae314f32cd43f1fd911d32c96",
   "midi/profiles.py": "c3dbdf0c9db36f68896d966fd5d314d443bef089d6c0dc3e8f728b47e62a79c6",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
-  "mixer/main.py": "37414b63bc08682e6bb0fea7d4412bcd73ddb4c6ac594673fd26d85b0f82bb06",
-  "mixer/plugin.json": "1a7747f6861752e2054e38cb78a5a06cb239acc064513df54455aa07b11ce85e",
+  "mixer/main.py": "42ac2198469a9438cfd531e54dd033dd199e6173f9e98f5b030d842a26876222",
+  "mixer/plugin.json": "4ca1439815b0260b030599e35aa63c2850c0914c7d34ffb847a12de1b1574eeb",
   "peq/image.svg": "ed1fcf6cdbe41447c813b5c642531806804b9da8d081dc5c6ee8b55f0c0c7418",
   "peq/main.py": "db60fc5688d9744b50da4d31d6fe2ea84af7e4a176353caf93959e3481367315",
   "peq/plugin.json": "c8657692e35885457e2eb64901cac5ed4215508c4e9c15c534b21daa6809991a",
@@ -70,5 +70,9 @@
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
- }
+ },
+ "non_approuves": [
+  "midi",
+  "mixer"
+ ]
 }

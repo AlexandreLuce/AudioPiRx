@@ -158,7 +158,7 @@ _f("dly_mode", DLY_G, "Délai : BBD (marche ; arrêt : bande)", "toggle", key="d
 _f("dly_tap", DLY_G, "Délai : tap tempo (taper au rythme, deux fois ou plus)", "button")
 _presets("dly", DLY_G)
 MIX_G = "Mixage (plugin)"
-MIX_CH = (("a", "Source A"), ("b", "Source B"), ("c", "Source C"), ("sir", "Sirène"))
+MIX_CH = (("a", "Source A"), ("b", "Source B"), ("c", "Source C"), ("sir", "Instruments"))
 MIX_FX = (("flt", "filtre"), ("dly", "délai"), ("echo", "écho"), ("rev", "réverbération"))
 _FAD = dict(lo=-40.0, hi=6.0, step=0.5, unit="dB", pow=1.6, off=True)   # même course que les faders de la console ; tout en bas : fermé
 for _c, _b in MIX_CH:
@@ -342,9 +342,9 @@ ABBR = {"gain": "Gain", "sel_gain": "Sel dB", "sel_freq": "Sel Hz", "sel_q": "Se
         "tb_slide": "BasGli", "tb_tempo": "BasBPM", "tb_shuf": "BasShu", "tb_trans": "BasTrp", "tb_level": "BasNiv",
         **{f"tr_{_k}": "808" + _s for _k, _, _s in TR_KNOBS}}
 ABBR.update({"chp_level": "8bNiv", "chp_pitch": "8bHz", "chp_rate": "8bVit", "mix_a_level": "Src A", "mix_b_level": "Src B",
-             "mix_c_level": "Src C", "mix_sir_level": "Sirene",
+             "mix_c_level": "Src C", "mix_sir_level": "Instru",
              "mix_flt_ret": "RetFlt", "mix_dly_ret": "RetDly", "mix_echo_ret": "RetEch", "mix_rev_ret": "RetRev"})
-ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("a", "A"), ("b", "B"), ("c", "C"), ("sir", "Si"))
+ABBR.update({f"mix_{_c}_{_e}": f"{_a}>{_b}" for _c, _a in (("a", "A"), ("b", "B"), ("c", "C"), ("sir", "Is"))
              for _e, _b in (("flt", "Flt"), ("dly", "Dly"), ("echo", "Ech"), ("rev", "Rev"))})
 ABBR.update({f"z{_z}_{_k}": f"Z{_z} {_u}" for _z in range(1, NZONES + 1)
              for _k, _u in (("vol", "Vol"), ("mixa", "A"), ("mixb", "B"), ("mixc", "C"))})
