@@ -18,6 +18,8 @@
  * lecture : fondu de 20 ms. Silence : plus rien n'est calculé une fois le son retardé sorti.
  * Pi 2 : pas de crête vraie (lim_simple), pour ménager son processeur ; seuls les échantillons sont mesurés, les plafonds
  * sont alors en dBFS et le retard celui des gains seuls (1,3 à 1,4 ms).
+ * Plusieurs zones traitées à 88,2 kHz ou plus : échantillons seuls aussi (light, réglé par eq_lim_share), tant que cela dure.
+ * Le retard et la rampe du gain ne changent pas : passer de l'un à l'autre ne s'entend pas.
  */
 #ifndef LIMITER_H
 #define LIMITER_H
@@ -74,6 +76,7 @@ typedef struct {
     double   w1, w2;                    /* crête entre deux échantillons : au plus le plus haut des deux, plus w2 fois la plus
                                            forte courbure du son sous le filtre, plus w1 fois son niveau */
     uint32_t win, delay;                /* fenêtre du minimum, retard du son (trames) */
+    int      light;                     /* échantillons seuls pour l'instant, au même retard */
     /* état */
     float    x[2][LIM_TAPS + LIM_BLK + 4];              /* son reçu, précédé des taps - 1 dernières trames */
     double   y[2][LIM_RING];            /* son retardé */
@@ -266,6 +269,18 @@ static inline void lim_peaks(lim_t *l, double ceil, const double *y0, const doub
         return;
     }
     memset(pk, 0, (LIM_BLK + 4) * sizeof *pk);
+    if (l->light) {                                  /* échantillons seuls ; le son reçu est gardé, pour la suite */
+        for (ch = 0; ch < 2; ch++) {
+            const double *y = ch ? y1 : y0;
+            float *x = l->x[ch];
+            for (i = 0; i < n; i++)
+                x[keep + i] = (float)y[i];
+            for (i = 0; i < 4 * ng; i += 4)
+                LIM_ST(pk + i, LIM_MAX(LIM_LD(pk + i), LIM_ABS(LIM_LD(x + mid + i))));
+            memmove(x, x + n, (size_t)keep * sizeof *x);
+        }
+        return;
+    }
     for (ch = 0; ch < 2; ch++) {
         const double *y = ch ? y1 : y0;
         float *x = l->x[ch];

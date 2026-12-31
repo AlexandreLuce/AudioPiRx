@@ -1364,6 +1364,81 @@ static void test_lim_pi2(void)
     lim_simple = 0;
 }
 
+/* Plusieurs zones traitées à 88,2 kHz ou plus : échantillons seuls, sans que le passage s'entende */
+static void test_lim_share(void)
+{
+    static double x[2][TN], y[2][TN];
+    static int32_t b[2][2 * 256];
+    static eqp_t p[2];
+    static lim_t l;
+    char what[120];
+    int k, i, n, z, ok = 1;
+    printf("\nLimiteurs de plusieurs zones\n");
+    for (k = 0; k < 4; k++) {                         /* 96 kHz, deux zones ; 48 kHz ; seconde muette ; seconde non traitée */
+        const double fs = k == 1 ? 48000 : 96000;
+        eq_t e;
+        eq_default(&e);
+        for (z = 0; z < 2; z++) {
+            e.eq_on = !(k == 3 && z);
+            e.gain = 6;
+            eq_init(&p[z], fs, &e);
+        }
+        for (n = 0; n < 40; n++) {
+            eq_lim_share(p, 2);
+            for (z = 0; z < 2; z++) {
+                for (i = 0; i < 2 * 256; i++)
+                    b[z][i] = k == 2 && z ? 0 : rnd24();
+                eq_process(&p[z], b[z], 256);
+            }
+        }
+        ok &= p[0].lim.light == (k == 0) && p[1].lim.light == (k == 0);
+        for (n = 0; k == 0 && n < 1000; n++) {        /* la seconde zone se tait : la première retrouve la recherche complète */
+            eq_lim_share(p, 2);
+            for (i = 0; i < 2 * 256; i++) {
+                b[0][i] = rnd24();
+                b[1][i] = 0;
+            }
+            eq_process(&p[0], b[0], 256);
+            eq_process(&p[1], b[1], 256);
+        }
+        ok &= !p[0].lim.light;
+        eq_free(&p[0]);
+        eq_free(&p[1]);
+    }
+    check(ok, "allégés à partir de deux zones traitées à 96 kHz, et tant que cela dure", ok);
+    for (k = 0; k < 3; k++) {                         /* bruit trop fort ; son faible ; crêtes entre les échantillons */
+        double pk = 0, step = 0, was = 0;
+        long bad = 0;
+        memset(&l, 0, sizeof l);
+        lim_init(&l, 96000, 1);
+        for (i = 0; i < TN; i++) {
+            x[0][i] = y[0][i] = k == 0 ? 4.0 * rnd24() / FULL : k == 1 ? 0.35 * sin((double)i * i * 1e-6) :
+                                1.6 * sin(M_PI / 2 * (i % 4) + M_PI / 4);
+            x[1][i] = y[1][i] = -0.5 * x[0][i];
+        }
+        for (i = 0; i < TN; i += 128) {
+            l.light = k == 0 || (i / 6000) % 2;       /* allégé sans arrêt, ou une fois sur deux (62 ms) */
+            lim_block(&l, 1, LIM_CEIL, 96000, y[0] + i, y[1] + i, TN - i < 128 ? TN - i : 128);
+        }
+        for (i = (int)l.delay; i < TN; i++) {
+            const double in = x[0][i - (int)l.delay], g = y[0][i] / (k == 2 ? in : 1.0);
+            pk = fmax(pk, fabs(y[0][i]));
+            bad += y[0][i] != in;
+            if (k == 2 && i > (int)l.delay)
+                step = fmax(step, fabs(g - was));
+            was = g;
+        }
+        if (k == 0)
+            check(pk <= LIM_CEIL + 1e-7 && pk > 0.99 * LIM_CEIL, "allégé : échantillons sous -1 dBFS (crête, dB)", 20 * log10(pk));
+        else if (k == 1)
+            check(!bad, "d'un mode à l'autre, son faible : intact au bit près (trames changées)", (double)bad);
+        else {
+            snprintf(what, sizeof what, "  crêtes entre les échantillons : gain sans marche (plus grand pas par trame)");
+            check(step < 0.012 && step > 1e-4, what, step);
+        }
+    }
+}
+
 /* Valeur non finie dans l'état d'un filtre : silence d'un bloc, traitements remis à zéro, le son revient. */
 static void test_blown(void)
 {
@@ -2591,6 +2666,7 @@ int main(void)
     test_limiter();
     test_true_peak();
     test_lim_pi2();
+    test_lim_share();
     test_blown();
     test_glide();
     test_quant();

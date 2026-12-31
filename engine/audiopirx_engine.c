@@ -1808,6 +1808,7 @@ int main(int argc, char **argv)
         bm_zone(&st.bm, bands ? bands_zone(&S, &oc, t) : -1);
 
         /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres ; zone 1 -> flux commun */
+        eq_lim_share(eqp, nz_run);                           /* plusieurs zones traitées à 88,2 kHz ou plus : limiteurs allégés */
         for (z = 0; z < nz_run; z++) {
             const int32_t *mx[NMX];
             double tg[MIX_NS], fd[MIX_NS];

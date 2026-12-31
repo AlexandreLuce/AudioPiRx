@@ -21,8 +21,8 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   plugins joués en direct. Réglages, préréglages et correspondances MIDI inchangés. **Surface de contrôle MIDI 2.9.1** : même nom.
 - **Limiteur à crêtes vraies** (True Peak), repris d'AudioPiTx : il retient aussi les crêtes qui naissent entre deux échantillons, que
   le DAC reconstruit jusqu'à 3 dB plus haut. Plafonds inchangés (-1 dB bouton allumé, -0,1 dB en protection), tenus à 0,02 dB près dans
-  les essais. Le son traité ou limité arrive 0,1 à 0,4 ms plus tard qu'avant. Sur un Pi 2, il mesure les
-  échantillons seuls, comme avant, pour ménager le processeur.
+  les essais. Le son traité ou limité arrive 0,1 à 0,4 ms plus tard qu'avant. Pour ménager le processeur, il mesure les
+  échantillons seuls, comme avant, sur un Pi 2, et sur tous les Pi quand plusieurs zones sont traitées à 88,2 kHz ou plus.
 
 ### Corrections
 

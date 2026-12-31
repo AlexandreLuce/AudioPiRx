@@ -2305,7 +2305,7 @@ let mixSig = "";
 // Limiteur d'une zone ; Pi 2 : sans crêtes vraies (True Peak), pour ménager son processeur
 function limTitle() {
   const pi2 = /^Raspberry Pi 2 /.test(PIMODEL), u = pi2 ? "dBFS" : "dBTP";
-  return `Limiteur de la zone : retient les crêtes à −1 ${u}, ${pi2 ? "" : "y compris celles qui naissent entre deux échantillons (True Peak), "}traitements en service ou non. Retard ajouté : moins de 2 ms. Éteint, il protège encore un son traité contre la saturation, à −0,1 ${u}, et ne touche pas à un son non traité`;
+  return `Limiteur de la zone : retient les crêtes à −1 ${u}, ${pi2 ? "" : "y compris celles qui naissent entre deux échantillons (True Peak ; pas à 88,2 kHz ou plus avec plusieurs zones traitées), "}traitements en service ou non. Retard ajouté : moins de 2 ms. Éteint, il protège encore un son traité contre la saturation, à −0,1 ${u}, et ne touche pas à un son non traité`;
 }
 function zoneCard(z, ids) {
   const k = `zone${z}_`, opt = (list, lab) => list.map(p => `<option value="${p}">${esc(lab(p))}</option>`).join("");
