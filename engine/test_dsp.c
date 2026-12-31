@@ -1588,7 +1588,7 @@ static double click_ways(int slope, double f0, double f1, double f, double *flat
         *ok &= !d.gliding;
         dsp_free(&d);
         for (i = KL / 4; i + per <= KL; i += per) {
-            double m = 0;
+            double m = 1e-12;
             for (j = i; j < i + per; j++)
                 m = fmax(m, fabs(((double)out[2 * j] + out[2 * j + 1]) / 2147483648.0));
             *flat = fmax(*flat, fabs(20 * log10(m / 0.1)));
