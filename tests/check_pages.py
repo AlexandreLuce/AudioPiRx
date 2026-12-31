@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRIPT = re.compile(r"<script(?P<attrs>[^>]*)>(?P<code>.*?)</script>", re.S | re.I)
+SCRIPT = re.compile(r"<script(?P<attrs>[^>]*)>(?P<code>.*?)</script[^>]*>", re.S | re.I)
 
 fails = 0
 pages = [os.path.join(ROOT, "web", "index.html")] + sorted(glob.glob(os.path.join(ROOT, "plugins", "*", "*.html")))

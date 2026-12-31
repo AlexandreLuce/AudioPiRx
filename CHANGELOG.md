@@ -36,6 +36,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Source B ou C coupée** dans une zone en « Auto » : elle n'est plus reprise aussitôt comme source A de la même zone.
 - **VBAN à une autre fréquence que le moteur** (48 kHz vers un Pi à 96 kHz) : le son était haché, la source se fermait et se
   rouvrait plusieurs fois par seconde. Tampon vers le Loopback porté de 7,5 à 16 ms, plus aucun manque (VBAN 0.1.2).
+- **Wi-Fi** : `audiopirx_wifi.py` lancé à la main n'affiche plus le mot de passe du point d'accès.
 - **Latence** : le moteur lit les sources au dernier moment, quand la carte a de la place, au lieu de les lire puis
   d'attendre : une période de moins (2,7 ms), à tampon égal. En revenant d'une carte USB à une carte I2S, la page remet
   le tampon court (8 ms) ; il restait à 21 ms.

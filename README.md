@@ -232,6 +232,8 @@ elle-même (`audiopirx-web`) reste en root, car elle pilote les services, la car
 jour ; mais elle n'écoute qu'un socket local ouvert au seul frontal, et ne reçoit que des requêtes admises. Autres
 noms acceptés que l'adresse IP et le nom du Pi : `AUDIOPIRX_WEB_HOSTS`, par `sudo systemctl edit audiopirx-front`.
 
+Une faille de sécurité ? Signalez-la en privé : voir [SECURITY.md](SECURITY.md).
+
 L'installation compile le moteur, installe les lecteurs des sources demandées (`snapclient`, `shairport-sync`,
 `gmediarender`, `bluez-alsa-utils`), charge le module `snd-aloop`, déclare le DAC dans `/boot/firmware/config.txt`,
 crée `/etc/alsa/conf.d/60-audiopirx.conf` et les services `audiopirx-*`.
@@ -432,6 +434,7 @@ shared-memory VBAN path (≈ 15 ms total on wired networks), self-adjusting jitt
 memory. Bit-perfect in plain stereo. Mixing console with per-zone limiter. Plugin system shared with AudioPiTx (parametric,
 10-band and automatic EQ, dual resonant filter with kills, dub siren, analog-style delay, echo and reverb, MIDI control
 surfaces, analyzer, IR remote, Home Assistant webhook, WLED). Install: `sudo ./install.sh`, then open `http://<pi>/`. Pre-release, tested on two Raspberry Pi 3 B.
+Found a security flaw? Please report it privately: see [SECURITY.md](SECURITY.md#security-policy).
 
 ## Licence
 
