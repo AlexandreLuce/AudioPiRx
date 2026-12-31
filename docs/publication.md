@@ -15,7 +15,8 @@ Procédure pour une version `X.Y.Z` (étiquette `vX.Y.Z`). Les versions 0.x sont
 - `engine/audiopirx_engine.c` : `VERSION` si le moteur a changé ; de même `vban/audiopirx_vban.c`,
   `sendspin/audiopirx_sendspin.py`, `plugins/sdk/audiopirx_plugin.py` et chaque `plugins/*/plugin.json` changé.
 - `python3 web/audiopirx_update.py --manifest . release.json` (la CI vérifie qu'il est à jour).
-- Bandeau du `README.md` et « dernière publiée » du `TODO.md`.
+- Bandeau du `README.md` et « dernière publiée » du `TODO.md` ; pages du
+  [wiki](https://github.com/AlexandreLuce/AudioPiRx/wiki) touchées par la version (« Sources et latence » cite la 0.4.0).
 - `CHANGELOG.md` : la section « Non publié » devient `## X.Y.Z — date` ; une section « Non publié » vide reste en
   tête.
 

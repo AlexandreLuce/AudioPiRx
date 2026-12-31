@@ -1,6 +1,6 @@
 """Plugins d'AudioPiRx : installation, réglages, service et état, pour la page web (audiopirx_web.py).
 
-Un plugin est un dossier avec un fichier plugin.json (voir le README) :
+Un plugin est un dossier avec un fichier plugin.json (voir « Écrire un plugin », wiki d'AudioPiTx) :
 - installé dans /opt/audiopirx-plugins/ID, en lecture seule pour lui (propriétaire root) ;
 - lancé par le service audiopirx-plugin-ID, généré ici : utilisateur sans droits créé par systemd
   (DynamicUser), données dans /var/lib/private/audiopirx-plugin-ID, état dans /run/audiopirx-plugin-ID ;
