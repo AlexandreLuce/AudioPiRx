@@ -46,7 +46,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **9. Relecture des plugins repris d'AudioPiTx** (dans AP-Plugins ; fait : sirène, délai, filtre double, égaliseur automatique, MIDI)
 - [ ] **10. Plugins propres au récepteur** (dans AP-Plugins ; relais d'ampli, enregistreur ; MIDI fait)
 - [ ] **11. Égaliseurs par zone et par voie** (fait : égaliseurs en service zone par zone, correcteur 3 bandes par source)
-- [ ] **12. Wiki de documentation**
+- [ ] **12. Wiki de documentation** (fait : détail du README repris dans le wiki ; reste : câblage des DAC, mesure d'un système actif)
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
 - [ ] **14. Raccordement à AP-Plugins** (fait, pas encore publié dans une version)
 
@@ -242,8 +242,10 @@ chaque zone. À faire : réglages des égaliseurs propres à chaque zone, et cor
 
 ## 12. Wiki de documentation
 
-Installation pas à pas, câblage des DAC, exemples de matrices, réglage d'un système actif (coupures, retards,
-polarité, mesure), dépannage.
+Fait (2026-12-31) : [wiki](https://github.com/AlexandreLuce/AudioPiRx/wiki) complété, README réduit à la présentation et à
+l'installation. Pages : installation, matériel, matrice et systèmes actifs, accès et sécurité, sources et latence,
+Sendspin, console, plugins, mises à jour, dépannage, fonctionnement interne, développement.
+Reste : câblage des DAC, réglage pas à pas d'un système actif (retards, polarité, mesure).
 
 ## 13. Pré-écoute
 
