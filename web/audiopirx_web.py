@@ -251,7 +251,7 @@ DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b
             "delay": ("dly_on", [k for k in EQ if k.startswith("dly_") and k != "dly_on"]),
             "siren": ("sir_on", [k for k in EQ if k.startswith(("sir_", "chp_")) and k != "sir_on"]),
             "mixer": ("mix_on", [k for k in EQ if k.startswith("mix_") and k != "mix_on"])}
-CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren", "synth", "mixer")    # plugins qui ont une carte dans la console
+CONSOLE = ("peq", "eq10", "filter", "delay", "echo", "siren", "synth", "mixer", "midi")    # plugins qui ont une carte dans la console, ou un bouton (midi)
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"   # image de plugin : ni script ni lien
 
 

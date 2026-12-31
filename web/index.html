@@ -622,6 +622,12 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 /* « réglages par défaut », le même bouton sur toutes les cartes : deux appuis (le premier arme) */
 .rst { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; border-radius:9px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--dim); cursor:pointer; transition:.15s; flex:none; }
 .rst svg { width:16px; height:16px; } .rst:hover { color:var(--txt); background:rgba(255,255,255,.1); }
+/* appel d'un programme du MPK mini (cartes Synthé et Sirène) */
+.mpkb{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);
+  color:var(--dim);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
+.mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--txt);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
+.mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}
 .rst.arm { color:#1b1300; background:var(--warn); border-color:var(--warn); box-shadow:0 0 12px rgba(234,179,8,.5); animation:rstarm 1s ease-in-out infinite; }
 @keyframes rstarm { 50% { box-shadow:0 0 2px rgba(234,179,8,.2); } }
 /* limiteur : réduction en cours, ou saturation quand il est éteint */
@@ -871,6 +877,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <div class="card" id="sirCard" hidden>
       <div class="chead"><h2>Sirène dub<span class="sirlive" id="sirLive" hidden>SONNE</span></h2>
         <div class="tools"><span class="b bmut" id="sirSt"></span>
+          <button class="mpkb" type="button" data-mpk="siren" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
           <div class="hpre" data-plug="siren" role="group" aria-label="Préréglages de la sirène" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="siren"></span>
           <button class="rst" type="button" data-rst="siren" title="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz à ±5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz à ±5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button></div></div>
       <div class="sirrow">
@@ -901,6 +908,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
     <div class="card" id="synCard" hidden>
       <div class="chead"><h2>Synthé analogique</h2>
         <div class="tools"><span class="b bmut" id="synSt"></span>
+          <button class="mpkb" type="button" data-mpk="synth" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
           <div class="hpre" id="synPre" role="group" aria-label="Préréglages du synthé"></div>
           <button class="rst" type="button" id="synRst" title="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <a class="rst" id="synWeb" target="_blank" rel="noopener" title="Page du synthé : boutons du contrôleur" aria-label="Page du synthé : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
@@ -3178,6 +3186,32 @@ function synPoll(ms) {
   b.onclick = () => { if (!b.classList.contains("arm")) return arm(true); arm(false); synMoog.push({ reset: 1 }); };
 }
 
+/* ---------- MPK mini mk2 : programme Synthé ou Sirène appelé depuis la carte ----------
+ * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
+ * mpk_synth et mpk_siren, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
+const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène"};
+function mpkRender(p) {
+  const d = p && p.status && p.status.data;
+  MPK.d = d && d.mpk_prog ? d : null;
+  $$("[data-mpk]").forEach(b => {
+    const k = b.dataset.mpk, at = MPK.d ? MPK.d["mpk_" + k] : 0, on = !!at && at === MPK.d.mpk_prog;
+    b.hidden = !at;
+    b.setAttribute("aria-pressed", on);
+    b.title = !at ? "" : on ? `Le MPK mini est sur son programme ${MPK_NAMES[k]} (${at}) ; appuyer pour revenir au programme principal (${MPK.d.mpk_main})`
+      : at > 0 ? `Appeler le programme ${MPK_NAMES[k]} (${at}) sur le MPK mini` : `Écrire le programme ${MPK_NAMES[k]} dans le MPK mini, puis l'appeler`;
+  });
+}
+$$("[data-mpk]").forEach(b => b.onclick = async () => {
+  const k = b.dataset.mpk, at = MPK.d && MPK.d["mpk_" + k];
+  if (!at) return;
+  const on = at === MPK.d.mpk_prog;
+  if (at < 0 && !confirm(`Écrire le programme ${MPK_NAMES[k]} dans le programme ${-at} du MPK mini ? L'original est sauvegardé ; la page du plugin Surface de contrôle MIDI peut le remettre.`)) return;
+  b.disabled = true;
+  try { await api("/api/plugins", {action: "command", id: "midi", command: on ? "mpk_main" : "mpk_" + k}); }
+  catch (e) { alert(e.message); }
+  setTimeout(() => { b.disabled = false; pollEq(); }, at < 0 ? 2500 : 700);
+});
+
 /* ---------- mixage (plugin) : quatre voies (sources A, B et C de la zone, sirène), leurs départs vers les effets, un retour par effet */
 const MXR_OFF = -40, MXR_MAX = 6;                       // fader tout en bas : fermé
 const MXR_CH = [
@@ -3455,7 +3489,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data); synRender(C.synth);
+    chipRender(C.siren?.status?.data); synRender(C.synth); mpkRender(C.midi);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }
