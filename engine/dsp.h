@@ -47,6 +47,8 @@
 #define DSP_GAIN_TC_MS    5.0
 #define DSP_FADE_MS       10.0
 #define DSP_BLK           256        /* trames calculées d'une tranche, voie par voie */
+#define DSP_GLIDE         32         /* trames entre deux pas d'une fréquence de coupure qui glisse */
+#define DSP_GLIDE_R       1.02       /* un pas : 2 % ; deux octaves en 47 ms à 48 kHz ; à 5 %, la somme des voies ondulait de 2 dB */
 
 enum { SRC_OFF = -1, SRC_L = 0, SRC_R = 1, SRC_M = 2 };
 enum { SEC_LP, SEC_HP, SEC_AP, SEC_SUB };
@@ -70,7 +72,10 @@ typedef struct {
 } dsp_cfg_t;
 
 typedef struct { double b0, b1, b2, a1, a2; } dsp_coef_t;
-typedef struct { double z1, z2; } dsp_bq_t;          /* forme directe transposée II */
+typedef struct {
+    double z1, z2;                   /* forme directe transposée II */
+    double x1, x2, y1, y2;           /* deux dernières entrées et sorties : la mémoire en est refaite (dsp_adapt) */
+} dsp_bq_t;
 
 typedef struct {                     /* chaîne de filtres d'une voie de sortie */
     int        nsec;
@@ -84,6 +89,8 @@ typedef struct {
     dsp_cfg_t  cfg, next;
     int        pending;
     dsp_plan_t plan[DSP_MAX_OUT];
+    double     f[DSP_MAX_OUT][DSP_MAX_SEC];  /* fréquences en cours : elles glissent vers celles du plan */
+    int        gliding;
     dsp_coef_t c[DSP_MAX_OUT][DSP_MAX_SEC];
     dsp_bq_t   st[DSP_MAX_OUT][DSP_MAX_SEC];
     double     g_cur[DSP_MAX_OUT], g_tgt[DSP_MAX_OUT];
@@ -178,6 +185,32 @@ static inline double dsp_biquad(const dsp_coef_t *c, dsp_bq_t *s, double x)
     return y;
 }
 
+/* Deux dernières valeurs a (la dernière) et b d'une tranche de n. */
+static inline void dsp_seen(double *a, double *b, const double *x, int n)
+{
+    if (n < 1)
+        return;
+    *b = n > 1 ? x[n - 2] : *a;
+    *a = x[n - 1];
+}
+
+/* Coefficients changés pendant la lecture : z1 et z2 viennent des anciens, et la sortie sauterait (un claquement, d'autant plus
+ * fort que plusieurs filtres bougent ensemble). Ils sont refaits avec les nouveaux, à partir du son lui-même, comme si le
+ * filtre était en forme directe I. Repris d'AudioPiTx (bq_adapt). */
+static inline void dsp_adapt(const dsp_coef_t *c, dsp_bq_t *s)
+{
+    s->z1 = c->b1 * s->x1 - c->a1 * s->y1 + c->b2 * s->x2 - c->a2 * s->y2;
+    s->z2 = c->b2 * s->x1 - c->a2 * s->y1;
+}
+
+/* Filtre neutre, pas calculé : sa sortie est son entrée. Quand il repart, sa mémoire suit donc le son qui le traverse. */
+static inline void dsp_through(dsp_bq_t *s, const double *x, int n)
+{
+    dsp_seen(&s->x1, &s->x2, x, n);
+    s->y1 = s->x1;
+    s->y2 = s->x2;
+}
+
 static inline int dsp_same_f(double a, double b) { return fabs(a - b) <= 1e-6 * (a > b ? a : b); }
 
 /* Chaîne de filtres de la voie k : coupures du groupe (voies de même entrée), règle du filtre en arbre :
@@ -240,7 +273,7 @@ static inline void dsp_make_plan(const dsp_cfg_t *c, int k, dsp_plan_t *p)
     }
 }
 
-/* Coefficients d'un plan : Q de chaque biquad selon la pente (LR2 : 0,5 ; LR4 : 0,7071 ; LR8 : 0,5412 puis 1,3066,
+/* Coefficients d'un plan, aux fréquences en cours : Q de chaque biquad selon la pente (LR2 : 0,5 ; LR4 : 0,7071 ; LR8 : 0,5412 puis 1,3066,
  * deux fois ; passe-tout LR4 : 0,7071, LR8 : 0,5412 et 1,3066). */
 static inline void dsp_coefs(dsp_t *d, int k)
 {
@@ -248,7 +281,7 @@ static inline void dsp_coefs(dsp_t *d, int k)
     const dsp_plan_t *p = &d->plan[k];
     int i, rank = 0;
     for (i = 0; i < p->nsec; i++) {
-        double f = p->freq[i], q;
+        double f = d->f[k][i], q;
         if (i > 0 && (p->type[i] != p->type[i - 1] || p->freq[i] != p->freq[i - 1]))
             rank = 0;
         if (f < 0.0) {
@@ -304,13 +337,46 @@ static inline int dsp_structural(const dsp_t *d, const dsp_cfg_t *b, const dsp_p
     return 0;
 }
 
+/* Un pas des fréquences vers celles du plan. Les deux voies d'une même coupure font le même chemin : leur somme reste plate. */
+static inline void dsp_glide(dsp_t *d)
+{
+    int i, k;
+    d->gliding = 0;
+    for (k = 0; k < DSP_MAX_OUT; k++) {
+        const dsp_plan_t *p = &d->plan[k];
+        int mv = 0;
+        for (i = 0; i < p->nsec; i++) {
+            const double r = p->freq[i] / d->f[k][i];      /* positif : même signe (dsp_plan_same) */
+            if (r == 1.0)
+                continue;
+            mv = 1;
+            if (r > 1.0 / DSP_GLIDE_R && r < DSP_GLIDE_R)
+                d->f[k][i] = p->freq[i];
+            else {
+                d->f[k][i] *= r > 1.0 ? DSP_GLIDE_R : 1.0 / DSP_GLIDE_R;
+                d->gliding = 1;
+            }
+        }
+        if (!mv)
+            continue;
+        dsp_coefs(d, k);
+        for (i = 0; i < p->nsec; i++)
+            dsp_adapt(&d->c[k][i], &d->st[k][i]);
+    }
+}
+
+/* reset : au noir, tout repart de zéro. Sinon, en pleine lecture : les fréquences glissent, sans saut du son. */
 static inline void dsp_apply(dsp_t *d, const dsp_cfg_t *c, const dsp_plan_t *np, int reset)
 {
     int k;
     d->cfg = *c;
+    d->gliding = !reset;
     for (k = 0; k < DSP_MAX_OUT; k++) {
         d->plan[k] = np[k];
-        dsp_coefs(d, k);
+        if (reset) {
+            memcpy(d->f[k], np[k].freq, sizeof d->f[k]);
+            dsp_coefs(d, k);
+        }
         d->dlen[k] = (uint32_t)lrint(c->o[k].delay_ms * d->fs / 1000.0);
         if (reset) {
             memset(d->st[k], 0, sizeof d->st[k]);
@@ -356,7 +422,7 @@ static inline int dsp_init(dsp_t *d, double fs, const dsp_cfg_t *c0)
     return 0;
 }
 
-/* Nouveau réglage : appliqué tout de suite (gains, fréquences) ou après un fondu au noir (branchement). */
+/* Nouveau réglage : appliqué en glissant (gains, fréquences) ou après un fondu au noir (branchement). */
 static inline void dsp_set(dsp_t *d, const dsp_cfg_t *c0)
 {
     dsp_plan_t np[DSP_MAX_OUT];
@@ -413,7 +479,10 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
     (void)z;
     for (i = 0; i < n; ) {
         double fd[DSP_BLK], y[DSP_BLK];
-        int m = n - i < DSP_BLK ? n - i : DSP_BLK, cut = m, replan = 0, t;
+        const int blk = d->gliding ? DSP_GLIDE : DSP_BLK;
+        int m = n - i < blk ? n - i : blk, cut = m, replan = 0, t;
+        if (d->gliding)
+            dsp_glide(d);
         for (t = 0; t < m; t++) {
             if (d->fade != d->fade_tgt && !d->hold) {
                 d->fade += d->fade < d->fade_tgt ? d->fade_step : -d->fade_step;
@@ -458,15 +527,18 @@ static inline int dsp_process_z(dsp_t *d, const int32_t *in, int nz, int32_t *ou
             }
             for (j = 0; j < d->plan[k].nsec; j++) {
                 const dsp_coef_t c = d->c[k][j];
-                double z1 = d->st[k][j].z1, z2 = d->st[k][j].z2;
+                dsp_bq_t *b = &d->st[k][j];
+                double z1 = b->z1, z2 = b->z2;
+                dsp_seen(&b->x1, &b->x2, y, cut);
                 for (t = 0; t < cut; t++) {
                     const double u = y[t], v = c.b0 * u + z1;
                     z1 = c.b1 * u - c.a1 * v + z2;
                     z2 = c.b2 * u - c.a2 * v;
                     y[t] = v;
                 }
-                d->st[k][j].z1 = z1;
-                d->st[k][j].z2 = z2;
+                b->z1 = z1;
+                b->z2 = z2;
+                dsp_seen(&b->y1, &b->y2, y, cut);
             }
             if (d->dlen[k]) {
                 float *dl = d->dl[k];

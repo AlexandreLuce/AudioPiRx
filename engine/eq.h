@@ -411,11 +411,15 @@ static inline double eq_band_target(const eq_band_t *b) { return b->byp ? 0.0 : 
 static inline void eq_redesign(eqp_t *p, int i)
 {
     p->c[i] = eq_design_m(!p->shelf[i] ? EQ_PEAK : i == 0 ? EQ_LOWSHELF : EQ_HIGHSHELF, p->fs, p->freq[i], p->gain[i], p->q[i]);
+    dsp_adapt(&p->c[i], &p->st[0][i]);
+    dsp_adapt(&p->c[i], &p->st[1][i]);
 }
 
 static inline void eq_gdesign(eqp_t *p, int i)
 {
     p->gc[i] = eq_design_m(EQ_PEAK, p->fs, fmin(EQ_GEQ_F[i], p->fs * 0.45), p->geq[i], EQ_GEQ_Q);
+    dsp_adapt(&p->gc[i], &p->gst[0][i]);
+    dsp_adapt(&p->gc[i], &p->gst[1][i]);
 }
 
 /* Réglages demandés pris tels quels, tous les états à zéro, effets éteints (démarrage, ou calcul devenu instable). */
@@ -524,6 +528,8 @@ static inline void eq_bq_run2(const dsp_coef_t *c, dsp_bq_t *sl, dsp_bq_t *sr, d
     const double b0 = c->b0, b1 = c->b1, b2 = c->b2, a1 = c->a1, a2 = c->a2;
     double l1 = sl->z1, l2 = sl->z2, r1 = sr->z1, r2 = sr->z2;
     int i;
+    dsp_seen(&sl->x1, &sl->x2, xl, n);
+    dsp_seen(&sr->x1, &sr->x2, xr, n);
     for (i = 0; i < n; i++) {
         const double u = xl[i], v = xr[i], yl = b0 * u + l1, yr = b0 * v + r1;
         l1 = b1 * u - a1 * yl + l2;
@@ -535,6 +541,8 @@ static inline void eq_bq_run2(const dsp_coef_t *c, dsp_bq_t *sl, dsp_bq_t *sr, d
     }
     sl->z1 = l1; sl->z2 = l2;
     sr->z1 = r1; sr->z2 = r2;
+    dsp_seen(&sl->y1, &sl->y2, xl, n);
+    dsp_seen(&sr->y1, &sr->y2, xr, n);
 }
 
 /* Bande neutre (0 dB, visée 0 dB) dont l'état s'est éteint : elle n'est plus calculée (un filtre à 0 dB laisse le
@@ -551,10 +559,10 @@ static inline int eq_flat(dsp_bq_t *l, dsp_bq_t *r, double gain, double tgt)
 
 #define EQ_WARM 0.1                     /* s : filtres froids calculés à blanc avant le fondu d'entrée (graves établis) */
 
-/* Un égaliseur (bandes c, état st, fondu *mix vers mt, warm : trames déjà calculées à blanc) sur une tranche de y ; 1
+/* Un égaliseur (nb bandes c, dont na à calculer, act ; état st, fondu *mix vers mt, warm : trames déjà calculées à blanc) sur une tranche de y ; 1
  * s'il a modifié le son. */
 static inline int eq_stage(double y[2][EQ_BLK], int s0, int len, const dsp_coef_t *c, dsp_bq_t *stl, dsp_bq_t *str,
-                           const int *act, int na, double out_lin, double *mix, double mt, double mstep, long *warm, long wmax)
+                           int nb, const int *act, int na, double out_lin, double *mix, double mt, double mstep, long *warm, long wmax)
 {
     double w[2][EQ_SUB], mv[EQ_SUB];
     int i, k, ch;
@@ -567,12 +575,23 @@ static inline int eq_stage(double y[2][EQ_BLK], int s0, int len, const dsp_coef_
         eq_glide_lin(mix, mt, mstep);
         mv[i] = *mix;
     }
-    if (!na && out_lin == 1.0)
+    if (!na && out_lin == 1.0) {
+        for (k = 0; k < nb; k++) {
+            dsp_through(&stl[k], y[0] + s0, len);
+            dsp_through(&str[k], y[1] + s0, len);
+        }
         return 0;
+    }
     memcpy(w[0], y[0] + s0, (size_t)len * sizeof(double));
     memcpy(w[1], y[1] + s0, (size_t)len * sizeof(double));
-    for (k = 0; k < na; k++)
-        eq_bq_run2(&c[act[k]], &stl[act[k]], &str[act[k]], w[0], w[1], len);
+    for (i = k = 0; k < nb; k++)
+        if (i < na && act[i] == k) {
+            eq_bq_run2(&c[k], &stl[k], &str[k], w[0], w[1], len);
+            i++;
+        } else {
+            dsp_through(&stl[k], w[0], len);
+            dsp_through(&str[k], w[1], len);
+        }
     if (mv[0] == 0.0 && mv[len - 1] == 0.0)          /* à blanc : le son passe tel quel */
         return 0;
     for (ch = 0; ch < 2; ch++) {
@@ -676,7 +695,7 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n, long off)
             }
             if (eq_glide_lin(&p->out_db, p->tgt.gain, 0.25))
                 p->out_lin = pow(10.0, p->out_db / 20.0);
-            mod |= eq_stage(y, s0, len, p->c, p->st[0], p->st[1], act, na, p->out_lin, &p->mix, mt, mstep,
+            mod |= eq_stage(y, s0, len, p->c, p->st[0], p->st[1], EQ_NB, act, na, p->out_lin, &p->mix, mt, mstep,
                             &p->warm, wmax);
             if (p->mix == 0.0 && mt == 0.0)
                 memset(p->st, 0, sizeof p->st);
@@ -689,7 +708,7 @@ static inline int eq_block(eqp_t *p, int32_t *buf, int n, long off)
                 if (!eq_flat(&p->gst[0][j], &p->gst[1][j], p->geq[j], p->tgt.geq[j]))
                     act[na++] = j;
             }
-            mod |= eq_stage(y, s0, len, p->gc, p->gst[0], p->gst[1], act, na, 1.0, &p->gmix, gmt, mstep,
+            mod |= eq_stage(y, s0, len, p->gc, p->gst[0], p->gst[1], EQ_NG, act, na, 1.0, &p->gmix, gmt, mstep,
                             &p->gwarm, wmax);
             if (p->gmix == 0.0 && gmt == 0.0)
                 memset(p->gst, 0, sizeof p->gst);
