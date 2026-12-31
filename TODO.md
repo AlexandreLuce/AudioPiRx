@@ -289,7 +289,10 @@ de même, reprendre ici ce qu'elle annonce d'utile.
   sur 3599 relevés : trop pour un Pi 3, déjà avec l'ancien limiteur ;
 - [x] limiteur : échantillons seuls, comme sur un Pi 2, quand plusieurs zones ont du son traité à 88,2 kHz ou plus (`eq_lim_share`). Même
   retard, même rampe de gain : le passage ne s'entend pas (essais dans `engine/test_dsp.c`). Quatre limiteurs seuls sur le Pi 3 à 96 kHz :
-  9,3 puis 6,0 % d'un cœur sur la musique à +12 dB, 15,7 puis 6,5 % sur du bruit. Moteur entier à quatre zones : pas remesuré ;
+  9,3 puis 6,0 % d'un cœur sur la musique à +12 dB, 15,7 puis 6,5 % sur du bruit. Moteur entier à quatre zones,
+  même essai que ci-dessus, deux fois 150 s par moteur en alternance, ancien puis nouveau : charge 50 et 51 %, périodes au-delà de 100 %
+  2,8 et 3,4 % des relevés (6,8 % avec le calcul complet, mesuré plus tôt), pire période 142 et 138 %, coupures 3 et 4. Le limiteur ne
+  coûte donc presque plus rien de plus, mais quatre zones traitées à 96 kHz avec trois instruments restent trop pour un Pi 3 ;
 - [ ] facteur de crête dans la page (`crestRender` de sa `vumetres.js`) ; distorsion en conditions réelles : mesurée chez AudioPiTx seulement ;
 - [ ] filtres : balayage fin, pôles et zéros, stabilité des cascades, par un calcul indépendant du moteur (son
   `engine/test_filtres.c`, dont les fonctions de mesure sont à adapter), appliqué aussi à ce
