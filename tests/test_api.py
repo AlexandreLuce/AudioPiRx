@@ -269,6 +269,8 @@ try:
     check(b.get("siren") is False, "relevé rapide de la console : état de la sirène")
     codes = [req("GET", "/api/synth", cookie=ck)[0], req("POST", "/api/synth", {"preset": 1}, cookie=ck)[0], req("GET", "/api/synth")[0]]
     check(codes == [409, 409, 401], f"synthé sans son plugin : refusé ; sans session : refusé ({codes})")
+    codes = [req("GET", "/api/tr808", cookie=ck)[0], req("POST", "/api/tr808", {"run": 1}, cookie=ck)[0], req("GET", "/api/tr808")[0]]
+    check(codes == [409, 409, 401], f"boîte à rythmes sans son plugin : refusé ; sans session : refusé ({codes})")
     before = os.path.exists(P("run", "bands"))
     code, b2, _ = req("GET", "/api/level?bands=1", cookie=ck)
     check(not before and code == 200 and set(b2) == set(b) and os.path.exists(P("run", "bands")),

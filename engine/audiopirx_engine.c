@@ -43,8 +43,9 @@
  *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) et de ses sons
  *   8 bits (/run/audiopirx-web/chip) : relu à chaque période.
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin,
- *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid (plugin du même nom,
- *   plugins/tb303/tb303.h) : de même, avec son séquenceur, compté en trames ; les instruments sont additionnés (ins_sum).
+ *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid et boîte à rythmes 808
+ *   (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de même, avec leur séquenceur, compté en trames ; les instruments sont
+ *   additionnés (ins_sum).
  * - Niveau de chaque bande des égaliseurs (bandmeter.h), pour les bargraphes de la console : mesuré seulement tant
  *   qu'une page le demande (/run/audiopirx-web/bands, touché chaque seconde), dans une zone, sans toucher au son.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
@@ -82,6 +83,7 @@
 #include "sdnotify.h"
 #include "../plugins/synth/synth.h"
 #include "../plugins/tb303/tb303.h"
+#include "../plugins/tr808/tr808.h"
 
 #define VERSION     "0.4.2"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
@@ -1347,6 +1349,7 @@ static void mixer_json(char *o, size_t len, const eqp_t *p, const mixz_t *m)
 
 static int ins_on[INS_N];                            /* instruments : ils sonnent (relevé des niveaux) */
 static tb3_t tb3;                                    /* basse acid ; ici pour son relevé : elle sonne, pas en cours */
+static tr8_t tr8;                                    /* boîte à rythmes ; de même */
 
 static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, mixz_t *mg,
                         const outcfg_t *oc, unsigned rate,
@@ -1412,12 +1415,12 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
-        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), eqs, bands, in0, out0, dacl);
+        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), TR8_JSON_ARGS(&tr8), eqs, bands, in0, out0, dacl);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(LEVEL_FILE, buf, n);
     memset(st->in, 0, sizeof st->in);
@@ -1584,6 +1587,7 @@ int main(int argc, char **argv)
         ins[i] = ins[0] ? ins[0] + i * period : NULL;
     syn_init(&syn, rate);
     tb3_init(&tb3, rate);
+    tr8_init(&tr8, rate);
     outb = calloc(period * ntot, sizeof(int32_t));
     mainb = NXO ? calloc(period * nch, sizeof(int32_t)) : outb;
     scratch = calloc(period * 32, sizeof(int32_t));
@@ -1786,8 +1790,10 @@ int main(int argc, char **argv)
         now_ns = bus_now_ns(CLOCK_MONOTONIC);
         syn_poll(&syn, SYN_FILE, now_ns);
         tb3_poll(&tb3, TB3_FILE, now_ns);
+        tr8_poll(&tr8, TR8_FILE, now_ns);
         ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)period);
         ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)period);
+        ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)period);
         insbuf = ins_sum(ins, ins_on, (int)period);
         own = 0;
         if (t - t_bands >= BANDS_MS) {

@@ -622,12 +622,70 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 /* « réglages par défaut », le même bouton sur toutes les cartes : deux appuis (le premier arme) */
 .rst { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; border-radius:9px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--dim); cursor:pointer; transition:.15s; flex:none; }
 .rst svg { width:16px; height:16px; } .rst:hover { color:var(--txt); background:rgba(255,255,255,.1); }
-/* appel d'un programme du MPK mini (cartes Synthé et Sirène) */
+/* boîte à rythmes, façade (css) : début */
+/* ---------- Boîte à rythmes 808 (plugin) : façade charbon, seize touches de couleur (copie de plugins/tr808/panneau.css) ---------- */
+.t8{--t8w:#eee6d6;--t8o:#ff6a2b;--t8l:rgba(238,230,214,.2);container-type:inline-size;user-select:none;-webkit-user-select:none}
+.t8 button{font:inherit;color:inherit}.t8 [hidden]{display:none!important}
+.t8-case{padding:14px 16px 16px;border-radius:9px;color:var(--t8w);background:linear-gradient(180deg,#45413d,#322f2c 9%,#2b2826 88%,#1f1d1b);box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px #161412,inset 7px 0 0 #191715,inset -7px 0 0 #191715}
+.t8-top{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;padding:0 8px 12px;border-bottom:2px solid var(--t8o)}
+.t8-logo{display:flex;flex-direction:column;line-height:1}.t8-logo b{font:italic 800 38px/.9 "Arial Black",Impact,system-ui,sans-serif;letter-spacing:-.03em;color:var(--t8o)}.t8-logo span{margin-top:6px;font:700 10.5px/1 system-ui,sans-serif;letter-spacing:.05em;white-space:nowrap}
+.t8-lcd{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:3px;padding:8px 12px;border:0;border-radius:4px;text-align:left;cursor:pointer;background:#1a0603;box-shadow:inset 0 2px 7px #000,0 0 0 1px #55504a}
+.t8-name{font:600 16px/1.25 var(--mono);color:#ff4a26;text-shadow:0 0 10px rgba(255,60,20,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.t8-name i{font-style:normal;margin-right:10px;opacity:.75}.t8-name i:empty{display:none}
+.t8-info{font:500 11px/1.3 var(--mono);color:#d0785c;overflow-wrap:anywhere}.t8-lcd.warn .t8-info{color:#ffd08a}
+.t8-main{display:flex;align-items:flex-end;gap:14px}
+.t8-k{display:flex;flex-direction:column;align-items:center;min-width:0;width:100%}.t8-main .t8-k{width:74px}
+.t8-k b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 10.5px/1.25 system-ui,sans-serif}.t8-k output{font:500 10.5px/1.2 var(--mono);color:#ff9468;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t8-d{width:44px;height:44px;max-width:100%;border-radius:50%;cursor:ns-resize;touch-action:none}.t8-k.big .t8-d{width:62px;height:62px}.t8-d svg{display:block;width:100%;height:100%}
+.t8-d .t{stroke:var(--t8w);stroke-width:2;opacity:.65}.t8-d .o{fill:#000;opacity:.5}.t8-d .s{fill:#141312;stroke:#4c4742;stroke-width:1.2}.t8-d .n{fill:#262422}
+.t8-d .r{transform:rotate(var(--a,0deg));transform-origin:50px 50px}.t8-d .p{stroke:#fff;stroke-width:5;stroke-linecap:round}.t8-d .c{stroke:#0b0a0a;stroke-width:1.5}
+.t8-d .w{fill:#ddd3bf}.t8-d .w+.p{stroke:#1d1b19}.t8-d .c.o{fill:#e2632a;opacity:1}.t8-d .r .c.r{fill:#c5311f;transform:none}.t8-d .g{fill:#77716a}
+.t8 [tabindex]:focus-visible,.t8 button:focus-visible{outline:2px solid #ffb38f;outline-offset:1px}
+.t8-inst{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));padding:12px 0 10px}
+.t8-inst section{display:flex;flex-direction:column;gap:8px;padding:0 3px;border-left:1px solid var(--t8l)}.t8-inst section:first-child{border-left:0}
+.t8-ks{flex:1;display:flex;flex-direction:column;gap:7px}
+.t8-alt{display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 0;border:0;background:none;cursor:pointer}.t8-alt span{font:700 10.5px/1 system-ui,sans-serif;opacity:.5}
+.t8-alt i{position:relative;flex:none;width:24px;height:13px;border-radius:3px;background:#0d0c0b;box-shadow:0 0 0 1px #59534d}.t8-alt i::after{content:"";position:absolute;top:2px;left:13px;width:9px;height:9px;border-radius:2px;background:linear-gradient(#fff,#a8a29a);transition:left .1s}
+.t8-alt[aria-pressed="true"] i::after{left:2px}.t8-alt[aria-pressed="true"] span:first-child,.t8-alt[aria-pressed="false"] span:last-child{opacity:1;color:#ff9468}
+.t8-sel{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 0;border:0;border-radius:4px;cursor:pointer;background:linear-gradient(180deg,#56514b,#38342f);box-shadow:0 0 0 1px #151312,inset 0 1px 0 rgba(255,255,255,.2)}
+.t8-sel b{font:800 13px/1 system-ui,sans-serif;letter-spacing:.03em}.t8-sel i{width:7px;height:7px;border-radius:50%;background:#4a120a;box-shadow:0 0 0 1px #000}
+.t8-sel:hover{filter:brightness(1.2)}.t8-sel:active{transform:translateY(1px)}.t8-sel[aria-pressed="true"]{color:#1f0d05;background:linear-gradient(180deg,#ff8a50,#e65a1f)}.t8-sel[aria-pressed="true"] i{background:#ff2a12;box-shadow:0 0 0 1px #000,0 0 8px 1px #ff5a35}
+.t8 .hit{animation:t8hit .22s}@keyframes t8hit{0%{filter:brightness(2)}}
+.t8-grid{display:grid;gap:2px;margin:0 0 12px;padding:8px;border-radius:5px;background:#191715;box-shadow:inset 0 1px 5px #000;touch-action:none}
+.t8-row{display:grid;grid-template-columns:36px repeat(16,minmax(0,1fr));gap:2px;align-items:center}
+.t8-row button{border:0;padding:0;height:17px;background:none;cursor:pointer;text-align:left;font:700 10.5px/1 system-ui,sans-serif;opacity:.65}.t8-row.on button{opacity:1;color:#ff9468}
+.t8-row i{height:17px;border-radius:2px;cursor:pointer;background:#383430}.t8-row i:nth-child(8n+2),.t8-row i:nth-child(8n+3),.t8-row i:nth-child(8n+4),.t8-row i:nth-child(8n+5){background:#46413c}
+.t8-row i.x{background:linear-gradient(180deg,#ff8550,#e2551c)!important}.t8-row i.off{opacity:.25}.t8-row i.now{box-shadow:inset 0 0 0 2px rgba(255,255,255,.75)}
+.t8-seq{display:flex;gap:16px;align-items:stretch;padding:12px 8px 0;border-top:1px solid var(--t8l)}
+.t8-go{flex:none;width:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;border:0;border-radius:5px;cursor:pointer;color:#211c17!important;background:linear-gradient(180deg,#f7f0e1,#cfc5b0);box-shadow:0 0 0 1px #0e0d0c,0 3px 0 #857d6d,0 5px 6px rgba(0,0,0,.5)}
+.t8-go i{width:11px;height:11px;border-radius:50%;background:#59170d;box-shadow:0 0 0 2px rgba(0,0,0,.3)}.t8-go b{font:700 10.5px/1.1 system-ui,sans-serif;white-space:nowrap}.t8-go:active{transform:translateY(2px)}
+.t8-go[aria-pressed="true"] i{background:#ff2d14;box-shadow:0 0 0 2px rgba(0,0,0,.3),0 0 12px 2px #ff5a35}
+.t8-steps{flex:1;min-width:0;display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:6px;touch-action:none}
+.t8-steps button{--k:#c93322;--e:#7a1a10;position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;padding:0;border:0;background:none;cursor:pointer}
+.t8-steps .c1{--k:#ea7a26;--e:#8f4410}.t8-steps .c2{--k:#ecc63a;--e:#947611}.t8-steps .c3{--k:#ede6d6;--e:#948b78}
+.t8-steps button>i{width:9px;height:9px;border-radius:50%;background:#4a120a;box-shadow:0 0 0 1px #000}
+.t8-steps u{display:block;width:100%;height:46px;border-radius:4px;background:linear-gradient(180deg,rgba(255,255,255,.3),transparent 30%,rgba(0,0,0,.12)),var(--k);box-shadow:0 0 0 1px #0e0d0c,0 3px 0 var(--e),0 5px 6px rgba(0,0,0,.5)}
+.t8-steps b{font:600 10.5px/1 system-ui,sans-serif;opacity:.75}.t8-steps button:hover u{filter:brightness(1.1)}.t8-steps button:active u{transform:translateY(2px);box-shadow:0 0 0 1px #0e0d0c,0 1px 0 var(--e)}
+.t8-steps [aria-pressed="true"]>i{background:#ff2d14;box-shadow:0 0 0 1px #000,0 0 10px 2px #ff5a35}.t8-steps .now>i{background:#ffe9c9;box-shadow:0 0 0 1px #000,0 0 12px 3px #ffb070}.t8-steps .now u{filter:brightness(1.18)}
+.t8-steps .off{opacity:.3}.t8-steps .run>i{background:#ff2d14}.t8-steps .wait>i{animation:t8blink .4s steps(2) infinite}@keyframes t8blink{50%{background:#4a120a;box-shadow:0 0 0 1px #000}}
+.t8-case.copy .t8-steps u{outline:2px dashed #fff;outline-offset:1px}
+.t8-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 16px;padding:16px 8px 0}
+.t8-sw{display:flex;flex-direction:column;gap:5px}.t8-sw>b{font:600 10.5px/1 system-ui,sans-serif;opacity:.85}.t8-sw>div{display:flex;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #0e0d0c,0 0 0 2px #59534d}
+.t8-sw button,.t8-b{border:0;padding:7px 10px;cursor:pointer;font:600 11.5px/1.2 system-ui,sans-serif!important;background:linear-gradient(180deg,#544f49,#35312d);white-space:nowrap}.t8-sw button{border-right:1px solid #0e0d0c}.t8-sw button:last-child{border-right:0}
+.t8-sw output{min-width:32px;display:grid;place-items:center;background:#1a0603;color:#ff6a45;font:600 12px/1 var(--mono);border-right:1px solid #0e0d0c}
+.t8-sw button:hover,.t8-b:hover{filter:brightness(1.2)}.t8-sw [aria-pressed="true"],.t8-b[aria-pressed="true"]{color:#1f0d05!important;background:linear-gradient(180deg,#e65a1f,#ff8a50)}.t8-sw .live{box-shadow:inset 0 -3px 0 #ffe9c9}
+.t8-acts{display:flex;flex-wrap:wrap;gap:7px;margin-left:auto}.t8-b{display:flex;align-items:center;gap:6px;border-radius:4px;box-shadow:0 0 0 1px #0e0d0c,0 0 0 2px #59534d}.t8-b i{width:8px;height:8px;border-radius:50%;background:#ff3b22}
+.t8-b[data-act="rec"][aria-pressed="true"]{color:#fff!important;background:#b91c1c}.t8-b[data-act="rec"][aria-pressed="true"] i{background:#fff}.t8-b.arm{color:#1f0d05!important;background:#ffd08a}
+@container (max-width:820px){.t8-inst{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:14px}.t8-inst section:nth-child(7){border-left:0}.t8-ks{flex-direction:row;justify-content:center}.t8-ks .t8-k{width:44px}.t8-steps{gap:4px}.t8-go{width:66px}.t8-go b{white-space:normal;text-align:center}.t8-acts{margin-left:0}}
+@container (max-width:620px){.t8-case{padding:12px 11px 14px}.t8-top{padding:0 2px 12px}.t8-main{width:100%;justify-content:space-around}.t8-inst{grid-template-columns:repeat(3,minmax(0,1fr))}.t8-inst section:nth-child(3n+1){border-left:0}.t8-ks{gap:1px}.t8-inst .t8-k b{font-size:9px;letter-spacing:-.01em}.t8-inst .t8-d{width:38px;height:38px}
+  .t8-seq{flex-direction:column;padding:12px 2px 0}.t8-go{width:100%;height:44px;flex-direction:row}.t8-steps{grid-template-columns:repeat(8,minmax(0,1fr));row-gap:12px}.t8-row{grid-template-columns:26px repeat(16,minmax(0,1fr))}.t8-bar{padding:16px 2px 0}}
+@media (prefers-reduced-motion:reduce){.t8 .hit,.t8-steps .wait>i{animation:none}}
+/* boîte à rythmes, façade (css) : fin */
+/* appel d'un programme du MPK mini (cartes des instruments et de la sirène) */
 .mpkb{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);
   color:var(--dim);font:700 11px system-ui,sans-serif;letter-spacing:.05em;cursor:pointer;transition:.15s;flex:none}
 .mpkb[hidden]{display:none}.mpkb svg{width:16px;height:16px}.mpkb:hover{color:var(--txt);background:rgba(255,255,255,.1)}.mpkb:disabled{opacity:.5;cursor:default}
 .mpkb[aria-pressed=true]{color:var(--mc);border-color:var(--mc);box-shadow:0 0 10px -2px var(--mc)}
-#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}
+#synCard .mpkb{--mc:#f0a43a}#sirCard .mpkb{--mc:#fb7185}#t8Card .mpkb{--mc:#ff6a2b}
 .rst.arm { color:#1b1300; background:var(--warn); border-color:var(--warn); box-shadow:0 0 12px rgba(234,179,8,.5); animation:rstarm 1s ease-in-out infinite; }
 @keyframes rstarm { 50% { box-shadow:0 0 2px rgba(234,179,8,.2); } }
 /* limiteur : réduction en cours, ou saturation quand il est éteint */
@@ -913,6 +971,13 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <button class="rst" type="button" id="synRst" title="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
           <a class="rst" id="synWeb" target="_blank" rel="noopener" title="Page du synthé : boutons du contrôleur" aria-label="Page du synthé : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
       <div id="synBox"></div>
+    </div>
+    <div class="card" id="t8Card" hidden>
+      <div class="chead"><h2>Boîte à rythmes 808</h2>
+        <div class="tools"><span class="b bmut" id="t8St"></span>
+          <button class="mpkb" type="button" data-mpk="acid" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <a class="rst" id="t8Web" target="_blank" rel="noopener" title="Page de la boîte à rythmes : boutons du contrôleur" aria-label="Page de la boîte à rythmes : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="t8Box"></div>
     </div>
     <div class="card" id="dlyCard" hidden>
       <div class="chead"><h2>Délai analogique<span class="byptag">BYPASS</span><span class="fxlive" id="dlyLive" title="Le bypass coupe l'envoi : les répétitions déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
@@ -1990,7 +2055,7 @@ const vuHtml = (n, sm) => Array.from({ length: n }, () => `<div class="vu${sm ? 
 /* ---------- Mixage : une carte par zone (sources A, B et C avec correcteurs, master), égaliseurs ;
    cartes déplaçables (poignée), repliables (titre) ; ordre et cartes repliées retenus dans ce navigateur */
 const MIXP = $("#tab-mix"), MIX_KEY = "audiopirx-mixage";
-const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "synCard", "dlyCard", "fxCard", "mxrCard"];
+const MIX_IDS = ["mz1", "mz2", "mz3", "mz4", "peqCard", "geqCard", "fltCard", "sirCard", "synCard", "t8Card", "dlyCard", "fxCard", "mxrCard"];
 const MIX_ST = { order: [], folded: [], hidden: [] };         // hidden : zones masquées dans la console (1 à 4)
 try {
   const j = JSON.parse(localStorage.getItem(MIX_KEY) || "{}");
@@ -2432,10 +2497,10 @@ function renderEq() {
   const zl = DSP ? Array.from({ length: DSP.zones }, (_, i) => i + 1).filter(z => DSP[`zone${z}_eq`]) : [];
   const where = !zl.length ? "aucune zone" : (zl.length > 1 ? "zones " : "zone ") + zl.join(", ");
   $("#sirWarn").hidden = !!zl.length;
-  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#synSt", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
+  for (const id of ["#peqSt", "#geqSt", "#fltSt", "#sirSt", "#synSt", "#t8St", "#dlySt", "#fxSt", "#mxrSt"]) { $(id).textContent = where; $(id).className = "b " + (zl.length ? "bok" : "bmut"); }
   if (EQV.flt_type !== undefined) renderFx();
 }
-cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#synCard", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
+cardDeco($("#peqCard")); cardDeco($("#geqCard")); for (const id of ["#fltCard", "#sirCard", "#synCard", "#t8Card", "#dlyCard", "#fxCard", "#mxrCard"]) cardDeco($(id));
 
 /* ---------- filtre double, sirène, délai, écho et réverbération (plugins), appliqués aux mêmes zones que les égaliseurs */
 const fmtPct = v => [String(Math.round(v)), "%"];
@@ -3186,6 +3251,307 @@ function synPoll(ms) {
   b.onclick = () => { if (!b.classList.contains("arm")) return arm(true); arm(false); synMoog.push({ reset: 1 }); };
 }
 
+/* ---------- boîte à rythmes 808 (plugin) : carte présente tant qu'elle est en marche. Façade : la même que la page du plugin
+ * (AP-Plugins, plugins/tr808/panneau.js) ; commandes par /api/tr808 ; état relu deux fois par seconde, carte visible */
+/* boîte à rythmes, façade (js) : début */
+/* ---------- Boîte à rythmes 808 (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
+ * Source : plugins/tr808/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_tr808.py les compare).
+ * Tr808(boîte, {send, fail, grid}) : send(commande) rend une promesse de l'état ; grid : grille dépliée au départ ; .update(état) */
+// réglage : [nom, description, minimum, maximum, pas, unité, valeur par défaut, couleur du capot] ; mêmes bornes que main.py (PARAMS)
+const T8_P = {
+  tempo: ["Tempo", "Tempo, en noires par minute", 30, 300, 0.5, "", 120, "g"],
+  level: ["Volume", "Volume de la boîte à rythmes (crête, dBFS)", -60, -3, 0.5, "dB", -12, "g"],
+  swing: ["Balancement", "Balancement : retard des pas pairs ; 50, régulier ; 66, ternaire", 50, 75, 1, "%", 50, "g"],
+  acc: ["Accent", "Force des pas accentués", 0, 100, 1, "", 60, "r"],
+  bdl: ["Niveau", "Grosse caisse : niveau", 0, 100, 1, "", 90, "w"],
+  bdt: ["Tonalité", "Grosse caisse : attaque sourde ou claquante", 0, 100, 1, "", 40, "o"],
+  bdd: ["Déclin", "Grosse caisse : durée", 0, 100, 1, "", 50, "o"],
+  sdl: ["Niveau", "Caisse claire : niveau", 0, 100, 1, "", 80, "w"],
+  sdt: ["Tonalité", "Caisse claire : peau grave ou aiguë", 0, 100, 1, "", 45, "o"],
+  sds: ["Timbre", "Caisse claire : bruit du timbre", 0, 100, 1, "", 55, "o"],
+  ltl: ["Niveau", "Tom ou conga grave : niveau", 0, 100, 1, "", 80, "w"],
+  ltt: ["Accord", "Tom ou conga grave : hauteur", 0, 100, 1, "", 50, "o"],
+  mtl: ["Niveau", "Tom ou conga médium : niveau", 0, 100, 1, "", 80, "w"],
+  mtt: ["Accord", "Tom ou conga médium : hauteur", 0, 100, 1, "", 50, "o"],
+  htl: ["Niveau", "Tom ou conga aigu : niveau", 0, 100, 1, "", 80, "w"],
+  htt: ["Accord", "Tom ou conga aigu : hauteur", 0, 100, 1, "", 50, "o"],
+  rsl: ["Niveau", "Rimshot ou claves : niveau", 0, 100, 1, "", 70, "w"],
+  cpl: ["Niveau", "Clap ou maracas : niveau", 0, 100, 1, "", 80, "w"],
+  cbl: ["Niveau", "Cloche : niveau", 0, 100, 1, "", 60, "w"],
+  cyl: ["Niveau", "Cymbale : niveau", 0, 100, 1, "", 65, "w"],
+  cyt: ["Tonalité", "Cymbale : grave ou brillante", 0, 100, 1, "", 50, "o"],
+  cyd: ["Déclin", "Cymbale : durée", 0, 100, 1, "", 50, "o"],
+  ohl: ["Niveau", "Charleston ouvert : niveau", 0, 100, 1, "", 65, "w"],
+  ohd: ["Déclin", "Charleston ouvert : durée", 0, 100, 1, "", 50, "o"],
+  chl: ["Niveau", "Charleston fermé : niveau", 0, 100, 1, "", 65, "w"],
+  ltc: ["", "", 0, 1, 1, "", 0], mtc: ["", "", 0, 1, 1, "", 0], htc: ["", "", 0, 1, 1, "", 0], rsc: ["", "", 0, 1, 1, "", 0], cpc: ["", "", 0, 1, 1, "", 0],
+  bar: ["Pas", "Nombre de pas de chaque variation", 1, 16, 1, "", 16],
+  div: ["Division", "Pas par noire", 3, 8, 1, "", 4],
+  var: ["Variation", "Variation jouée", 0, 2, 1, "", 0],
+  keep: ["Tempo gardé", "Garder le même tempo quand on change de programme", 0, 1, 1, "", 0],
+};
+// voie : [sigle, nom, boutons, autre son : [réglage, sigle, nom, son]] ; dans l'ordre des motifs, l'accent en dernier
+const T8_V = {
+  bd: ["BD", "Grosse caisse", ["bdl", "bdt", "bdd"]], sd: ["SD", "Caisse claire", ["sdl", "sdt", "sds"]],
+  lt: ["LT", "Tom grave", ["ltl", "ltt"], ["ltc", "LC", "Conga grave", "lc"]], mt: ["MT", "Tom médium", ["mtl", "mtt"], ["mtc", "MC", "Conga médium", "mc"]],
+  ht: ["HT", "Tom aigu", ["htl", "htt"], ["htc", "HC", "Conga aigu", "hc"]], rs: ["RS", "Rimshot", ["rsl"], ["rsc", "CL", "Claves", "cl"]],
+  cp: ["CP", "Clap", ["cpl"], ["cpc", "MA", "Maracas", "ma"]], cb: ["CB", "Cloche", ["cbl"]], cy: ["CY", "Cymbale", ["cyl", "cyt", "cyd"]],
+  oh: ["OH", "Charleston ouvert", ["ohl", "ohd"]], ch: ["CH", "Charleston fermé", ["chl"]], ac: ["AC", "Accent", ["acc"]],
+};
+const T8_ROWS = Object.keys(T8_V), T8_SOUNDS = [...T8_ROWS.slice(0, 11), "lc", "mc", "hc", "cl", "ma"];
+const T8_DIV = [[4, "1/16", "Doubles croches"], [8, "1/32", "Triples croches"], [3, "1/8 T", "Croches en triolet"], [6, "1/16 T", "Doubles croches en triolet"]];
+function Tr808(root, opt) {
+  const V = {}, K = {}, q = (s, e = root) => e.querySelector(s), qa = (s, e = root) => [...e.querySelectorAll(s)];
+  const loc = {en: "en-GB", de: "de-DE"}[window.APX_LANG && window.APX_LANG.lang] || "fr-FR";
+  const num = (v, d) => v.toLocaleString(loc, {minimumFractionDigits: d, maximumFractionDigits: d}).replace("-", "−");
+  const lim = (v, a, b) => Math.min(b, Math.max(a, v));
+  for (const k in T8_P) V[k] = T8_P[k][6];
+  let st = null, last = -1e9, drag = 0, row = "bd", part = 0, mode = "step", copy = false, hits = null, off = Infinity, lit = -1;
+  let steps = [T8_ROWS.map(() => 0), T8_ROWS.map(() => 0)];
+
+  const pos = (k, v) => (v - T8_P[k][2]) / (T8_P[k][3] - T8_P[k][2]);
+  const val = (k, x) => { const [, , a, b, s] = T8_P[k]; return +(Math.round((a + (b - a) * lim(x, 0, 1)) / s) * s).toFixed(2); };
+  const txt = k => k === "level" ? num(V[k], 1) + " dB" : k === "swing" ? num(V[k], 0) + " %" : k === "tempo" ? num(V[k], V[k] % 1 ? 1 : 0) : num(V[k], 0);
+
+  /* commandes : une à la fois, dans l'ordre ; les réglages et les pas qui attendent se regroupent, les frappes jamais */
+  const queue = [];
+  let busy = false;
+  async function push(c) {
+    const t = queue[queue.length - 1];
+    if (c.set && t && t.set) Object.assign(t.set, c.set);
+    else if (c.row && t && t.row && t.row[0] === c.row[0] && t.row[1] === c.row[1]) t.row = c.row;
+    else queue.push(c);
+    if (busy) return;
+    busy = true;
+    let r = null;
+    while (queue.length) {
+      try { r = await opt.send(queue.shift()); } catch (e) { r = null; if (opt.fail) opt.fail(e); }
+    }
+    busy = false;
+    if (r && r.v) update(r, true);
+  }
+  function set(k, v) {
+    if (V[k] === v) return;
+    V[k] = v;
+    last = performance.now();
+    show(k);
+    push({set: {[k]: v}});
+  }
+
+  /* bouton : jupe noire, capot de couleur, repère blanc ; glisser de haut en bas, molette, flèches, double clic */
+  const xy = (a, r) => [50 + r * Math.sin(a * Math.PI / 180), 50 - r * Math.cos(a * Math.PI / 180)].map(v => v.toFixed(1));
+  function dial(c) {
+    let s = "";
+    for (let i = 0; i <= 10; i++) { const a = -140 + 28 * i, [x, y] = xy(a, 40), [u, w] = xy(a, i % 5 ? 45 : 49); s += `M${x} ${y}L${u} ${w}`; }
+    return `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t" d="${s}"/><circle class="o" cx="50" cy="54" r="34"/><circle class="s" cx="50" cy="50" r="34"/>
+      <g class="r"><path class="n" d="M50 50 41 22a29 29 0 0 1 18 0Z"/><circle class="c ${c}" cx="50" cy="50" r="22"/><path class="p" d="M50 17V44"/></g></svg>`;
+  }
+  function gesture(el, k) {
+    let g = null, acc = 0;
+    const step = (n, fine) => { const p = T8_P[k]; set(k, lim(+(V[k] + n * (fine || p[4] * 40 > p[3] - p[2] ? p[4] : (p[3] - p[2]) / 50)).toFixed(2), p[2], p[3])); set(k, val(k, pos(k, V[k]))); };
+    el.addEventListener("pointerdown", e => { if (e.button) return; el.setPointerCapture(e.pointerId); e.preventDefault(); el.focus({preventScroll: true}); g = {y: e.clientY, x: pos(k, V[k])}; drag++; });
+    el.addEventListener("pointermove", e => { if (!g) return; const d = (g.y - e.clientY) / 170 / (e.shiftKey ? 8 : 1); g.y = e.clientY; g.x = lim(g.x + d, 0, 1); set(k, val(k, g.x)); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, () => { if (g) { g = null; drag--; } });
+    el.addEventListener("wheel", e => { if (document.activeElement !== el) return; e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) < 30) return; step(acc < 0 ? 1 : -1, e.shiftKey); acc = 0; }, {passive: false});
+    el.addEventListener("dblclick", () => set(k, T8_P[k][6]));
+    el.addEventListener("keydown", e => {
+      const n = {ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5}[e.key];
+      if (n) step(n, e.shiftKey); else if (e.key === "Home") set(k, T8_P[k][2]); else if (e.key === "End") set(k, T8_P[k][3]); else return;
+      e.preventDefault();
+    });
+  }
+  const knob = (k, big) => `<div class="t8-k${big ? " big" : ""}"><b>${T8_P[k][0]}</b><div class="t8-d" tabindex="0" role="slider" data-t8="${k}" aria-label="${T8_P[k][1]}" title="${T8_P[k][1]}" aria-valuemin="${T8_P[k][2]}" aria-valuemax="${T8_P[k][3]}">${dial(T8_P[k][7])}</div><output></output></div>`;
+  const order = ["ac", ...T8_ROWS.slice(0, 11)];
+  const column = r => { const [s, n, l, a] = T8_V[r];
+    return `<section data-col="${r}"><div class="t8-ks">${l.map(k => knob(k)).join("")}</div>`
+      + (a ? `<button type="button" class="t8-alt" data-alt="${a[0]}" aria-pressed="false" title="${n} / ${a[2]}"><span>${a[1]}</span><i></i><span>${s}</span></button>` : "")
+      + `<button type="button" class="t8-sel" data-sel="${r}" aria-pressed="false" title="${n}"><i></i><b>${s}</b></button></section>`; };
+  const seg = (k, l) => `<div class="t8-sw"><b title="${T8_P[k][1]}">${T8_P[k][0]}</b><div role="group" aria-label="${T8_P[k][1]}">${l.map(([v, t, tip]) => `<button type="button" data-sw="${k}" data-v="${v}" title="${tip}">${t}</button>`).join("")}</div></div>`;
+  const act = (id, t, tip) => `<button type="button" class="t8-b" data-act="${id}" title="${tip}">${t}</button>`;
+  root.classList.add("t8");
+  root.innerHTML = `<div class="t8-case">
+    <div class="t8-top"><div class="t8-logo"><b>808</b><span>Boîte à rythmes</span></div>
+      <button type="button" class="t8-lcd" title="Renommer le programme"><span class="t8-name"><i></i><span></span></span><span class="t8-info"></span></button>
+      <div class="t8-main">${knob("tempo", true)}${knob("swing")}${knob("level", true)}</div></div>
+    <div class="t8-inst">${order.map(column).join("")}</div>
+    <div class="t8-grid" hidden>${order.map(r => `<div class="t8-row" data-row="${r}"><button type="button" data-play="${r}">${T8_V[r][0]}</button>${Array.from({length: 16}, (_, i) => `<i data-s="${i}"></i>`).join("")}</div>`).join("")}</div>
+    <div class="t8-seq"><button type="button" class="t8-go" aria-pressed="false" title="Lecture / arrêt"><i></i><b>Start / Stop</b></button>
+      <div class="t8-steps" role="group">${Array.from({length: 16}, (_, i) => `<button type="button" data-step="${i}" class="c${i >> 2}" aria-pressed="false"><i></i><u></u><b>${i + 1}</b></button>`).join("")}</div></div>
+    <div class="t8-bar">
+      <div class="t8-sw"><b>Touches</b><div role="group" aria-label="Rôle des seize touches"><button type="button" data-mode="step" title="Les seize touches posent les pas de l'instrument choisi">Pas</button><button type="button" data-mode="prog" title="Les seize touches choisissent un programme">Programme</button></div></div>
+      ${seg("var", [[0, "A", "Variation A"], [1, "B", "Variation B"], [2, "A B", "Variation A, puis B"]])}
+      <div class="t8-sw t8-edit" hidden><b title="Variation montrée par les touches">Édition</b><div role="group" aria-label="Variation montrée par les touches"><button type="button" data-part="0">A</button><button type="button" data-part="1">B</button></div></div>
+      ${seg("div", T8_DIV)}
+      <div class="t8-sw"><b title="${T8_P.bar[1]}">${T8_P.bar[0]}</b><div role="group" aria-label="${T8_P.bar[1]}"><button type="button" data-up="-1" aria-label="Moins">−</button><output data-o="bar"></output><button type="button" data-up="1" aria-label="Plus">+</button></div></div>
+      <div class="t8-acts">${act("rec", "<i></i>Rec", "Enregistrer au vol : les frappes s'inscrivent au pas le plus proche")}${act("tap", "Tap", "Taper au rythme : le tempo suit")}${act("keep", "Tempo gardé", T8_P.keep[1])}${act("grid", "Grille", "Montrer tous les instruments à la fois")}${act("clear", "Vider", "Vider la variation montrée (deux appuis)")}${act("dup", "A → B", "Copier la variation A dans la B (deux appuis)")}${act("copy", "Copier", "Copier ce programme : choisir ensuite le numéro où le ranger")}${act("restore", "Usine", "Remettre ce programme comme à l'usine (deux appuis)")}</div></div></div>`;
+  for (const el of qa(".t8-d")) { K[el.dataset.t8] = el; gesture(el, el.dataset.t8); }
+  for (const b of qa("[data-sw]")) b.onclick = () => { set(b.dataset.sw, +b.dataset.v); if (b.dataset.sw === "var" && V.var < 2) part = V.var; paint(); };
+  for (const b of qa("[data-up]")) b.onclick = () => { set("bar", lim(V.bar + +b.dataset.up, 1, 16)); paint(); };
+  for (const b of qa("[data-part]")) b.onclick = () => { part = +b.dataset.part; paint(); };
+  for (const b of qa("[data-mode]")) b.onclick = () => { mode = b.dataset.mode; copy = false; paint(); };
+
+  function show(k) {
+    const el = K[k];
+    if (el) {
+      const t = txt(k);
+      el.style.setProperty("--a", (-140 + 280 * pos(k, V[k])).toFixed(1) + "deg");
+      el.nextElementSibling.textContent = t;
+      el.setAttribute("aria-valuenow", V[k]); el.setAttribute("aria-valuetext", t);
+    }
+    for (const b of qa(`[data-sw="${k}"]`)) b.setAttribute("aria-pressed", +b.dataset.v === V[k]);
+    for (const o of qa(`[data-o="${k}"]`)) o.textContent = txt(k);
+    for (const b of qa(`[data-alt="${k}"]`)) b.setAttribute("aria-pressed", !!V[k]);
+  }
+
+  /* instruments : le sigle choisit la voie montrée par les seize touches, et la fait entendre */
+  const sound = r => { const a = T8_V[r][3]; return a && V[a[0]] ? a[3] : r; };
+  function flash(r) { for (const e of qa(`[data-sel="${r}"],[data-row="${r}"]`)) { e.classList.remove("hit"); void e.offsetWidth; e.classList.add("hit"); } }
+  function play(r, e) {
+    if (r === "ac") return;
+    const b = e && e.detail ? e.currentTarget.getBoundingClientRect() : null;
+    push({hit: sound(r), vel: b ? +lim(0.55 + 0.5 * (e.clientY - b.top) / b.height, 0.5, 1).toFixed(2) : 0.8});      // plus bas : plus fort
+    flash(r);
+  }
+  for (const b of qa("[data-sel]")) b.addEventListener("click", e => { row = b.dataset.sel; if (mode === "prog") { mode = "step"; copy = false; } play(row, e); paint(); });
+  for (const b of qa("[data-play]")) b.addEventListener("click", e => { row = b.dataset.play; play(row, e); paint(); });
+  for (const b of qa("[data-alt]")) b.onclick = () => { set(b.dataset.alt, V[b.dataset.alt] ? 0 : 1); paint(); };
+
+  /* pas : un appui pose ou retire ; glisser continue le même geste */
+  let brush = null;
+  function mark(r, i) {
+    const j = T8_ROWS.indexOf(r), m = steps[part][j], v = brush.on ? m | 1 << i : m & ~(1 << i);
+    if (i >= V.bar || v === m) return;
+    steps[part][j] = v;
+    last = performance.now();
+    push({row: [part, r, v]});
+    paint();
+  }
+  const under = e => { const t = document.elementFromPoint(e.clientX, e.clientY), b = t && t.closest("[data-step],[data-s]");
+    return b && root.contains(b) ? b.dataset.step !== undefined ? [row, +b.dataset.step] : [b.parentElement.dataset.row, +b.dataset.s] : null; };
+  const begin = (r, i) => { brush = {row: r, on: !(steps[part][T8_ROWS.indexOf(r)] >> i & 1)}; mark(r, i); };
+  for (const box of [q(".t8-steps"), q(".t8-grid")]) {
+    box.addEventListener("pointerdown", e => {
+      const u = under(e);
+      if (e.button || !u || mode === "prog" && box.classList.contains("t8-steps")) return;
+      e.preventDefault(); drag++;
+      box.setPointerCapture(e.pointerId);
+      row = u[0]; begin(...u); paint();
+    });
+    box.addEventListener("pointermove", e => { if (!brush) return; const u = under(e); if (u && u[0] === brush.row) mark(...u); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) box.addEventListener(ev, () => { if (brush) { brush = null; drag--; } });
+  }
+  for (const b of qa("[data-step]")) b.addEventListener("click", e => {
+    const i = +b.dataset.step;
+    if (mode === "prog") {
+      if (copy) { copy = false; push({copy: i + 1}); } else push({prog: i + 1});
+      last = -1e9; paint();
+    } else if (!e.detail) { begin(row, i); brush = null; }              // au clavier de l'ordinateur : pas de geste du pointeur
+  });
+
+  /* transport et programme */
+  q(".t8-go").onclick = () => push({run: st && st.run ? 0 : 1});
+  q(".t8-lcd").onclick = () => { if (!st) return; const n = prompt("Nom du programme", st.names[st.prog - 1]); if (n && n.trim()) push({name: n.trim().slice(0, 24)}); };
+  let armed = null, armT = 0;
+  const arm = b => { clearTimeout(armT); if (armed) armed.classList.remove("arm"); armed = b; if (b) { b.classList.add("arm"); armT = setTimeout(() => arm(null), 3000); } };
+  const DO = {rec: () => push({rec: -1}), tap: () => push({tap: 1}), keep: () => { set("keep", V.keep ? 0 : 1); paint(); },
+    copy: () => { copy = !copy; mode = copy ? "prog" : "step"; paint(); },
+    grid: () => { const g = q(".t8-grid"); g.hidden = !g.hidden; try { localStorage.setItem("t8-grid", g.hidden ? 0 : 1); } catch (_) { /* stockage refusé */ } paint(); }};
+  for (const b of qa("[data-act]")) b.onclick = () => {
+    const a = b.dataset.act;
+    if (DO[a]) return DO[a]();
+    if (armed !== b) return arm(b);
+    arm(null); last = -1e9;
+    if (a === "clear") for (const r of T8_ROWS) push({row: [part, r, 0]}); else push({[a]: 1});
+  };
+  let grid = null;
+  try { grid = localStorage.getItem("t8-grid"); } catch (_) { /* stockage refusé */ }
+  q(".t8-grid").hidden = grid === null ? !opt.grid : grid === "0";
+
+  /* voyants : la position donnée par le Pi, prolongée ici entre deux relevés. Les horloges diffèrent : le plus petit écart vu fait foi */
+  function where() {
+    const s = st && st.seq;
+    if (!s) return null;
+    const n = Math.floor(s.x + (Date.now() / 1000 - off - st.t) * s.rate), total = s.bar * s.parts, x = (n % total + total) % total;
+    return {prog: s.prog, part: s.parts === 2 ? Math.floor(x / s.bar) : s.var, step: x % s.bar};
+  }
+  function lamps() {
+    const w = where(), here = w && w.prog === st.prog && w.part === part ? w.step : -1;
+    if (here !== lit) {
+      for (const e of qa(".now")) e.classList.remove("now");
+      if (here >= 0) for (const e of qa(`[data-s="${here}"]${mode === "step" ? `,[data-step="${here}"]` : ""}`)) e.classList.add("now");
+      lit = here;
+    }
+    const v = w && V.var === 2 ? w.part : -1;
+    for (const b of qa("[data-part]")) b.classList.toggle("live", +b.dataset.part === v);
+  }
+  (function tick() { requestAnimationFrame(tick); if (st && (st.seq || lit >= 0) && root.offsetParent) lamps(); })();
+
+  function paint() {
+    if (V.var < 2) part = V.var;
+    const j = T8_ROWS.indexOf(row), names = st ? st.names : [], playing = st && st.seq ? st.seq.prog : 0;
+    for (const b of qa("[data-step]")) {
+      const i = +b.dataset.step, p = mode === "prog", on = p ? !!st && st.prog === i + 1 : !!(steps[part][j] >> i & 1);
+      b.setAttribute("aria-pressed", on);
+      b.classList.toggle("off", !p && i >= V.bar);
+      b.classList.toggle("wait", p && on && playing > 0 && playing !== i + 1);
+      b.classList.toggle("run", p && playing === i + 1);
+      b.title = p ? names[i] ? `${i + 1}. ${names[i]}` : "" : `${T8_V[row][1]} : ${i + 1}`;
+      b.classList.remove("now");
+    }
+    for (const r of qa(".t8-row")) {
+      const m = steps[part][T8_ROWS.indexOf(r.dataset.row)];
+      r.classList.toggle("on", r.dataset.row === row);
+      for (const c of qa("[data-s]", r)) { const i = +c.dataset.s; c.className = `${m >> i & 1 ? "x" : ""}${i >= V.bar ? " off" : ""}`; }
+    }
+    lit = -2;
+    for (const b of qa("[data-sel]")) b.setAttribute("aria-pressed", b.dataset.sel === row);
+    for (const b of qa("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    for (const b of qa("[data-part]")) b.setAttribute("aria-pressed", +b.dataset.part === part);
+    q(".t8-edit").hidden = V.var < 2;
+    q(".t8-case").classList.toggle("copy", copy);
+    q(".t8-go").setAttribute("aria-pressed", !!(st && st.run));
+    for (const [a, on] of [["rec", st && st.rec], ["keep", V.keep], ["copy", copy], ["grid", !q(".t8-grid").hidden]]) q(`[data-act="${a}"]`).setAttribute("aria-pressed", !!on);
+    q(".t8-name i").textContent = st && !copy ? st.prog : "";
+    q(".t8-name span").textContent = copy ? "Copier vers…" : st ? names[st.prog - 1] : "";
+    q(".t8-info").textContent = st ? st.hint || st.kbd : "";
+    q(".t8-lcd").classList.toggle("warn", !!(st && st.hint));
+    lamps();
+  }
+  function update(s, mine) {                               // état du Pi : suivi sauf pendant un geste d'ici
+    const d = Date.now() / 1000 - s.t;
+    off = Math.abs(d - off) > 5 ? d : Math.min(off + .002, d);
+    st = s;
+    if (hits) s.hits.forEach((n, i) => { if (n !== hits[i]) { const x = T8_SOUNDS[i]; flash(T8_ROWS.includes(x) ? x : T8_ROWS.find(r => T8_V[r][3] && T8_V[r][3][3] === x)); } });
+    hits = s.hits;
+    if (!drag && !busy && (mine || performance.now() - last > 1200)) {
+      for (const k in V) if (typeof s.v[k] === "number" && s.v[k] !== V[k]) { V[k] = s.v[k]; show(k); }
+      steps = s.steps.map(r => [...r]);
+    }
+    paint();
+  }
+  for (const k in V) show(k);
+  paint();
+  return {update, push, el: K};
+}
+/* boîte à rythmes, façade (js) : fin */
+const T8 = { on: false, t: 0 };
+const t8Box = Tr808($("#t8Box"), { fail: e => toast("Boîte à rythmes 808", e.message, "err"),
+  send: c => api("/api/tr808", c).then(() => { if (!c.set && !c.row && !c.hit) t8Poll(120); return null; }) });
+function t8Render(p) {
+  const was = T8.on;
+  T8.on = !!p;
+  $("#t8Web").hidden = !p?.web_port;
+  if (p?.web_port) $("#t8Web").href = `${location.protocol}//${location.hostname}:${p.web_port}/`;
+  if (was !== T8.on) t8Poll(0);
+}
+function t8Poll(ms) {
+  clearTimeout(T8.t);
+  T8.t = setTimeout(async () => {
+    if (!T8.on) return;                     // relancé par t8Render
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#t8Card").classList.contains("folded")) try { t8Box.update(await api("/api/tr808")); } catch (_) { /* plugin en cours de redémarrage */ }
+    t8Poll(500);
+  }, ms);
+}
 /* ---------- MPK mini mk2 : programme Synthé ou Sirène appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
  * mpk_synth et mpk_siren, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
@@ -3479,7 +3845,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tr808", "#t8Card"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");
@@ -3489,7 +3855,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data); synRender(C.synth); mpkRender(C.midi);
+    chipRender(C.siren?.status?.data); synRender(C.synth); t8Render(C.tr808); mpkRender(C.midi);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }

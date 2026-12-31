@@ -27,6 +27,8 @@
 #include "reserve.h"
 #define TB3_NO_FILE                     /* la lecture du fichier du plugin : essayée dans AP-Plugins */
 #include "../plugins/tb303/tb303.h"
+#define TR8_NO_FILE
+#include "../plugins/tr808/tr808.h"
 
 #define FS 48000.0
 #define N  32768
@@ -846,9 +848,9 @@ static void test_synth(void)
     int i, k, r;
     printf("\nInstruments des plugins\n");
     {   /* somme des instruments : au bit près, un seul inchangé, aucun : rien */
-        static double a[64], b2[64];
-        double *b[INS_N] = { a, b2 };
-        int on[INS_N] = { 0, 0 }, ok = 1;
+        static double a[64], b2[64], b3[64];
+        double *b[INS_N] = { a, b2, b3 };
+        int on[INS_N] = { 0 }, ok = 1;
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
         check(ins_sum(b, on, 64) == NULL, "instruments muets : rien à ajouter", 0);
         on[INS_TB303] = 1;
@@ -857,6 +859,11 @@ static void test_synth(void)
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0;
         check(ok, "deux instruments : additionnés", 0);
+        for (i = 0; i < 64; i++) { a[i] = i / 128.0; b3[i] = i / 1024.0; }
+        on[INS_TR808] = 1;
+        ok = ins_sum(b, on, 64) == a;
+        for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0;
+        check(ok, "trois instruments : additionnés", 0);
     }
     {   /* basse acid : relevé, silence sans plugin */
         static tb3_t t;
@@ -867,6 +874,16 @@ static void test_synth(void)
         check(!tb3_render(&t, o, 256) && o[0] == 7 && o[255] == 7, "basse acid sans plugin : muette, tampon intact", 0);
         snprintf(js, sizeof js, TB3_JSON, TB3_JSON_ARGS(&t));
         check(!strncmp(js, "[0,-1.000,", 10), "basse acid : relevé au repos", 0);
+    }
+    {   /* boîte à rythmes : relevé, silence sans plugin */
+        static tr8_t t;
+        static double o[256];
+        char js[96];
+        tr8_init(&t, 48000);
+        for (i = 0; i < 256; i++) o[i] = 7;
+        check(!tr8_render(&t, o, 256) && o[0] == 7 && o[255] == 7, "boîte à rythmes sans plugin : muette, tampon intact", 0);
+        snprintf(js, sizeof js, TR8_JSON, TR8_JSON_ARGS(&t));
+        check(!strcmp(js, "[0,-1.000,0,0,0]"), "boîte à rythmes : relevé au repos", 0);
     }
     for (i = 0; i < L; i++)
         y[i] = 0.25 * sin(2 * M_PI * 440 * i / FS);
