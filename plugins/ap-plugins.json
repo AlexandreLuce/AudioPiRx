@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "f28aa1b18474abf597bd75825cf0e546d8447fc3",
+ "commit": "df31bb4268515b980e41da6d0967b6b7afca9d3a+modifié",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -29,9 +29,9 @@
   "ir/page.html": "1eeb0c7a743af483d9f26ae08159e4ab255867ca02d50d91e829735b5938ac67",
   "ir/plugin.json": "32adafb51eeef6c9c4589f482d8555b7d41b865ba8eb3de517b72d3952e19c25",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/main.py": "fad56193d75d808f0030020a9901f411ddc02077a24c94bca0d7905b2ea76205",
-  "midi/page.html": "b7b86bb18bb3775c14cfebeff7a35294d7bbf6e336e1601e81de602300ae801f",
-  "midi/plugin.json": "694ff8f25997adb74d8673cac6c7a7e42ffe6aedb6295ea292bd666bf8ba7047",
+  "midi/main.py": "9c7ef27f4e5f076100cedf6be60293c10129b09a181f8dcbc5c5de4aefc1f802",
+  "midi/page.html": "90bf47a61e6a661893373e10b95a12a7a6935256024aa23dc8855089e3007f0b",
+  "midi/plugin.json": "88c05be037ddf2c1d6ac612fefb51694f7d6bccffe583ef71d6d56f2dfdce08c",
   "midi/profiles.py": "c3dbdf0c9db36f68896d966fd5d314d443bef089d6c0dc3e8f728b47e62a79c6",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
   "mixer/main.py": "37414b63bc08682e6bb0fea7d4412bcd73ddb4c6ac594673fd26d85b0f82bb06",
@@ -53,8 +53,19 @@
   "synth/panneau.js": "21dcc1f94f6c14f37506e0b9f3a93032c67ad0c3e05fc1c49e674492f5d0baa3",
   "synth/plugin.json": "374e3896e82086b92d389da33e60901dff8854168104a44e451a9cc288fed7c2",
   "synth/synth.h": "4863abf93117adee3f3f2b91f93e38e5128beb5f294bfa17be3bdc96ea3bfc73",
+  "tb303/image.svg": "2326b50615d2a1bdb0385f62b78e9eb57a04143d023af49375cb2d9ce38d106b",
+  "tb303/main.py": "d263db9b40c5a1a6b92f4ca37e52b3e7896bfb34d2e62e5073aa4f5c507ef80a",
+  "tb303/page.html": "4722356c344c6a8100018897d54bbf6a2a82341fa4cd772b1413bebe5b052dcc",
+  "tb303/panneau.css": "4e2913dec74f77ebcb581090f2b1819eed022d4dcc311daaf84f5131dac89976",
+  "tb303/panneau.js": "05c06eda6344b65de8df7b2e500327b3046068dbb981c15ac9b59dbd35cc8bcd",
+  "tb303/plugin.json": "8f361726071f3c083164afb3677866e9e7bbfcb6ed20f87810df459506eaf1be",
+  "tb303/tb303.h": "a01e52c023e0203b2f343c409f4d6961881c9265c4b0ae34411429af00d962a6",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
   "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
- }
+ },
+ "non_approuves": [
+  "midi",
+  "tb303"
+ ]
 }

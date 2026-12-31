@@ -67,7 +67,7 @@ typedef struct {
     int    act;             /* en calcul : sirène ou son 8 bits */
     int    osc;             /* sirène en calcul : déclenchée, ou relâchement pas fini */
     chp_t  chp;             /* son 8 bits */
-    const double *ext;      /* synthé (plugin « Synthé », synth.h) : la suite de sa période, NULL s'il se tait */
+    const double *ext;      /* instruments des plugins (ins_sum) : la suite de leur période, NULL s'ils se taisent */
     double env;             /* enveloppe, 0 à 1 */
     double ph, lph;         /* phases de l'oscillateur et de la modulation, 0 à 1 */
     double sw;              /* glissé en cours, demi-tons */
@@ -320,7 +320,26 @@ static inline int sir_osc(sir_t *s, const eq_t *t, double fs, double *y0, double
     return 1;
 }
 
-/* Sirène, son 8 bits et synthé, ajoutés aux deux voies (n trames). Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
+/* Instruments des plugins (synthé, basse acid) : chacun calcule sa période dans son tampon b[k], on[k] : il l'a remplie.
+ * Renvoie leur somme, dans le premier qui sonne ; un seul sonne : son tampon tel quel ; aucun : NULL. */
+enum { INS_SYNTH, INS_TB303, INS_N };
+static inline double *ins_sum(double *const *b, const int *on, int n)
+{
+    double *sum = NULL;
+    int k, i;
+    for (k = 0; k < INS_N; k++) {
+        if (!on[k])
+            continue;
+        if (!sum)
+            sum = b[k];
+        else
+            for (i = 0; i < n; i++)
+                sum[i] += b[k][i];
+    }
+    return sum;
+}
+
+/* Sirène, son 8 bits et instruments, ajoutés aux deux voies (n trames). Renvoie 1 si l'un d'eux a sonné pendant ce bloc. */
 static inline int sir_block(sir_t *s, const eq_t *t, double fs, double *y0, double *y1, int n)
 {
     int on = sir_osc(s, t, fs, y0, y1, n);
