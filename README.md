@@ -31,7 +31,7 @@ sur 2 à 8 voies : en stéréo, avec un caisson, en système actif filtré sur l
   prêts, de la stéréo aux systèmes actifs 2 × 4 voies.
 - 🔊 **Sorties** : DAC I2S, carte USB, S/PDIF, Dolby Digital 5.1 par câble optique, jusqu'à 96 kHz / 24 bits.
 - ⚡ **Latence minimale** : environ 15 ms en VBAN direct sur un réseau filaire. Sortie au bit près en stéréo sans traitement.
-- 🧩 **Plugins** : égaliseurs, filtres résonants, sirène dub, synthé analogique, délai, écho et réverbération, surface MIDI, analyse audio,
+- 🧩 **Plugins** : égaliseurs, filtres résonants, sirène dub, synthé analogique, basse acid, boîte à rythmes, délai, écho et réverbération, surface MIDI, analyse audio,
   télécommande infrarouge, Home Assistant, WLED… ou les vôtres.
 
 <p align="center">

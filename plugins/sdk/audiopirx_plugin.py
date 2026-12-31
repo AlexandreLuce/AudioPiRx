@@ -21,10 +21,10 @@ Un plugin tourne comme service systemd « audiopirx-plugin-ID », sous un utilis
 
 Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin-ID), ap.RUN_DIR (tmpfs).
 """
-import _thread, http.client, json, os, re, signal, threading, time, urllib.error, urllib.request
+import _thread, http.client, json, math, os, re, signal, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.7.1"
+__version__ = "1.7.2"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -99,11 +99,16 @@ def setting(key, default=None, cast=str):
         return default
 
 
+_WRITING = threading.Lock()                 # deux fils qui publient ensemble écrivaient dans le même fichier provisoire
+
+
 def _write_atomic(path, txt):
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:            # état en UTF-8 quelle que soit la langue du système
+    # état en UTF-8 quelle que soit la langue du système ; nom de fichier ou d'appareil au codage abîmé : « ? » à sa place
+    with _WRITING, open(tmp, "w", encoding="utf-8", errors="replace") as f:
         f.write(txt)
-    os.replace(tmp, path)
+        f.close()                           # avant de prendre son nom, et sous le verrou
+        os.replace(tmp, path)
 
 
 def status(text="", ok=True, data=None, choices=None, **items):
@@ -166,7 +171,7 @@ def api(method, path, body=None, timeout=3.0):
         raise ApiError(str(e) or e.__class__.__name__) from None
 
 
-_GUARD = {}                                 # (Authorization, nom) -> (code, instant) : 30 s
+_GUARD = {}                                 # (Authorization, session, nom) -> (code, instant) : 5 s
 SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
                ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin"))
 
@@ -208,10 +213,11 @@ def web_guard(handler):
                        if p.strip().startswith("apx_session="))
     key, now = (auth, cookie, host), time.monotonic()
     hit = _GUARD.get(key)
-    if hit and now - hit[1] < 30:
+    if hit and now - hit[1] < 5:            # court : un changement de mot de passe ne se voit pas d'ici
         code = hit[0]
     else:
-        hdr = {"X-AudioPiRx-Host": host}
+        # adresse du visiteur : la limite des essais de mot de passe compte par visiteur, pas pour tous à la fois
+        hdr = {"X-AudioPiRx-Host": host, "X-AudioPiRx-Client": str(handler.client_address[0])}
         if auth:
             hdr["Authorization"] = auth
         if cookie:
@@ -353,18 +359,15 @@ class Presets:
             for i, p in enumerate(saved[:len(out)]):
                 if isinstance(p, dict) and isinstance(p.get("values"), dict):
                     src = self.migrate(p["values"])
-                    vals = {k: float(src[k]) for k in self.keys if isinstance(src.get(k), (int, float))}
+                    vals = {k: float(src[k]) for k in self.keys if isinstance(src.get(k), (int, float)) and math.isfinite(src[k])}
                     if len(vals) == len(self.keys):
                         out[i] = {"name": str(p.get("name") or f"Préréglage {i + 1}")[:40], "values": vals}
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError):       # nombre démesuré, imbrication sans fin
             pass
         return out
 
     def save(self):
-        tmp = self.file + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.list, f, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.file)
+        _write_atomic(self.file, json.dumps(self.list, ensure_ascii=False, indent=1))
 
     def current(self, eq):
         """Numéro (à partir de 1) du préréglage identique au réglage en cours, ou 0."""

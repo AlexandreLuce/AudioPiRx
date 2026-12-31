@@ -43,7 +43,10 @@
  *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) et de ses sons
  *   8 bits (/run/audiopirx-web/chip) : relu à chaque période.
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin,
- *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée.
+ *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid et boîte à rythmes 808
+ *   (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de même, avec leur séquenceur, compté en trames ; les instruments sont
+ *   additionnés (ins_sum).
+ *   Relevé des niveaux, « proto » : version du bloc attendue de chacun (MAGIC de son .h) ; un plugin d'une autre version le dit.
  * - Niveau de chaque bande des égaliseurs (bandmeter.h), pour les bargraphes de la console : mesuré seulement tant
  *   qu'une page le demande (/run/audiopirx-web/bands, touché chaque seconde), dans une zone, sans toucher au son.
  * - Publie 20 fois par seconde les niveaux et l'état (/dev/shm/audiopirx-level), lus par la page web et les plugins,
@@ -80,8 +83,10 @@
 #include "reserve.h"
 #include "sdnotify.h"
 #include "../plugins/synth/synth.h"
+#include "../plugins/tb303/tb303.h"
+#include "../plugins/tr808/tr808.h"
 
-#define VERSION     "0.4.2"
+#define VERSION     "0.4.3"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
 #define NSRC        10            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
 #define NZ          DSP_MAX_ZONES
@@ -1346,7 +1351,9 @@ static void mixer_json(char *o, size_t len, const eqp_t *p, const mixz_t *m)
     strcpy(o + l, "]");
 }
 
-static int syn_on;                                   /* synthé : il sonne (relevé des niveaux) */
+static int ins_on[INS_N];                            /* instruments : ils sonnent (relevé des niveaux) */
+static tb3_t tb3;                                    /* basse acid ; ici pour son relevé : elle sonne, pas en cours */
+static tr8_t tr8;                                    /* boîte à rythmes ; de même */
 
 static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg, int held, eqp_t *eqp, mixz_t *mg,
                         const outcfg_t *oc, unsigned rate,
@@ -1412,12 +1419,12 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
         a0 && a0->shift_cur != LONG_MIN ? a0->shift_cur * 10.0 : 0.0, a0 ? 1000.0 * a0->fill_avg / rate : 0.0,
-        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, syn_on, eqs, bands, in0, out0, dacl);
+        zones, srcs, 100.0 * st->busy * rate / fr, 100.0 * st->busy_max * rate / period, nch, d->clips, !stall && st->bitperfect, st->blown, lim0, ins_on[INS_SYNTH], TB3_JSON_ARGS(&tb3), TR8_JSON_ARGS(&tr8), SYN_MAGIC, TB3_MAGIC, TR8_MAGIC, eqs, bands, in0, out0, dacl);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(LEVEL_FILE, buf, n);
     memset(st->in, 0, sizeof st->in);
@@ -1499,7 +1506,7 @@ int main(int argc, char **argv)
     watch_t wd = { 0 }, we = { 0 };
     sirwatch_t wsir = { 0 }, wchp = { 0 };
     syn_t syn;
-    double *synbuf;                                  /* synthé : sa période, commune aux zones */
+    double *ins[INS_N], *insbuf;                     /* instruments : leur période, commune aux zones ; leur somme */
     stats_t st;
     bus_t bus;
     int bus_ok, opt, i, z, nz_run = 1, gate, ask, held, own;
@@ -1507,7 +1514,7 @@ int main(int argc, char **argv)
     double *tap;                        /* plugin « Mixage » : sources A, B, C de la zone, chacune seule */
     void *dacbuf;
     uint32_t rng = 22222;
-    int64_t t_poll = 0, t_level = 0, t_busy = 0, t_bands = 0;
+    int64_t t_poll = 0, t_level = 0, t_busy = 0, t_bands = 0, now_ns;
     int bands = 0;               /* une page affiche les niveaux par bande */
     int kick = 1, npoll, ipoll = 0;
     char why[200];
@@ -1579,15 +1586,19 @@ int main(int argc, char **argv)
     mbuf[0] = calloc(period * 2, sizeof(int32_t));
     mbuf[1] = calloc(period * 2, sizeof(int32_t));
     tap = calloc(period * 2 * MIX_NS, sizeof(double));
-    synbuf = calloc(period, sizeof(double));
+    ins[0] = calloc(period * INS_N, sizeof(double));
+    for (i = 1; i < INS_N; i++)
+        ins[i] = ins[0] ? ins[0] + i * period : NULL;
     syn_init(&syn, rate);
+    tb3_init(&tb3, rate);
+    tr8_init(&tr8, rate);
     outb = calloc(period * ntot, sizeof(int32_t));
     mainb = NXO ? calloc(period * nch, sizeof(int32_t)) : outb;
     scratch = calloc(period * 32, sizeof(int32_t));
     dacbuf = calloc(period * nch, sizeof(int32_t));
     dsp_cfg_default(&c0, (int)ntot);                    /* matrice : voies du DAC puis des cartes supplémentaires */
     eq_default(&e0);
-    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !tap || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
+    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !tap || !ins[0] || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
     }
@@ -1780,8 +1791,14 @@ int main(int argc, char **argv)
         }
 
         gate = eq_cur.sir_on ? sir_poll(&wsir, SIR_FILE) : 0;
-        syn_poll(&syn, SYN_FILE, bus_now_ns(CLOCK_MONOTONIC));
-        syn_on = syn_render(&syn, synbuf, (int)period);
+        now_ns = bus_now_ns(CLOCK_MONOTONIC);
+        syn_poll(&syn, SYN_FILE, now_ns);
+        tb3_poll(&tb3, TB3_FILE, now_ns);
+        tr8_poll(&tr8, TR8_FILE, now_ns);
+        ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)period);
+        ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)period);
+        ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)period);
+        insbuf = ins_sum(ins, ins_on, (int)period);
         own = 0;
         if (t - t_bands >= BANDS_MS) {
             t_bands = t;
@@ -1840,7 +1857,7 @@ int main(int argc, char **argv)
                 kick = 1;
             meter(&st.in[z], zbuf[z], period, 2, 0, 2, mg[z].pad);
             eqp[z].sir.gate = gate;
-            eqp[z].sir.ext = syn_on && oc.eq[z] ? synbuf : NULL;
+            eqp[z].sir.ext = oc.eq[z] ? insbuf : NULL;
             chp_sync(&eqp[z].sir, &eqp[z].tgt, rate, ask, held);
             j = eq_process(&eqp[z], zbuf[z], period);
             bp &= !j;
@@ -1980,7 +1997,7 @@ int main(int argc, char **argv)
     free(mbuf[0]);
     free(mbuf[1]);
     free(tap);
-    free(synbuf);
+    free(ins[0]);
     free(scratch);
     free(dacbuf);
     return dac_lost ? 1 : 0;   /* 1 : systemd relance le moteur */
