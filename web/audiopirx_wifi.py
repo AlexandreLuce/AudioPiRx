@@ -318,6 +318,15 @@ def read_state():
 
 
 def status():
+    """État pour la page web : avec le mot de passe du point d'accès, qu'elle affiche et règle."""
+    info = public_status()
+    if "ap" in info:
+        info["ap"]["password"] = read_conf()["WIFI_AP_PASSWORD"]
+    return info
+
+
+def public_status():
+    """Le même sans ce mot de passe : seul état affiché à l'écran (programme lancé à la main)."""
     dev = wifi_device()
     if not dev:
         return {"available": False}
@@ -342,7 +351,7 @@ def status():
     info["countries"] = COUNTRIES
     c = read_conf()
     info["ap"] = {"enabled": c["WIFI_AP_ENABLED"] == "1", "ssid": c["WIFI_AP_SSID"],
-                  "password": c["WIFI_AP_PASSWORD"], "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
+                  "delay": int(c["WIFI_AP_DELAY"]), "address": AP_ADDR,
                   "delays": DELAYS}
     info["watchdog"] = read_state()
     with _LOCK:
@@ -625,11 +634,6 @@ def watchdog():
                 break
 
 
-def sans_secret(etat):
-    """État sans le mot de passe du point d'accès : jamais à l'écran ni dans un journal."""
-    return {k: {x: y for x, y in v.items() if x != "password"} if k == "ap" else v for k, v in etat.items()}
-
-
 if __name__ == "__main__":
     if "--init" in sys.argv:
         ensure_conf()
@@ -637,4 +641,4 @@ if __name__ == "__main__":
     elif "--watchdog" in sys.argv:
         watchdog()
     else:
-        print(json.dumps(sans_secret(status()), ensure_ascii=False, indent=1))
+        print(json.dumps(public_status(), ensure_ascii=False, indent=1))
