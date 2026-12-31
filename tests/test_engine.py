@@ -23,7 +23,7 @@ ENGINE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/audiopirx-engine"
 VBAN = sys.argv[2] if len(sys.argv) > 2 else "/tmp/audiopirx-vban"
 RATE, FB = 48000, 8                                   # S32_LE stéréo : 8 octets par trame
 RUNDIRS = ("/run/audiopirx-web", "/run/audiopirx-vban", "/run/audiopirx-sendspin", "/run/audiopirx-sendspin2",
-           "/run/audiopirx-sendspin3", "/run/audiopirx", "/run/audiopixx-plugin-sampler")
+           "/run/audiopirx-sendspin3", "/run/audiopirx", "/run/audiopirx-plugin-sampler")
 TMP = tempfile.mkdtemp(prefix="audiopirx-engine-")
 OUT = os.path.join(TMP, "out.raw")
 OUT2 = os.path.join(TMP, "out2.raw")                   # carte supplémentaire (voies 3 et 4 de la matrice)
@@ -656,7 +656,7 @@ try:
     check(mute == 0 and gate == 1, f"mixage : source A et sirène coupées alors qu'elles sonnent, silence exact (crête {mute})")
 
     # Sampler (plugins/sampler/sampler.h) : absent, présent et muet, seize voix, banque rendue, plugin disparu
-    SMP, BANK_ID = "/run/audiopixx-plugin-sampler/", 77
+    SMP, BANK_ID = "/run/audiopirx-plugin-sampler/", 77
 
     def put_file(name, data):
         with open(SMP + name + ".tmp", "wb") as f:
