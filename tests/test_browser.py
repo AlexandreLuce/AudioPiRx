@@ -356,7 +356,7 @@ def console(page, errs, width):
           .map(x => m.id + " " + (x.className || x.tagName)); })""")
     n = [page.locator(s).count() for s in ("#mxrCh .mst", "#mxrRet .mst", "#mxrCh .msnd [role=slider]", "#mxrCard .fd", "#mxrCard .vu")]
     names = page.locator("#mxrCh h3").all_inner_texts()
-    check(n == [4, 4, 16, 8, 8] and names == ["Source A", "Source B", "Source C", "Sirène"] and not out,
+    check(n == [4, 4, 16, 8, 8] and names == ["Source A", "Source B", "Source C", "Instruments"] and not out,
           f"mixage ({width} px) : quatre voies, seize départs, quatre retours, rien ne sort des tranches ({n}, {names})"
           + (f" ({out[:4]})" if out else ""))
     equalisers(page, eq, width)
