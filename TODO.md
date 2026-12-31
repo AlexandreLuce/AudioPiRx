@@ -289,8 +289,8 @@ de même, reprendre ici ce qu'elle annonce d'utile.
 - [ ] phase : réponse et retard de groupe de chaque filtre et des cascades, transitions.
 
 **À faire ici** :
-- [ ] claquement quand un filtre change de réglage pendant la lecture (piste d'AudioPiTx) : **corrigé et essayé, branche `claquement`**
-  (ca97154, 2026-12-31), reste à fusionner. Mémoire des filtres refaite (égaliseurs, correcteur par source, filtres de voies) et
+- [ ] claquement quand un filtre change de réglage pendant la lecture (piste d'AudioPiTx) : **corrigé, essayé sur le Pi et
+  fusionné dans `main`** (2026-12-31), pas encore publié. Mémoire des filtres refaite (égaliseurs, correcteur par source, filtres de voies) et
   fréquences de coupure qui glissent. Mesuré dans le moteur en marche sur le Pi 3 (96 kHz), 10 bandes de -12 à +12 dB, son de
   100 Hz à -20 dBFS : crête de -69 dBFS au-dessus de 4 kHz au lieu de -31 ; à 1 kHz, -46 au lieu de -30. Coupures des voies : -83 au
   pire au lieu de -33, vérifiées par `engine/test_dsp.c` seulement (PC et Pi). Charge : 6,9 % d'un cœur au lieu de 6,5 ;
