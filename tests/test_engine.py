@@ -488,8 +488,8 @@ try:
     else:
         print("info  retour à la réserve non vu dans la fenêtre (machine trop lente ?) : non vérifié", flush=True)
 
-    # Trop d'avance qui dure (120 ms, sous la limite de 8 périodes, rattrapée peu à peu), puis ramenée d'un coup à la réserve : le rattrapage s'arrête là.
-    # Sa moyenne restée haute, il retirait encore des trames pendant des secondes, à une réserve déjà juste
+    # Trop d'avance qui dure (120 ms, sous la limite de 8 périodes, rattrapée peu à peu), puis ramenée d'un coup
+    # à la réserve : sa moyenne aussi. Restée haute, elle faisait encore retirer des trames à une réserve déjà juste
     def vban():
         return next((x for x in level().get("sources", []) if x.get("name") == "vban"), {})
     settle()
@@ -500,12 +500,11 @@ try:
     fa.burst = RATE // 10
     time.sleep(0.5)
     v2 = vban()
-    time.sleep(2.0)
-    v3 = vban()
-    print(f"info  trop d'avance : {[(v.get('over'), v.get('corr'), v.get('under'), v.get('fill_ms')) for v in (v0, v1, v2, v3)]} "
+    print(f"info  trop d'avance : {[(v.get('over'), v.get('corr'), v.get('under'), v.get('fill_ms')) for v in (v0, v1, v2)]} "
           "(retours, rattrapages, manques, réserve en ms)", flush=True)
-    if v1.get("over") == v0.get("over") and v2.get("over", 0) == v1.get("over", 0) + 1 and v3.get("under") == v0.get("under"):
-        check(v3["corr"] - v2["corr"] <= 30, f"réserve ramenée d'un coup : rattrapage arrêté ({v3['corr'] - v2['corr']} en 2 s)")
+    if v1.get("over") == v0.get("over") and v2.get("over", 0) == v1.get("over", 0) + 1 and v2.get("under") == v0.get("under"):
+        check(v2["fill_ms"] <= v2["reserve_ms"] + 10, f"réserve ramenée d'un coup, sa moyenne aussi ({v2['fill_ms']} ms pour "
+              f"{v2['reserve_ms']} ms visées, {v1['fill_ms']} avant)")
     else:
         print("info  retour à la réserve non isolé (machine chargée ?) : non vérifié", flush=True)
 

@@ -12,7 +12,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   se connecter pour tous. Demande le kit des plugins 1.7.2.
 - **Mot de passe changé** : l'ancien est refusé aussitôt par l'en-tête « Basic » ; il marchait encore une minute.
 - **Source trop en avance** (VBAN, Sendspin) : une fois sa réserve ramenée à la bonne taille, le moteur continuait à retirer des
-  trames pendant quelques secondes, et la réserve devenait trop courte.
+  trames pendant quelques secondes, et la réserve perdait jusqu'à un tiers de sa taille.
 - **Mise à jour d'un plugin** : si elle échoue (carte SD pleine), la version d'avant est remise et relancée ; le plugin restait arrêté.
 - **Plugins** : la page ne laisse plus, de loin en loin, une demande sans réponse quand plusieurs plugins la consultent à la fois.
 - **Sources** : deux sources mises en marche ou arrêtées au même instant sont bien enregistrées toutes les deux.
