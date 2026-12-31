@@ -79,6 +79,8 @@ réglages, de son coupé sans retour ou d'accès non voulu), **P2** souhaitable 
   (`tools/release-assets.sh`), empreinte vérifiée avant `install.sh` ; signature ssh (`ssh-keygen -Y`) exigée dès
   qu'une clé est dans `conf/release-signers` ; jeton jamais envoyé au stockage vers lequel GitHub renvoie
   (`tests/test_update.py`, faux GitHub). Reste : créer la clé de signature et la mettre dans `conf/release-signers`.
+- ~~**P2 — Signalement privé des failles.**~~ Fait (2026-12-31) : `SECURITY.md` (français et anglais) et formulaire privé de GitHub,
+  comme AudioPiTx.
 - **P3 — HTTPS** (certificat auto-signé ou ACME local) pour les réseaux partagés.
 
 ### Fiabilité

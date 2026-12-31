@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Avant d'ouvrir un ticket, consultez la partie Dépannage du [README](https://github.com/AlexandreLuce/AudioPiRx#dépannage).
-        **Faille de sécurité** : ne donnez pas de détail exploitable ici ; demandez un contact privé.
+        **Faille de sécurité** : ne la décrivez pas ici ; utilisez le [formulaire privé](https://github.com/AlexandreLuce/AudioPiRx/security/advisories/new).
   - type: input
     id: version
     attributes:
