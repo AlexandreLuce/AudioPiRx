@@ -1044,7 +1044,6 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
           <a class="rst" id="tbWeb" target="_blank" rel="noopener" title="Page de la basse : boutons du contrôleur" aria-label="Page de la basse : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
       <div id="tbBox"></div>
     </div>
-
     <div class="card" id="t8Card" hidden>
       <div class="chead"><h2>Boîte à rythmes 808</h2>
         <div class="tools"><span class="b bmut" id="t8St"></span>
@@ -3918,157 +3917,6 @@ function t8Poll(ms) {
   }, ms);
 }
 
-/* ---------- MPK mini mk2 : programme Synthé ou Sirène appelé depuis la carte ----------
-=======
-    if (k === "tempo") info();
-  }
-
-  /* grille des pas */
-  const cols = qa(".tb-s"), kind = x => x >> 8 & 3;
-  const pick = i => { sel = i; draw(); };
-  cols.forEach((c, i) => {
-    q(".n", c).onclick = () => pick(sel === i ? -1 : i);
-    q(".k", c).onclick = () => write(p => { p.steps[i] = p.steps[i] & ~768 | [1, 2, 0][kind(p.steps[i])] << 8; });
-    q(".a", c).onclick = () => write(p => { p.steps[i] ^= TB_ACC; });
-    q(".g", c).onclick = () => write(p => { p.steps[i] ^= TB_GLI; });
-    gesture(q(".tb-p", c), "", 130, () => PAT.steps[i] & 127, v => write(p => { p.steps[i] = p.steps[i] & ~127 | v; if (kind(p.steps[i]) === TB_REST) p.steps[i] |= 256; }));
-  });
-  function draw() {
-    cols.forEach((c, i) => {
-      const x = PAT.steps[i], n = x & 127, k = kind(x), s = q(".tb-p", c), kb = q(".k", c);
-      if (+c.dataset.k !== k || !kb.firstChild) { c.dataset.k = k; kb.innerHTML = `<svg viewBox="0 0 16 12" aria-hidden="true"><path d="${TB_KIND[k][1]}"/></svg>`; kb.title = TB_KIND[k][0]; kb.setAttribute("aria-label", TB_KIND[k][0]); }
-      c.classList.toggle("off", i >= PAT.len); c.classList.toggle("sel", i === sel); c.classList.toggle("ac", k === 1 && !!(x & TB_ACC));
-      q(".n", c).setAttribute("aria-pressed", i === sel);
-      s.style.setProperty("--y", ((n - TB_LOW) / (TB_HIGH - TB_LOW)).toFixed(3)); s.firstElementChild.textContent = name(n);
-      s.setAttribute("aria-valuenow", n); s.setAttribute("aria-valuetext", name(n));
-      q(".a", c).setAttribute("aria-pressed", !!(x & TB_ACC)); q(".g", c).setAttribute("aria-pressed", !!(x & TB_GLI));
-    });
-    q(".tb-len").textContent = PAT.len;
-  }
-
-  /* motifs */
-  const DO = {}, twice = b => { if (b.dataset.arm) { delete b.dataset.arm; b.setAttribute("aria-pressed", false); return true; } b.dataset.arm = 1; b.setAttribute("aria-pressed", true); setTimeout(() => { delete b.dataset.arm; b.setAttribute("aria-pressed", false); }, 3000); return false; };
-  const setCopy = on => { copy = on; q("[data-do=copy]").setAttribute("aria-pressed", on); q(".tb-pg").classList.toggle("arm", on); };
-  DO.left = () => write(p => { p.steps.splice(p.len - 1, 0, p.steps.shift()); });
-  DO.right = () => write(p => { p.steps.unshift(p.steps.splice(p.len - 1, 1)[0]); });
-  DO.alea = b => { if (twice(b)) { last = -1e9; push({alea: PAT.n}); } };
-  DO.clear = b => { if (twice(b)) write(p => { p.steps = Array(16).fill(36); p.len = 16; }); };
-  DO.copy = () => setCopy(!copy);
-  for (const b of qa("[data-do]")) b.onclick = () => DO[b.dataset.do](b);
-  for (const b of qa("[data-pat]")) b.onclick = () => { const n = +b.dataset.pat, c = copy ? {copy: n} : {pattern: n}; setCopy(false); last = -1e9; push(c); };
-  q(".tb-run").onclick = () => push({run: st && st.run ? 0 : 1});
-
-  /* voyant du pas joué : calculé ici entre deux relevés, d'après la position donnée par le Pi */
-  let ref = null, lamp = -1;
-  const phase = () => ref.at + (performance.now() - ref.t) * V.tempo / 15000;
-  function light() {
-    let i = -1;
-    if (ref && st && st.run && st.play === PAT.n) { const p = phase(); if (p >= 0) i = Math.floor(p) % st.plen; }
-    if (i !== lamp) { if (cols[lamp]) cols[lamp].classList.remove("now"); if (cols[i]) cols[i].classList.add("now"); lamp = i; }
-  }
-  setInterval(() => { if (!document.hidden && (lamp >= 0 || (st && st.run))) light(); }, 25);
-
-  /* clavier : la liste des touches tenues part à chaque changement, et chaque seconde (page fermée : le Pi les relâche seul) */
-  const held = new Map(), kb = q(".tb-kb");               // origine (doigt ou touche de l'ordinateur) -> note
-  let vel = 0.7;
-  const lit = () => { const on = new Set([...held.values(), ...((st && st.keys) || [])]); for (const i of kb.children) i.classList.toggle("on", on.has(+i.dataset.n)); };
-  const sendKeys = () => push({keys: [...new Set(held.values())], vel, id});
-  function hold(src, n) {
-    if (held.get(src) === n || (n === undefined && !held.has(src))) return;
-    const first = !held.has(src);
-    if (n === undefined) held.delete(src); else { held.delete(src); held.set(src, n); }
-    lit();
-    if (sel >= 0 && first) { const i = sel; sel = (sel + 1) % PAT.len; write(p => { p.steps[i] = p.steps[i] & ~895 | 256 | lim(n + 12 * V.oct, TB_LOW, TB_HIGH); }); }
-    if (sel < 0 || !(st && st.run) || n === undefined) sendKeys();          // pas choisi : la touche l'écrit ; motif à l'arrêt, elle s'entend aussi
-  }
-  const under = e => { const el = document.elementFromPoint(e.clientX, e.clientY); if (!el || el.parentElement !== kb) return;
-    const r = el.getBoundingClientRect(); vel = +lim(0.4 + 0.6 * (e.clientY - r.top) / r.height, 0.3, 1).toFixed(2); return +el.dataset.n; };      // tout en bas de la touche : accentuée
-  kb.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); kb.focus({preventScroll: true}); kb.setPointerCapture(e.pointerId); hold(e.pointerId, under(e)); });
-  kb.addEventListener("pointermove", e => { if (held.has(e.pointerId)) { const n = under(e); if (n !== undefined) hold(e.pointerId, n); } });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) kb.addEventListener(ev, e => hold(e.pointerId));
-  kb.addEventListener("contextmenu", e => e.preventDefault());
-  kb.addEventListener("keydown", e => { const i = TB_KEYS.indexOf(e.code); if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); if (!e.repeat) { vel = e.shiftKey ? 1 : 0.7; hold(e.code, lo + i); } });
-  kb.addEventListener("keyup", e => hold(e.code));
-  const drop = () => { if (held.size) { held.clear(); lit(); sendKeys(); } };
-  kb.addEventListener("blur", drop);
-  window.addEventListener("blur", drop);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) drop(); });
-  setInterval(() => { if (!busy && held.size) sendKeys(); }, 1000);
-
-  /* sons : le groupe commun aux cartes ; Rec puis un numéro : y ranger les réglages en cours */
-  const pre = opt.pre;
-  function rec(on) { arm = on; clearTimeout(armT); if (on) armT = setTimeout(() => rec(false), 8000); info(); }
-  if (pre) {
-    pre.innerHTML = Array.from({length: 8}, (_, i) => `<button type="button" data-n="${i + 1}">${i + 1}</button>`).join("")
-      + `<button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button>`;
-    q(".prerec", pre).onclick = () => rec(!arm);
-    for (const b of qa("[data-n]", pre)) b.onclick = () => { const n = +b.dataset.n, c = arm ? {save: n} : {preset: n}; rec(false); last = -1e9; push(c); };
-  }
-  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (arm) rec(false); if (copy) setCopy(false); if (sel >= 0) pick(-1); });
-  function info() {
-    const n = st ? st.preset : 0, names = st ? st.names : [], run = !!(st && st.run);
-    q(".tb-lcd i").textContent = String(PAT.n).padStart(2, "0") + " " + txt("tempo");
-    q(".tb-name").textContent = arm ? "Choisir le numéro…" : n ? names[n - 1] : "Réglage modifié";
-    q(".tb-info").textContent = st ? st.hint || st.kbd : "";
-    q(".tb-lcd").classList.toggle("warn", !!(st && st.hint));
-    q(".tb-run").setAttribute("aria-pressed", run); q(".tb-run b").textContent = run ? "Arrêt" : "Marche";
-    for (const b of qa("[data-pat]")) {
-      const i = +b.dataset.pat, on = i === PAT.n;
-      b.setAttribute("aria-current", on); b.classList.toggle("has", !st || !!st.used[i - 1]);
-      b.classList.toggle("play", run && i === st.play); b.classList.toggle("wait", run && on && i !== st.play);
-    }
-    if (!pre) return;
-    pre.classList.toggle("arm", arm);
-    q(".prerec", pre).setAttribute("aria-pressed", arm);
-    for (const b of qa("[data-n]", pre)) { const i = +b.dataset.n; b.setAttribute("aria-current", i === n); b.title = names[i - 1] ? `${i}. ${names[i - 1]}` : `Préréglage ${i}`; }
-  }
-  function update(s, mine) {                               // état du Pi : suivi sauf pendant un geste d'ici
-    st = s;
-    if (!drag && !busy && (mine || performance.now() - last > 1200)) {
-      for (const k in V) if (typeof s.v[k] === "number" && s.v[k] !== V[k]) { V[k] = s.v[k]; show(k); }
-      if (s.pat !== PAT.n) sel = -1;
-      PAT = {n: s.pat, len: s.len, steps: s.steps.slice()};
-      draw();
-    }
-    if (s.run && s.at >= 0) {
-      const t = performance.now(), at = s.at + (s.age || 0) * V.tempo / 15;
-      if (!ref || Math.abs(phase() - at) > 0.3) ref = {at, t}; else ref = {at: phase() + 0.2 * (at - phase()), t};
-    } else ref = null;
-    info(); lit(); light();
-  }
-  for (const k in V) show(k);
-  draw(); info();
-  return {update, push, el: K};
-}
-/* basse acid, façade (js) : fin */
-/* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : la même que la page du plugin ----------
- * Réglages, motifs et touches passent par /api/tb303, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
-const TBC = {on: false, t: 0};
-const tbAcid = Acid($("#tbBox"), {pre: $("#tbPre"), fail: e => toast("Basse acid", e.message, "err"),
-  send: c => api("/api/tb303", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
-function tbRender(p) {
-  const was = TBC.on;
-  TBC.on = !!p;
-  $("#tbWeb").hidden = !(p && p.web_port);
-  if (p && p.web_port) $("#tbWeb").href = `${location.protocol}//${location.hostname}:${p.web_port}/`;
-  if (was !== TBC.on) tbPoll(0);
-}
-function tbPoll(ms) {
-  clearTimeout(TBC.t);
-  TBC.t = setTimeout(async () => {
-    if (!TBC.on) return;                                 // relancé par tbRender
-    if (!document.hidden && !$("#tab-mix").hidden && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/tb303")); } catch (_) { /* plugin en cours de redémarrage */ }
-    tbPoll(500);
-  }, ms);
-}
-{                                                        // réglages par défaut : deux appuis, comme les autres cartes
-  const b = $("#tbRst");
-  let t = 0;
-  const disarm = () => { clearTimeout(t); t = 0; b.classList.remove("arm"); };
-  b.onclick = () => { if (!t) { b.classList.add("arm"); t = setTimeout(disarm, 3000); return; } disarm(); tbAcid.push({reset: 1}); };
-  b.addEventListener("blur", disarm);
-}
-
 /* ---------- MPK mini mk2 : programme Synthé, Sirène ou TB-303 + TR-808 appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
  * mpk_synth, mpk_siren et mpk_acid, leur emplacement (négatif : pas encore écrit, il le serait là). Bouton caché sans MPK mini. */
@@ -4362,7 +4210,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tb303", "#tbCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tb303", "#tbCard"], ["tr808", "#t8Card"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");
@@ -4372,7 +4220,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data); synRender(C.synth); tbRender(C.tb303); mpkRender(C.midi);
+    chipRender(C.siren?.status?.data); synRender(C.synth); tbRender(C.tb303); t8Render(C.tr808); mpkRender(C.midi);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }
