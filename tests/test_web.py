@@ -534,7 +534,9 @@ def renamed(author, on):
         os.unlink(P.conf_path(b))
     open(os.path.join(P.UNIT_DIR, P.unit_name(a)), "w").close()
     CMDS.clear()
-    ON[:] = [on]
+    ON.clear()
+    if on:
+        ON.add(P.unit_name(a))
     return a, b
 
 
@@ -546,36 +548,105 @@ def kept_data(pid):
         return None
 
 
-CMDS, ON = [], [True]
+CMDS, ON = [], set()
+
+
+def fake_run(*c, **k):
+    """systemctl d'essai : retient les services activés."""
+    CMDS.append(c[1:])
+    unit = c[-1]
+    if "is-enabled" in c:
+        return "enabled" if unit in ON else "disabled"
+    if "enable" in c:
+        ON.add(unit)
+    elif "disable" in c:
+        ON.discard(unit)
+    return ""
+
+
+def renamed_ok(a, b, on):
+    """Le nouveau a tout repris ; l'ancien est retiré, ses données gardées ; aucun travail en suspens."""
+    return (a not in P.installed_ids() and b in P.installed_ids() and P.read_conf(b) == {"CANAL": "7"} and kept_data(b) == "mes motifs"
+            and kept_data(a) == "mes motifs" and not os.path.exists(os.path.join(P.UNIT_DIR, P.unit_name(a)))
+            and (P.unit_name(b) in ON) == on and (CMDS[-1] == ("start", P.unit_name(b))) == on
+            and not [n for n in os.listdir(P.ROOT) if n.startswith((".reprise-", ".new-"))])
+
+
 _run, _data, P.DATA = P.run, P.DATA, os.path.join(TMP, "var-lib")
-P.run = lambda *c, **k: CMDS.append(c[1:]) or ("enabled" if "is-enabled" in c and ON[0] else "")
+P.run = fake_run
 try:
     for on in (True, False):
         a, b = renamed("Auteur", on)
-        P.rename()
-        started = ("start", P.unit_name(b)) in CMDS and ("enable", P.unit_name(b)) in CMDS
-        check(P.installed_ids().count(a) == 0 and b in P.installed_ids() and P.read_conf(b) == {"CANAL": "7"} and kept_data(b) == "mes motifs"
-              and started == on and not os.path.exists(P.conf_path(a)) and not os.path.exists(os.path.join(P.UNIT_DIR, P.unit_name(a))),
-              f"plugin renommé, {'en marche' if on else 'arrêté'} : réglages, données et état repris, l'ancien retiré ({CMDS})")
+        done = P.rename()
+        check(done and renamed_ok(a, b, on), f"plugin renommé, {'en marche' if on else 'arrêté'} : réglages, données et état repris, l'ancien retiré, "
+              f"ses données gardées ({CMDS})")
         n = len(CMDS)
-        P.rename()
-        check(len(CMDS) == n,
-              "plugin renommé : plus rien à faire ensuite" + f" ({CMDS})")
+        check(not P.rename() and len(CMDS) == n, f"plugin renommé : plus rien à faire ensuite ({CMDS})")
+    P._uninstall(b)
+    check(kept_data(a) is None and kept_data(b) is None and not os.path.exists(P.conf_path(a)),
+          "plugin renommé, désinstallé : les données laissées par l'ancien partent aussi")
     a, b = renamed("Un autre", True)
     P.rename()
     check(a in P.installed_ids() and b not in P.installed_ids() and kept_data(a) == "mes motifs" and not CMDS,
-              "plugin d'un autre auteur sous l'ancien nom : gardé tel quel" + f" ({CMDS})")
-    # coupure de courant avant le retrait de l'ancien : repris au démarrage suivant
-    a, b = renamed("Auteur", True)
-    _un, P._uninstall = P._uninstall, lambda pid: 1 / 0
-    try:
+          f"plugin d'un autre auteur sous l'ancien nom : gardé tel quel ({CMDS})")
+    # courant coupé à chaque étape (l'exception traverse tout, comme un arrêt) : repris au démarrage suivant, toujours en marche
+    for step in range(1, 40):
+        a, b = renamed("Auteur", True)
+        left = [step]
+
+        def cut(*c, **k):
+            left[0] -= 1
+            if left[0] == 0:
+                raise KeyboardInterrupt
+            return fake_run(*c, **k)
+        P.run = cut
+        try:
+            P.rename()
+            break                           # plus d'étape à couper
+        except KeyboardInterrupt:
+            pass
+        P.run = fake_run
         P.rename()
-    except ZeroDivisionError:
-        pass
-    P._uninstall = _un
-    P.rename()
-    check(a not in P.installed_ids() and b in P.installed_ids() and kept_data(b) == "mes motifs" and P.read_conf(b) == {"CANAL": "7"},
-              "plugin renommé, travail coupé : repris, rien de perdu" + f" ({CMDS})")
+        if not renamed_ok(a, b, True):
+            check(False, f"plugin renommé, courant coupé à la commande {step} : {CMDS}")
+    P.run = fake_run
+    check(8 < step < 39 and renamed_ok(a, b, True), f"plugin renommé, courant coupé à chacune des {step - 1} commandes : repris, rien de perdu")
+    # carte pleine, à chaque endroit qui écrit : l'ancien repart, rien ne reste du nouveau
+    for name, where in (("write_atomic", P), ("write_conf", P), ("write_unit", P), ("copytree", P.shutil)):
+        for nth in (1, 2):
+            a, b = renamed("Auteur", True)
+            real, left = getattr(where, name), [nth]
+
+            def full(*x, **k):
+                left[0] -= 1
+                if left[0] == 0:
+                    raise OSError(28, "No space left on device")
+                return real(*x, **k)
+            setattr(where, name, full)
+            try:
+                P.rename()
+            finally:
+                setattr(where, name, real)
+            if left[0] > 0:
+                continue                    # appelé une seule fois
+            stopped = [i for i, c in enumerate(CMDS) if c[0] == "stop"]
+            again = [i for i, c in enumerate(CMDS) if c == ("start", P.unit_name(a))]
+            clean = not [n for n in os.listdir(os.path.join(P.DATA, "private")) if b in n] and not os.path.exists(P.conf_path(b)) \
+                and not [n for n in os.listdir(P.ROOT) if n.startswith((".reprise-", ".new-"))]
+            check(a in P.installed_ids() and b not in P.installed_ids() and kept_data(a) == "mes motifs" and clean and P.unit_name(a) in ON
+                  and (not stopped or again and again[-1] > stopped[-1]), f"plugin renommé, carte pleine ({name}, {nth}) : l'ancien repart ({CMDS})")
+            P.rename()
+            check(renamed_ok(a, b, True), f"plugin renommé, carte pleine ({name}, {nth}) puis place faite : repris ({CMDS})")
+    # mise à jour en cours : rien avant la fin
+    a, b = renamed("Auteur", True)
+    seen, _sleep = [], P.time.sleep
+    P.time.sleep = lambda s: seen.append(a in P.installed_ids() and not CMDS)
+    try:
+        P.rename_later(lambda: len(seen) < 3)
+    finally:
+        P.time.sleep = _sleep
+    check(seen == [True] * 3 and b in P.installed_ids() and a not in P.installed_ids(),
+          f"plugin renommé : attend la fin de la mise à jour ({seen})")
 finally:
     P.run, P.DATA = _run, _data
 

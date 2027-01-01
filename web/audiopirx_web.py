@@ -1547,10 +1547,6 @@ def main():
         print("Accès :", e, flush=True)
     threading.stack_size(4 << 20)
     try:
-        plugins.rename()                    # plugins qui ont changé d'identifiant
-    except Exception as e:
-        print("Plugins renommés :", e, flush=True)
-    try:
         plugins.refresh_units()
     except Exception as e:                  # la page doit démarrer même si un plugin est abîmé
         print("Plugins :", e, flush=True)
@@ -1571,6 +1567,8 @@ def main():
         ThreadingHTTPServer.daemon_threads = True
         srv = ThreadingHTTPServer((os.environ.get("AUDIOPIRX_WEB_BIND", "0.0.0.0"), PORT), H)
     threading.Thread(target=watchdog, args=(SOCK,), daemon=True).start()
+    # Plugins qui ont changé d'identifiant : page ouverte, mise à jour finie (elle peut encore être annulée)
+    threading.Thread(target=plugins.rename_later, args=(lambda: update.job().get("state") == "running",), daemon=True).start()
     try:
         srv.serve_forever()
     finally:
