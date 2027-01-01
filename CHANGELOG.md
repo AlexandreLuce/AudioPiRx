@@ -11,6 +11,13 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Surface de contrôle MIDI 2.12.0** : le contrôleur branché sur un PC ou un Mac se joue aussi depuis Firefox. La page s'ouvre alors par le
   nom du Pi, car Firefox refuse le MIDI à une adresse IP, et elle dit quoi accepter.
 
+### Corrections
+
+- **Carte USB en plus du DAC principal** : avec un tampon très court, elle sautait de temps en temps 1 ms de son, sans « manque » affiché,
+  puis les rattrapages s'emballaient. Le moteur lui garde maintenant au moins 6 ms de réserve ; avec un tampon plus court que cela, elle
+  joue quelques millisecondes après le DAC principal. Moteur audio à mettre à jour.
+- **Fréquence de sortie** : passer de 96 à 48 kHz ne réduit plus le tampon sous 384 / 128, le minimum conseillé.
+
 ## 0.4.3 — 2027-01-01
 
 ### Nouveautés

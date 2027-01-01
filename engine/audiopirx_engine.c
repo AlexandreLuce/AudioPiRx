@@ -1020,8 +1020,13 @@ static void to_dac(const int32_t *in, void *out, long samples, snd_pcm_format_t 
  * plus) reçoit les voies de la matrice qui suivent celles du DAC principal. Elle a son propre quartz : sa réserve est
  * tenue au niveau de celle du DAC principal (latences alignées) en glissant de loin en loin d'une trame (glide.h, qui
  * demande GL_POST trames d'avance : 0,35 ms, comptées dans la réserve). Écritures non bloquantes : une carte absente,
- * débranchée ou en difficulté ne coupe jamais le son des autres ; elle est rouverte toutes les 5 s. */
+ * débranchée ou en difficulté ne coupe jamais le son des autres ; elle est rouverte toutes les 5 s.
+ *
+ * Carte USB : au moins XO_USB_MS de réserve, quitte à jouer un peu après le DAC principal. Avec 3 ms (tampon de 192 / 64
+ * à 48 kHz, PCM2704, Pi 3), le pilote sautait des paquets de 1 ms sans signaler de manque, et chaque trou demandait
+ * ensuite 48 rattrapages ; aucun avec 6,3 ms. */
 #define XO_MAX 3
+#define XO_USB_MS 6
 
 typedef struct {
     char dev[128];
@@ -1093,10 +1098,24 @@ static void xo_prime(xout_t *x)
     memset(x->in, 0, (size_t)(GL_PRE + GL_POST) * x->ch * sizeof(int32_t));
 }
 
+/* La carte ouverte est-elle en USB ? (/proc/asound/cardN/usbid n'existe que pour elles) */
+static int xo_usb(snd_pcm_t *p)
+{
+    snd_pcm_info_t *info;
+    char path[64];
+    int card;
+    snd_pcm_info_alloca(&info);
+    if (snd_pcm_type(p) != SND_PCM_TYPE_HW || snd_pcm_info(p, info) < 0 || (card = snd_pcm_info_get_card(info)) < 0)
+        return 0;
+    snprintf(path, sizeof path, "/proc/asound/card%d/usbid", card);
+    return access(path, F_OK) == 0;
+}
+
 static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_uframes_t main_buf, int64_t t)
 {
     static const snd_pcm_format_t fmts[] = { SND_PCM_FORMAT_S32_LE, SND_PCM_FORMAT_S24_LE, SND_PCM_FORMAT_S16_LE };
     char why[160];
+    long low = 0;                                /* réserve minimale de cette carte */
     x->retry_at = t + 5000;
     x->per = period;
     x->buf = 2 * main_buf + 4 * period;
@@ -1116,8 +1135,13 @@ static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_
         }
         x->tmp = x->in + (GL_PRE + GL_POST) * x->ch;
     }
-    if (snd_pcm_open(&x->pcm, x->dev, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0) {
+    if (snd_pcm_open(&x->pcm, x->dev, SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0)
         x->pcm = NULL;
+    else if (xo_usb(x->pcm))
+        low = (long)rate * XO_USB_MS / 1000;
+    if (x->buf < (snd_pcm_uframes_t)low + 4 * period)
+        x->buf = (snd_pcm_uframes_t)low + 4 * period;
+    if (!x->pcm) {
         snprintf(why, sizeof why, "introuvable (carte branchée ?)");
     } else if (set_hw(x->pcm, SND_PCM_STREAM_PLAYBACK, rate, x->ch, fmts, 3, &x->fmt, &x->per, &x->buf, why, sizeof why) < 0) {
         xo_close(x);
@@ -1125,15 +1149,18 @@ static void xo_open(xout_t *x, unsigned rate, snd_pcm_uframes_t period, snd_pcm_
         snprintf(why, sizeof why, "période %lu refusée (proposé : %lu)", (unsigned long)period, (unsigned long)x->per);
         xo_close(x);
     } else {
-        x->target = (long)main_buf - (long)period / 2 - GL_POST;
+        const long level = (long)main_buf - (long)period / 2 - GL_POST;
+        x->target = level > low ? level : low;
         if (x->target > (long)x->buf - 2 * (long)period)
             x->target = (long)x->buf - 2 * (long)period;
         if (x->target < 2 * (long)period)
             x->target = 2 * (long)period;
         xo_prime(x);
         x->why[0] = 0;
-        logmsg("Carte supplémentaire %s : voies %u à %u de la matrice, %s, réserve %.1f ms (alignée sur le DAC principal)",
-               x->dev, x->off + 1, x->off + x->ch, snd_pcm_format_name(x->fmt), 1000.0 * x->target / rate);
+        logmsg("Carte supplémentaire %s : voies %u à %u de la matrice, %s, réserve %.1f ms (%s)", x->dev, x->off + 1,
+               x->off + x->ch, snd_pcm_format_name(x->fmt), 1000.0 * x->target / rate,
+               low > level ? "minimum d'une carte USB, un peu après le DAC principal"
+                           : "alignée sur le DAC principal");
         return;
     }
     if (strcmp(why, x->why)) {                   /* une fois par motif, pas toutes les 5 s */

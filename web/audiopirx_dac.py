@@ -373,16 +373,18 @@ def rate_state(conf):
 
 
 def plan_rate(conf, hz):
-    """Clés pour jouer à cette fréquence ; tampon et période gardent leur durée. ValueError si une carte ne la joue pas."""
+    """Clés pour jouer à cette fréquence ; tampon et période gardent leur durée, sans descendre sous 384 et 128 à 48 kHz
+    (en dessous, un Pi 3 ne tient pas sous charge). ValueError si une carte ne la joue pas."""
     if isinstance(hz, bool) or hz not in RATES:
         raise ValueError("fréquence au choix : " + ", ".join(rate_txt(r) for r in RATES))
     why = rate_refusal(conf, hz)
     if why:
         raise ValueError(why)
     keys, a, b = {"RX_RATE": str(hz)}, _tier(current_rate(conf)), _tier(hz)
-    for k, low in (("RX_BUFSIZE", 64), ("RX_PERIOD", 32)):
+    for k, low in (("RX_BUFSIZE", 384), ("RX_PERIOD", 128)):
         if a != b and (conf.get(k) or "").isdigit():
-            keys[k] = str(max(low, int(conf[k]) * b // a))
+            n = int(conf[k]) * b // a
+            keys[k] = str(max(low * b, n) if b < a else n)    # en montant : la durée choisie, même courte
     return keys
 
 

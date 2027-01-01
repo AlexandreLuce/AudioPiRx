@@ -292,6 +292,11 @@ k = w.dac.plan_rate(digi, 96000)
 check(k == {"RX_RATE": "96000", "RX_BUFSIZE": "2048", "RX_PERIOD": "512"}, f"96 kHz : tampon et période doublés, même durée ({k})")
 check(w.dac.plan_rate({**digi, **k}, 44100) == {"RX_RATE": "44100", "RX_BUFSIZE": "1024", "RX_PERIOD": "256"}
       and w.dac.plan_rate(digi, 44100) == {"RX_RATE": "44100"}, "retour à 44,1 kHz : tampon d'avant")
+low = {**digi, "RX_RATE": "96000", "RX_BUFSIZE": "384", "RX_PERIOD": "128"}
+check(w.dac.plan_rate(low, 48000) == {"RX_RATE": "48000", "RX_BUFSIZE": "384", "RX_PERIOD": "128"},
+      "de 96 kHz en tampon court à 48 kHz : pas moins de 384 et 128")
+check(w.dac.plan_rate({**digi, "RX_BUFSIZE": "192", "RX_PERIOD": "64"}, 96000) == {"RX_RATE": "96000", "RX_BUFSIZE": "384", "RX_PERIOD": "128"},
+      "de 48 à 96 kHz : tampon court choisi à la main gardé, même durée")
 check(all(refused(w.dac.plan_rate, digi, x) for x in (22050, 0, "96000", None, True, 96000.5)), "fréquence hors liste refusée")
 check("ne joue pas à 96 kHz" in refused(w.dac.plan_rate, usb, 96000), "carte USB à 48 kHz au plus : 96 kHz refusé")
 x = refused(w.dac.plan_rate, {**digi, "DAC_EXTRA": "hw:CARD=DAC,DEV=0:2"}, 96000)
