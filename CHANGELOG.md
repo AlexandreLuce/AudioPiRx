@@ -6,6 +6,11 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+### Nouveautés
+
+- **Surface de contrôle MIDI 2.12.0** : le contrôleur branché sur un PC ou un Mac se joue aussi depuis Firefox. La page s'ouvre alors par le
+  nom du Pi, car Firefox refuse le MIDI à une adresse IP, et elle dit quoi accepter.
+
 ## 0.4.3 — 2027-01-01
 
 ### Nouveautés
