@@ -1,0 +1,11 @@
+/* ---------- Chaîne audio (onglet Sortie) */
+.flow{display:flex;align-items:center;margin:0 0 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow-x:auto}
+.fnode{--z:var(--muted);display:flex;align-items:center;gap:10px;flex:none;padding:8px 12px 8px 8px;border-radius:12px;border:1px solid var(--line);background:var(--in);cursor:pointer;text-align:left;transition:.2s}
+.fnode:hover{border-color:var(--z);box-shadow:0 0 16px color-mix(in srgb,var(--z) 28%,transparent)}
+.fnode b{display:block;font-size:13px;line-height:1.25}
+.fnode small{display:block;font:500 11px/1.35 var(--mono);color:var(--muted);white-space:nowrap}
+.fnode .dot{margin-left:6px}
+.fnode.off{opacity:.55}.fnode.off b{color:var(--muted)}
+.farrow{position:relative;flex:1 0 18px;min-width:18px;height:2px;margin:0 6px;background:rgba(255,255,255,.2)}
+.farrow::after{content:"";position:absolute;right:-2px;top:-5px;border:6px solid transparent;border-left:8px solid rgba(255,255,255,.35);border-right:0}
+

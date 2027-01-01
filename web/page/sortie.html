@@ -1,0 +1,84 @@
+  <section class="tab" id="tab-sortie" role="tabpanel" aria-labelledby="nav-sortie" hidden>
+    <nav class="flow" id="flow" aria-label="Chaîne audio : cliquer pour aller aux réglages"></nav>
+
+    <section class="zone" id="zDac" style="--z:var(--zdac)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="7" cy="12" r="2"/><circle cx="17" cy="12" r="2"/><path d="M11 10h2M11 14h2"/></svg></span>
+        <div class="ztit"><h2>Carte <em>son</em></h2></div>
+        <span class="b bmut" id="dacB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="dacKv"></table>
+        <div class="upbox" id="dacNote" hidden></div>
+        <div class="dacsplit" id="dacSplit" hidden>
+          <span class="hint">Sorties en service</span>
+          <div class="seg" id="dacSplitSeg" role="group" aria-label="Sorties en service"></div>
+          <span class="hint" id="dacSplitSt"></span>
+        </div>
+        <div class="dacsplit" id="dacRate" hidden>
+          <span class="hint">Fréquence de sortie</span>
+          <div class="seg" id="dacRateSeg" role="group" aria-label="Fréquence de sortie"></div>
+          <span class="hint" id="dacRateSt" role="status"></span>
+        </div>
+        <div class="upbox new" id="dacReboot" hidden>L'overlay de la carte a changé : il sera chargé au prochain démarrage. <button class="btn sm primary" type="button" data-power="reboot">Redémarrer le Pi</button></div>
+        <div class="upbox new" id="dacI2s" hidden></div>
+        <div class="zsec">Choisir la carte</div>
+        <div class="acform">
+          <select id="dacProf" aria-label="Carte son"></select>
+          <select id="dacCard" aria-label="Carte détectée"></select>
+          <select id="dacCh" aria-label="Voies"></select>
+        </div>
+        <p class="hint" id="dacPH"></p>
+        <div class="actions"><button class="btn primary" type="button" id="dacGo">Utiliser cette carte</button></div>
+        <div class="zsec">Cartes détectées</div>
+        <div id="dacCards"></div>
+        <div class="actions"><button class="btn sm" type="button" id="dacScan">Rechercher une carte I2S sur le connecteur</button></div>
+        <div class="zsec">Jouer aussi sur d'autres cartes</div>
+        <div id="dacX"></div>
+        <div class="acform" id="dacXAdd" hidden>
+          <select id="dacXCard" aria-label="Carte supplémentaire"></select>
+          <select id="dacXCh" aria-label="Voies de la carte supplémentaire"></select>
+          <button class="btn primary" type="button" id="dacXGo">Ajouter</button>
+        </div>
+        <p class="hint" id="dacXHint"></p>
+        <details class="help"><summary class="ic" title="Cartes son" aria-label="Cartes son"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Une carte <b>USB</b>, la <b>sortie HDMI</b> ou la <b>prise casque</b> sont prises tout de suite (moteur relancé, son coupé deux secondes). Une carte <b>I2S</b> (posée sur le connecteur du Pi) a besoin de son overlay, chargé au démarrage : la page l'écrit dans <code>config.txt</code> et propose de redémarrer. Une carte <b>S/PDIF</b> (HiFiBerry Digi, JustBoom Digi, Allo DigiOne) envoie le son en numérique, sans perte, par câble optique ou coaxial ; pour Gauche, Droite et Sub par un seul câble optique, choisissez la sortie AC-3 dans <code>/etc/default/audiopirx</code> (<code>RX_OUTPUT=ac3</code>) puis relancez <code>install.sh</code>. Sur les petites cartes USB à puce Texas Instruments PCM2704 / PCM2706, la sortie optique recopie la sortie analogique : même son (16 bits, 48 kHz au plus), sur l'une ou l'autre, ou les deux à la fois.</p><p class="hint"><b>Plusieurs cartes en même temps</b> : chaque carte supplémentaire reçoit les voies de la matrice qui suivent celles du DAC (8 voies en tout, 3 cartes supplémentaires au plus) ; branchez-y une zone, un caisson, une autre pièce. Le DAC donne l'horloge : celle des autres cartes est rattrapée en douceur (une trame de plus ou de moins, répartie sur 5 ms) et leur retard est aligné sur celui du DAC ; affinez si besoin avec le retard de chaque voie de la matrice. Une seule carte I2S en tout (le Pi n'a qu'un bus I2S). Une carte supplémentaire absente ou débranchée ne coupe jamais le son des autres ; elle reprend seule dès qu'elle revient.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zZones" style="--z:var(--acc)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>
+        <div class="ztit"><h2>Zones <em>activées</em></h2></div>
+        <span class="b bmut" id="zZB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Nombre de zones</div>
+        <div class="zcount" id="zCount" role="radiogroup" aria-label="Nombre de zones activées"></div>
+        <div class="zsec">Sources et voies de chaque zone</div>
+        <div class="zlist" id="zList"></div>
+        <details class="help"><summary class="ic" title="Zones" aria-label="Zones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Activez autant de zones que de sources à jouer en même temps, puis reliez chaque zone à ses voies dans la matrice ci-dessous (ou choisissez un modèle « zones stéréo »). Les sources, niveaux et correcteurs de chaque zone se règlent dans la console. Une zone désactivée se tait et libère ses sources.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="zMx" style="--z:var(--zout)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></span>
+        <div class="ztit"><h2>Matrice de <em>sortie</em></h2></div>
+        <span class="b bmut" id="hwPill"></span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Modèles</div>
+        <div class="presets" id="presets"></div>
+        <div class="zsec dlhead"><span>Matrice</span><span class="lab">pente <span class="seg" id="slope"><button data-v="12">12 dB/oct</button><button data-v="24">24</button><button data-v="48">48</button></span></span></div>
+        <div class="tscroll"><table class="mx" id="mx"></table></div>
+        <div id="editor"></div>
+        <div class="zsec dlhead"><span>Réponse des voies</span><span class="b bmut">Linkwitz-Riley</span></div>
+        <canvas id="cv" width="1100" height="240"></canvas>
+        <p class="hint" id="legend"></p>
+        <details class="help"><summary class="ic" title="Matrice et modèles" aria-label="Matrice et modèles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Un modèle remplit la matrice ; tout se règle ensuite voie par voie. Les modèles proposés dépendent des voies de la sortie (RX_CHANNELS, RX_OUTPUT dans /etc/default/audiopirx). Un rond allumé relie une entrée (G, D ou G+D d'une zone) à une voie du DAC ; cliquez de nouveau pour couper la voie. Cliquez sur une voie pour régler sa bande, son gain, son retard et sa polarité. Deux voies voisines d'une même entrée partagent leur coupure : la changer sur l'une la change sur l'autre.</p></details>
+      </div>
+    </section>
+  </section>

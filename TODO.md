@@ -221,6 +221,17 @@ manque). Reste : compensation de la latence interne
 des cartes USB (1 à 2 ms) mesurée plutôt que réglée à la main, pré-écoute sur une carte supplémentaire (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
 se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 
+**Page découpée en morceaux, santé, connexion et Wi-Fi (01/01/2027), pas encore publié.** La page est faite comme celle d'AudioPiTx :
+`web/page/index.html` est le plan, `web/audiopirx_page.py` rassemble les morceaux, `install.sh` écrit la page entière. Mêmes noms de
+morceaux qu'AudioPiTx quand le contenu est le même ; façades des instruments : `NOM-panneau.css` et `.js`, identiques à leur source.
+- [ ] point d'accès de secours à essayer sur un vrai Pi (vérifié par `tests/test_wifi.py` seulement) : remis à plus tard par
+  l'utilisateur ; il faut un accès SSH au .85 et débrancher son câble Ethernet ;
+- [ ] AP-Plugins : ses essais `test_synth`, `test_tb303` et `test_tr808` reconnaissent AudioPiTx à la présence de `web/page`, ce qui n'est
+  plus vrai ; puis contrat à relever et essais à relancer ;
+- [ ] branche `plugin/synchro` : à fusionner après ce découpage, par la session qui la tient ;
+- [ ] carte de la sirène d'AudioPiTx (courbe à glisser, réglages repliés, ses commits f936c72 et 7ad4277) à reprendre :
+  accord de l'utilisateur le 01/01/2027, après la fusion de ce découpage dans `plugin/synchro`.
+
 **Carte USB en plus : pertes de 1 ms, corrigé dans `main` le 01/01/2027 (426e393), pas encore publié.** Pi .85, Pi 3 B, carte I2S
 WM8804 en principale et PCM2704 en USB, 48 kHz : avec un tampon de 192 / 64, la carte USB n'avait que 3 ms de réserve et perdait des
 paquets de 1 ms, sans manque compté ; chaque perte demandait ensuite environ 48 rattrapages. En une minute sous la même charge : 3 pertes

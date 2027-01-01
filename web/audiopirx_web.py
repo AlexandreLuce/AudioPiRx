@@ -35,6 +35,8 @@ import audiopirx_auth as auth                    # noqa: E402
 import audiopirx_dac as dac                      # noqa: E402
 import audiopirx_hardware as hardware            # noqa: E402
 import audiopirx_diag as diag                    # noqa: E402
+import audiopirx_health as health                # noqa: E402
+import audiopirx_page as web_page                # noqa: E402
 
 VERSION = "0.4.3"
 RELEASE = "0.4.3"                                # version du projet (étiquette GitHub), dans release.json
@@ -256,6 +258,11 @@ SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancesto
 
 
 # ---------------------------------------------------------------- Fichiers
+
+def page_html():
+    """La page : rassemblée par install.sh ; sinon (lancée depuis le dépôt) à partir des morceaux de web/page."""
+    return read_file(os.path.join(HERE, "index.html")) or web_page.build()
+
 
 def read_file(path):
     try:
@@ -640,13 +647,16 @@ def status():
         sources.append({"id": sid, "label": label, "enabled": conf.get(flag) == "1",
                         "installed": os.path.exists(cmd),
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
-    return {"version": VERSION, "release": RELEASE, "update": update_hint(),
-            "name": conf.get("RX_NAME", "AudioPiRx"), "host": socket.gethostname(), "model": pi_model(),
-            "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
-            "sendspin": {sid: read_json(sendspin_status(sid), max_age=5) for sid in SENDSPINS},
-            "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
-            "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
-            "output": conf.get("RX_OUTPUT", "i2s"), **out_channels(conf)}
+    out = {"version": VERSION, "release": RELEASE, "update": update_hint(),
+           "name": conf.get("RX_NAME", "AudioPiRx"), "host": socket.gethostname(), "model": pi_model(),
+           "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
+           "sendspin": {sid: read_json(sendspin_status(sid), max_age=5) for sid in SENDSPINS},
+           "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
+           "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
+           "output": conf.get("RX_OUTPUT", "i2s"), **out_channels(conf)}
+    out["health"] = health.HEALTH.report(out)
+    out["network"] = health.NET.info()
+    return out
 
 
 def out_channels(conf):
@@ -1016,7 +1026,7 @@ class H(BaseHTTPRequestHandler):
         query = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
         try:
             if path in ("/", "/index.html"):
-                return self.send(200, read_file(os.path.join(HERE, "index.html")).encode(), "text/html")
+                return self.send(200, page_html().encode(), "text/html")
             if path == "/api/status":
                 return self.send(200, status())
             if path == "/api/dac":            # carte son : réglage, cartes présentes, cartes courantes
@@ -1356,7 +1366,7 @@ class H(BaseHTTPRequestHandler):
         return True
 
     def wifi_cmd(self, body):
-        """Wi-Fi : réseaux connus, connexion, pays, point d'accès de secours."""
+        """Wi-Fi : marche et arrêt, réseaux connus, connexion, pays, point d'accès de secours."""
         action = body.get("action")
         try:
             if not wifi.wifi_device():
@@ -1373,10 +1383,18 @@ class H(BaseHTTPRequestHandler):
                 wifi.set_country(body.get("country"))
                 return self.send(200, {"ok": True})
             if action == "ap":
-                c = wifi.clean_ap(body, wifi.read_conf())
-                wifi.write_conf(c)
-                wifi.request("reload")
+                wifi.save_ap(body)
                 return self.send(200, {"ok": True})
+            if action == "radio":                  # Wi-Fi allumé ou coupé (minutes : coupé pour un temps)
+                on = body.get("on")
+                if on not in (0, 1):
+                    return self.send(400, {"error": "on : 0 ou 1"})
+                try:
+                    minutes = int(body.get("minutes") or 0)
+                except (TypeError, ValueError, OverflowError):
+                    return self.send(400, {"error": "minutes : nombre entier attendu"})
+                wifi.set_radio(bool(on), minutes)
+                return self.send(202, {"ok": True})
             if action in ("ap_up", "ap_down", "retry"):
                 wifi.request(action)
                 return self.send(202, {"ok": True})

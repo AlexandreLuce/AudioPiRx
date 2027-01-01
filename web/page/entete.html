@@ -1,0 +1,13 @@
+<header>
+  <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#06231f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l2-6 4 13 3-10 2 3h4"/></svg></div>
+  <div class="brand"><h1>AudioPi<span>Rx</span></h1><small id="sub">connexion…</small></div>
+  <div class="pills" id="pills">
+    <span id="pZones" style="display:contents"></span>
+    <button class="pill" type="button" id="pDsp" data-go="t-mix"><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pHealth" data-go="t-statut" title="Santé" hidden><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pNet" data-go="t-systeme" title="Connexion du Pi" hidden><i class="dot"></i><span>…</span></button>
+    <button class="pill" type="button" id="pFmt" data-go="zMx" title="Sortie : matrice des voies du DAC"><span>…</span></button>
+    <button class="pill" type="button" id="pUpd" data-go="upCard" style="--z:var(--zup)" title="Mise à jour d'AudioPiRx" hidden><i class="dot ok"></i><span>Mise à jour</span></button>
+  </div>
+  <button class="pwr" id="pwrBtn" type="button" title="Éteindre ou redémarrer le Raspberry Pi" aria-label="Éteindre ou redémarrer le Raspberry Pi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button>
+</header>

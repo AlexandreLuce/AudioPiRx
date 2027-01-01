@@ -1,0 +1,30 @@
+  <section class="tab" id="tab-statut" role="tabpanel" aria-labelledby="nav-statut" hidden>
+    <h2 class="zt" style="--z:var(--acc)"><i></i>Zones<small id="stZ"></small></h2>
+    <div class="grid gz" id="stZones"></div>
+
+    <h2 class="zt" style="--z:var(--zsrc)"><i></i>Sources<small id="stS"></small></h2>
+    <div class="card" style="--z:var(--zsrc);margin-bottom:16px"><div id="srcList"></div>
+      <details class="help"><summary class="ic" title="Zones et sources" aria-label="Zones et sources"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Chaque zone joue ses sources sur ses voies du DAC (onglet Sortie &amp; zones). « Auto » : la dernière source qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la remplace. Les sources 2 et 3 d'une zone (console) se mélangent à la première. Le retard affiché est celui qu'ajoute AudioPiRx (réserve de la source, adaptée seule au réseau, et tampon du DAC).</p></details></div>
+
+    <h2 class="zt" style="--z:var(--zout)"><i></i>Sortie<small id="stO"></small></h2>
+    <div class="grid g21">
+      <div class="card"><h2>Voies du DAC</h2><div id="dacMeters"></div></div>
+      <div class="card"><h2>DAC</h2><table class="kv" id="rxInfo"></table></div>
+    </div>
+
+    <h2 class="zt" style="--z:var(--muted)"><i></i>Raspberry Pi<small id="stPi"></small></h2>
+    <div class="grid g3">
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>CPU du moteur audio</div>
+        <div class="v" id="mCpu">—</div><div class="d" id="mCpuD">—</div><div class="mbar"><i id="mCpuB"></i></div>
+      </div>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0Z"/></svg>Température</div>
+        <div class="v" id="mTemp">—</div><div class="d" id="mTempD">—</div><div class="mbar"><i id="mTempB"></i></div>
+      </div>
+      <div class="card metric">
+        <div class="k"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Allumé depuis</div>
+        <div class="v" id="mUp">—</div><div class="d" id="mUpD">—</div>
+      </div>
+    </div>
+  </section>

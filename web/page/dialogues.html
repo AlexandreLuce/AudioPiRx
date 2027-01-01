@@ -1,0 +1,36 @@
+<dialog id="plDlg">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 20h18L12 3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="plDlgT">Installer ce plugin ?</span></h3>
+  <div id="plDlgB"></div>
+  <div class="actions">
+    <button class="btn" type="button" id="plDlgNo">Annuler</button>
+    <button class="btn primary" type="button" id="plDlgOk">Installer</button>
+  </div>
+</dialog>
+<dialog id="dlg">
+  <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="dlgT">Raspberry Pi</span></h3>
+  <p>Le son de toutes les zones sera coupé.</p>
+  <p id="dlgP2">Après l'extinction, attendez que la LED verte du Pi ne clignote plus avant de débrancher l'alimentation. Pour le rallumer : rebrancher l'alimentation.</p>
+  <div class="actions">
+    <button class="btn" type="button" id="dlgNo">Annuler</button>
+    <button class="btn" type="button" id="dlgReboot">Redémarrer</button>
+    <button class="btn danger" type="button" id="dlgOff">Éteindre</button>
+  </div>
+</dialog>
+<div id="halt" hidden><div>
+  <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div>
+  <h2 id="haltT">Arrêt en cours…</h2>
+  <p id="haltP"></p>
+</div></div>
+<div id="gate" hidden><form id="gateF" autocomplete="on">
+  <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+  <h2 id="gateT">Mot de passe</h2>
+  <p id="gateP"></p>
+  <input type="text" name="username" value="audiopirx" autocomplete="username" hidden>
+  <input type="password" id="gatePw" aria-label="Mot de passe" placeholder="Mot de passe" maxlength="128" required>
+  <input type="password" id="gatePw2" aria-label="Confirmation du mot de passe" placeholder="Le même, une seconde fois" maxlength="128" autocomplete="new-password" hidden>
+  <p class="err" id="gateE" aria-live="polite"></p>
+  <div class="actions"><button class="btn primary" type="submit" id="gateGo">Entrer</button></div>
+  <button class="btn ghost sm" type="button" id="gateOpen" hidden>Laisser la page ouverte sans mot de passe</button>
+  <details class="help" id="gateHelp"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>Mot de passe oublié</summary><p class="hint">Sur le Pi (clavier et écran, ou SSH) : <code>sudo python3 /opt/audiopirx-web/audiopirx_auth.py --reset</code>, puis rechargez cette page : elle demande d'en choisir un nouveau. Le son, les réglages et les plugins ne changent pas.</p></details>
+</form></div>
+<div id="toasts" aria-live="polite"></div>

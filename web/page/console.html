@@ -1,0 +1,165 @@
+  <section class="tab" id="tab-mix" role="tabpanel" aria-labelledby="nav-mix" hidden>
+    <div class="mixbar" id="mixBar" role="group" aria-label="Zones affichées dans la console"><span>Zones affichées</span><span id="zSel" style="display:contents"></span>
+      <button class="btn" type="button" id="zAll" title="Afficher toutes les zones">Toutes</button>
+      <b id="limGr" hidden title="La sortie du DAC écrête : baisser le volume des zones ou les gains des voies"></b></div>
+    <!-- une carte par zone, créée par le script, avant les égaliseurs -->
+    <div class="card" id="peqCard" hidden>
+      <div class="chead"><h2>Égaliseur paramétrique<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="b bmut" id="peqSt"></span>
+          <div class="hpre" data-plug="peq" role="group" aria-label="Préréglages de l'égaliseur paramétrique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="peq"></span>
+          <button class="rst" type="button" data-rst="peq" title="Remise à zéro : quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées) (deux appuis : le premier arme, le second remet)" aria-label="Remise à zéro : quatre bandes et gain de sortie à 0 dB, sans kill ni bande hors service (fréquences, Q et formes gardées) (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="false" id="peqByp"><i></i>Bypass</button></div></div>
+      <svg id="peqSvg" viewBox="0 0 760 220" aria-label="Courbe de réponse de l'égaliseur paramétrique : glisser un point pour régler la fréquence (horizontalement) et le gain (verticalement) de sa bande">
+        <defs><linearGradient id="peqCg" gradientUnits="userSpaceOnUse" x1="34" x2="750" y1="0" y2="0"><stop offset="0" stop-color="#fbbf24"/><stop offset=".5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+          <linearGradient id="peqAg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="12" y2="198"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".22"/><stop offset=".5" stop-color="#2dd4bf" stop-opacity=".04"/><stop offset="1" stop-color="#2dd4bf" stop-opacity=".22"/></linearGradient></defs>
+        <g id="peqGrid"></g><g id="peqOne"></g><path id="peqArea"/><path id="peqCurve"/><g id="peqDots"></g></svg>
+      <div class="pbands" id="pbands"></div>
+    </div>
+    <div class="card" id="geqCard" hidden>
+      <div class="chead"><h2>Égaliseur 10 bandes<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="b bmut" id="geqSt"></span>
+          <div class="hpre" data-plug="eq10" role="group" aria-label="Préréglages de l'égaliseur 10 bandes" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="eq10"></span>
+          <button class="rst" type="button" data-rst="eq10" title="À plat : dix bandes à 0 dB (deux appuis : le premier arme, le second remet)" aria-label="À plat : dix bandes à 0 dB (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="false" id="geqByp"><i></i>Bypass</button></div></div>
+      <div class="gbands" id="gbands"></div>
+    </div>
+    <div class="card" id="fltCard" hidden>
+      <div class="chead"><h2>Filtre résonant<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="b bmut" id="fltSt"></span>
+          <div class="hpre" data-plug="filter" role="group" aria-label="Préréglages des deux filtres" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="filter"></span>
+          <button class="rst" type="button" data-rst="filter" title="Réglages par défaut : types, pentes, fréquences, résonances et gains des deux filtres, kills relâchés, bypass gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : types, pentes, fréquences, résonances et gains des deux filtres, kills relâchés, bypass gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button></div></div>
+      <svg id="fltSvg" viewBox="0 0 640 200" aria-label="Réponse des deux filtres : glisser un point pour régler la fréquence (horizontalement) et la résonance (verticalement) de son filtre">
+        <g id="fltGrid"></g><path id="fltArea"/><path class="fone" data-fc="1"/><path class="fone" data-fc="2"/><path id="fltCurve"/>
+        <g class="fdot" data-fd="1"><line/><circle r="11"/><text dominant-baseline="central" text-anchor="middle">1</text></g>
+        <g class="fdot" data-fd="2"><line/><circle r="11"/><text dominant-baseline="central" text-anchor="middle">2</text></g></svg>
+      <div class="fltu">
+        <section class="fu" data-fu="1" style="--fc:#f472b6">
+          <div class="fuh"><b class="fun">1</b>
+            <div class="shape" role="group" aria-label="Type du filtre 1"><button type="button" data-ftype="0" title="Passe-bas : garde les graves">Bas</button><button type="button" data-ftype="1" title="Passe-haut : garde les aigus">Haut</button><button type="button" data-ftype="2" title="Passe-bande : garde une bande autour de la fréquence">Bande</button></div>
+            <div class="shape" role="group" aria-label="Pente du filtre 1" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+            <button class="sw" type="button" role="switch" aria-checked="true" data-fbyp="1" title="Filtre 1 hors du son (réglages gardés)"><i></i>Bypass</button></div>
+          <div class="fuk"><div data-ke="flt_freq"></div><div data-ke="flt_res"></div><div data-ke="flt_gain"></div>
+            <button class="kill fkill" type="button" data-fkill="1" aria-pressed="false" title="Kill : retire la bande que le filtre 1 laisse passer (passe-bas : graves coupés, passe-haut : aigus coupés, passe-bande : bande coupée). Appui bref : enclenché jusqu'au prochain appui ; appui long : le temps de l'appui">Kill</button></div>
+        </section>
+        <section class="fu" data-fu="2" style="--fc:#22d3ee">
+          <div class="fuh"><b class="fun">2</b>
+            <div class="shape" role="group" aria-label="Type du filtre 2"><button type="button" data-ftype="0" title="Passe-bas : garde les graves">Bas</button><button type="button" data-ftype="1" title="Passe-haut : garde les aigus">Haut</button><button type="button" data-ftype="2" title="Passe-bande : garde une bande autour de la fréquence">Bande</button></div>
+            <div class="shape" role="group" aria-label="Pente du filtre 2" title="Pente au-delà de la coupure, par octave"><button type="button" data-fslope="0">12 dB</button><button type="button" data-fslope="1">24 dB</button></div>
+            <button class="sw" type="button" role="switch" aria-checked="true" data-fbyp="2" title="Filtre 2 hors du son (réglages gardés)"><i></i>Bypass</button></div>
+          <div class="fuk"><div data-ke="flt2_freq"></div><div data-ke="flt2_res"></div><div data-ke="flt2_gain"></div>
+            <button class="kill fkill" type="button" data-fkill="2" aria-pressed="false" title="Kill : retire la bande que le filtre 2 laisse passer (passe-bas : graves coupés, passe-haut : aigus coupés, passe-bande : bande coupée). Appui bref : enclenché jusqu'au prochain appui ; appui long : le temps de l'appui">Kill</button></div>
+        </section>
+      </div>
+    </div>
+    <div class="card" id="sirCard" hidden>
+      <div class="chead"><h2>Sirène dub<span class="sirlive" id="sirLive" hidden>SONNE</span></h2>
+        <div class="tools"><span class="b bmut" id="sirSt"></span>
+          <button class="mpkb" type="button" data-mpk="siren" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <div class="hpre" data-plug="siren" role="group" aria-label="Préréglages de la sirène" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="siren"></span>
+          <button class="rst" type="button" data-rst="siren" title="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz à ±5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : carré 600 Hz, modulation triangle 4 Hz à ±5 demi-tons, glissé −12, attaque 5 ms, relâchement 600 ms, tonalité 6 kHz, −18 dBFS (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button></div></div>
+      <div class="sirrow">
+        <div class="sirplay">
+          <button class="sirpad" type="button" id="sirPad" aria-pressed="false" title="Tenir pour faire sonner la sirène (clavier : Espace) ; relâcher : elle glisse et s'éteint">SIRÈNE</button>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="sirHold" title="Sirène maintenue jusqu'au prochain appui (10 min au plus)"><i></i>Maintenir</button></div>
+        <div class="sirk">
+          <div class="sirsel"><span>Oscillateur</span><div class="shape wav" role="group" aria-label="Forme de l'oscillateur"><button type="button" data-swave="0" title="Sinus" aria-label="Sinus"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6c2.5-6 5-6 7.5 0s5 6 7.5 0 5-6 7.5 0"/></svg></button><button type="button" data-swave="1" title="Triangle" aria-label="Triangle"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 6.5 2l5.5 7 5.5-7 5.5 7"/></svg></button><button type="button" data-swave="2" title="Carré" aria-label="Carré"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9V3h6v6h6V3h6v6h4"/></svg></button><button type="button" data-swave="3" title="Dent de scie" aria-label="Dent de scie"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 9 3v6l8-6v6l6-4.5"/></svg></button></div></div>
+          <div class="sirknobs"><div data-ke="sir_pitch"></div><div data-ke="sir_level"></div><div data-ke="sir_tone"></div></div>
+          <div class="sirsel"><span>Modulation</span><div class="shape wav" role="group" aria-label="Forme de la modulation"><button type="button" data-slfo="0" title="Modulation : Sinus" aria-label="Modulation : Sinus"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6c2.5-6 5-6 7.5 0s5 6 7.5 0 5-6 7.5 0"/></svg></button><button type="button" data-slfo="1" title="Modulation : Triangle" aria-label="Modulation : Triangle"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 6.5 2l5.5 7 5.5-7 5.5 7"/></svg></button><button type="button" data-slfo="2" title="Modulation : Carré (deux notes)" aria-label="Modulation : Carré (deux notes)"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9V3h6v6h6V3h6v6h4"/></svg></button><button type="button" data-slfo="3" title="Modulation : Rampe montante" aria-label="Modulation : Rampe montante"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9 9 3v6l8-6v6l6-4.5"/></svg></button><button type="button" data-slfo="4" title="Modulation : Rampe descendante" aria-label="Modulation : Rampe descendante"><svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 3l8 6V3l8 6V3l6 4.5"/></svg></button></div></div>
+          <div class="sirknobs"><div data-ke="sir_rate"></div><div data-ke="sir_depth"></div><div data-ke="sir_attack"></div><div data-ke="sir_release"></div><div data-ke="sir_sweep"></div></div></div>
+      </div>
+      <div class="chip" id="chip" hidden>
+        <div class="chiph"><h3>Sons 8 bits</h3>
+          <button class="sw go" type="button" role="switch" aria-checked="false" id="chipHold" title="Son choisi répété jusqu'au prochain appui (10 min au plus) ; un autre son prend sa place, le même l'arrête"><i></i>Maintenir</button>
+          <button class="btn sm" type="button" id="chipEdit" aria-expanded="false" aria-controls="chipSet" title="Régler le son choisi : onde, hauteur, motif, durée">Réglages du son</button></div>
+        <div class="chprow"><div class="chpads" id="chipPads" role="group" aria-label="Sons 8 bits mémorisés"></div><div data-ke="chp_level"></div></div>
+        <div class="chipset" id="chipSet" hidden>
+          <div class="sirsel"><span>Onde</span><div class="shape wav" id="chipWave" role="group" aria-label="Onde du son 8 bits"></div></div>
+          <div class="sirknobs"><div data-ke="chp_pitch"></div><div data-ke="chp_slide"></div></div>
+          <div class="sirsel"><span>Motif</span><div class="shape wav" id="chipSeq" role="group" aria-label="Motif du son 8 bits : suite de notes"></div></div>
+          <div class="sirknobs"><div data-ke="chp_rate"></div><div data-ke="chp_len"></div><div data-ke="chp_hold"></div></div>
+          <div class="chipact"><button class="btn sm" type="button" id="chipPlay" title="Jouer le son avec les réglages en cours">Jouer</button>
+            <button class="btn sm" type="button" id="chipSave" title="Ranger les réglages en cours dans le son choisi" disabled>Son enregistré</button></div></div>
+      </div>
+      <p id="sirWarn" hidden>Aucune zone n'a ses traitements allumés : la sirène ne s'entendra pas. Allumer « Traitements » dans une zone.</p>
+    </div>
+    <div class="card" id="synCard" hidden>
+      <div class="chead"><h2>Synthé analogique</h2>
+        <div class="tools"><span class="b bmut" id="synSt"></span>
+          <button class="mpkb" type="button" data-mpk="synth" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <div class="hpre" id="synPre" role="group" aria-label="Préréglages du synthé"></div>
+          <button class="rst" type="button" id="synRst" title="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut du synthé ; niveau et préréglages gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <a class="rst" id="synWeb" target="_blank" rel="noopener" title="Page du synthé : boutons du contrôleur" aria-label="Page du synthé : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="synBox"></div>
+    </div>
+    <div class="card" id="tbCard" hidden>
+      <div class="chead"><h2>Basse acid</h2>
+        <div class="tools"><span class="b bmut" id="tbSt"></span>
+          <button class="mpkb" type="button" data-mpk="acid" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <div class="hpre" id="tbPre" role="group" aria-label="Sons de la basse"></div>
+          <button class="rst" type="button" id="tbRst" title="Réglages par défaut de la basse ; volume, tempo, sons et motifs gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut de la basse ; volume, tempo, sons et motifs gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <a class="rst" id="tbWeb" target="_blank" rel="noopener" title="Page de la basse : boutons du contrôleur" aria-label="Page de la basse : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="tbBox"></div>
+    </div>
+    <div class="card" id="t8Card" hidden>
+      <div class="chead"><h2>Boîte à rythmes 808</h2>
+        <div class="tools"><span class="b bmut" id="t8St"></span>
+          <button class="mpkb" type="button" data-mpk="acid" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <a class="rst" id="t8Web" target="_blank" rel="noopener" title="Page de la boîte à rythmes : boutons du contrôleur" aria-label="Page de la boîte à rythmes : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="t8Box"></div>
+    </div>
+    <div class="card" id="smpCard" hidden>
+      <div class="chead"><h2>Sampler</h2>
+        <div class="tools"><span class="b bmut" id="smpSt"></span>
+          <button class="mpkb" type="button" data-mpk="sampler" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
+          <a class="rst" id="smpWeb" target="_blank" rel="noopener" title="Page du sampler : boutons du contrôleur" aria-label="Page du sampler : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
+      <div id="smpBox"></div>
+    </div>
+    <div class="card" id="dlyCard" hidden>
+      <div class="chead"><h2>Délai analogique<span class="byptag">BYPASS</span><span class="fxlive" id="dlyLive" title="Le bypass coupe l'envoi : les répétitions déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
+        <div class="tools"><span class="b bmut" id="dlySt"></span>
+          <div class="shape" role="group" aria-label="Type de délai" title="Bande : pleurage et saturation douce de la bande. BBD : puce à transfert de charges, répétitions plus sombres (d'autant plus que le temps est long), modulation façon chorus"><button type="button" data-dmode="0">Bande</button><button type="button" data-dmode="1">BBD</button></div>
+          <button class="btn" type="button" id="dlyTap" aria-pressed="false" title="Taper au rythme de la musique (deux fois ou plus) : le temps du délai suit">Tap</button>
+          <div class="hpre" data-plug="delay" role="group" aria-label="Préréglages du délai analogique" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="delay"></span>
+          <button class="rst" type="button" data-rst="delay" title="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation, bypass gardé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : bande, 350 ms, répétitions 35 %, mélange 30 %, tonalité, coupe-bas, saturation et modulation, bypass gardé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="dlyByp"><i></i>Bypass</button></div></div>
+      <svg id="dlySvg" viewBox="0 0 640 150" aria-label="Répétitions dans le temps : son direct puis répétitions, selon le mélange et les répétitions">
+        <g id="dlyGrid"></g><g id="dlyTaps"></g></svg>
+      <div class="fxk"><div data-ke="dly_mix"></div><div data-ke="dly_time"></div><div data-ke="dly_fb"></div><div data-ke="dly_tone"></div><div data-ke="dly_low"></div><div data-ke="dly_drive"></div><div data-ke="dly_mod"></div></div>
+      <div id="dlyInfo"></div>
+    </div>
+    <div class="card" id="fxCard" hidden>
+      <div class="chead"><h2>Écho et réverbération<span class="byptag">BYPASS</span><span class="fxlive" id="fxLive" title="Le bypass coupe les envois : les répétitions et la traîne déjà là s'éteignent d'elles-mêmes">TRAÎNE</span></h2>
+        <div class="tools"><span class="b bmut" id="fxSt"></span>
+          <div class="hpre" data-plug="echo" role="group" aria-label="Préréglages de l'écho et de la réverbération" title="Préréglages du plugin : petite pièce, grande salle, cathédrale, écho à bande, ping-pong"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" data-n="4">4</button><button type="button" data-n="5">5</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div>
+          <button class="rst" type="button" data-rst="echo" title="Réglages par défaut de l'écho et de la réverbération, bypass gardé (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut de l'écho et de la réverbération, bypass gardé (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="fxByp"><i></i>Bypass</button></div></div>
+      <svg id="fxSvg" viewBox="0 0 640 150" aria-label="Réponse dans le temps : son direct, échos et traîne de la réverbération">
+        <g id="fxGrid"></g><path id="fxRev"/><path id="fxRevHf"/><g id="fxTaps"></g></svg>
+      <div class="fxrow">
+        <div class="fxsec">
+          <div class="fxh"><h3>Écho</h3>
+            <div class="shape" role="group" aria-label="Routage de l'écho"><button type="button" data-eping="0">Stéréo</button><button type="button" data-eping="1">Ping-pong</button></div>
+            <button class="btn" type="button" id="fxTap" aria-pressed="false" title="Taper au rythme de la musique (deux fois ou plus) : le temps de l'écho suit">Tap</button></div>
+          <div class="fxk"><div data-ke="echo_level"></div><div data-ke="echo_time"></div><div data-ke="echo_fb"></div><div data-ke="echo_tone"></div></div>
+        </div>
+        <div class="fxsec rev">
+          <div class="fxh"><h3>Réverbération</h3></div>
+          <div class="fxk"><div data-ke="rev_level"></div><div data-ke="rev_size"></div><div data-ke="rev_time"></div><div data-ke="rev_damp"></div><div data-ke="rev_pre"></div></div>
+        </div>
+      </div>
+      <div class="preline"><span>Préréglage</span><span class="prename" data-pname="echo"></span></div>
+      <div id="fxInfo"></div>
+    </div>
+    <div class="card" id="mxrCard" hidden>
+      <div class="chead"><h2>Mixage<span class="byptag">BYPASS</span></h2>
+        <div class="tools"><span class="b bmut" id="mxrSt"></span>
+          <div class="hpre" data-plug="mixer" role="group" aria-label="Préréglages du mixage" title="Préréglages du plugin"><button type="button" data-n="1">1</button><button type="button" data-n="2">2</button><button type="button" data-n="3">3</button><button type="button" class="prerec" aria-pressed="false" title="Enregistrer : appuyer sur Rec, puis sur le numéro où ranger les réglages en cours (Rec de nouveau, ou Échap : annuler)"><i></i>Rec</button></div><span class="prename" data-pname="mixer"></span>
+          <button class="rst" type="button" data-rst="mixer" title="Réglages par défaut : faders et retours à 0 dB, seuls les instruments partent vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)" aria-label="Réglages par défaut : faders et retours à 0 dB, seuls les instruments partent vers l'écho et la réverbération ; bypass et routage gardés (deux appuis : le premier arme, le second remet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg></button>
+          <button class="sw" type="button" role="switch" aria-checked="true" id="mxrByp" title="En bypass, les effets se suivent comme sans mixage : filtre, instruments, délai, écho, réverbération"><i></i>Bypass</button></div></div>
+      <div class="mxrow">
+        <section aria-label="Voies et départs"><h4>VOIES ET DÉPARTS</h4><div class="mxg" id="mxrCh"></div></section>
+        <section aria-label="Retours des effets"><h4>RETOURS DES EFFETS</h4><div class="mxg" id="mxrRet"></div></section>
+      </div>
+      <p class="mxinfo"><span id="mxrInfo"></span><a href="#" id="mxrRoute" title="Départs avant ou après le fader, place du filtre, enchaînement des effets : dans les réglages du plugin">Changer le routage</a></p>
+    </div>
+  </section>

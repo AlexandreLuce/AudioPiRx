@@ -1,0 +1,150 @@
+  <section class="tab" id="tab-systeme" role="tabpanel" aria-labelledby="nav-systeme" hidden>
+    <div class="grid">
+      <div class="card pwrcard">
+        <h2>Moteur audio</h2>
+        <table class="kv" id="sSvc"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-svc="start">Démarrer</button>
+          <button class="btn" type="button" data-svc="stop">Arrêter</button>
+          <button class="btn" type="button" data-svc="restart">Redémarrer</button>
+        </div>
+        <details class="help"><summary class="ic" title="Rôle du moteur audio" aria-label="Rôle du moteur audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le moteur reçoit toutes les sources, les mélange dans les zones (niveaux, correcteurs), applique égaliseurs, filtre et effets, puis la matrice de sortie, et joue sur le DAC. L'arrêter coupe le son de toutes les zones ; les lecteurs (AirPlay, Snapcast, Sendspin…) restent en marche et reprennent seuls à son retour. Si le DAC disparaît (carte USB débranchée), le moteur redémarre seul et attend son retour.</p></details>
+      </div>
+      <div class="card pwrcard">
+        <h2>Raspberry Pi</h2>
+        <table class="kv" id="sHost"></table>
+        <div class="actions">
+          <button class="btn" type="button" data-power="reboot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>Redémarrer</button>
+          <button class="btn danger" type="button" data-power="poweroff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>Éteindre</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="--z:var(--zsv);margin-bottom:16px">
+      <div class="chead"><h2>Services</h2><span class="b bmut" id="sSvcB">—</span></div>
+      <div class="tscroll"><table class="svct" id="sSvcs"></table></div>
+      <details class="help"><summary class="ic" title="Services" aria-label="Services"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Chaque source a son service, mis en marche ou arrêté depuis l'onglet Statut ; les plugins ont les leurs (onglet Plugins). « Au démarrage » : lancé quand le Pi démarre.</p></details>
+    </div>
+
+    <section class="zone" id="wfCard" style="--z:var(--zwf)" hidden>
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.6a10 10 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r=".9" fill="currentColor"/></svg></span>
+        <div class="ztit"><h2><em>Wi-Fi</em></h2></div>
+        <span class="b bmut" id="wfB">—</span>
+        <button class="sw go" type="button" role="switch" aria-checked="true" id="wfEn" title="Allumer ou couper le Wi-Fi du Pi (seule connexion : coupé pour un temps, il revient seul)"><i></i><span>Marche</span></button>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Connexion</div>
+        <table class="kv" id="wfKv"></table>
+        <div class="upbox" id="wfJob" hidden></div>
+        <div class="ssec"><span>Réseaux connus</span><button class="btn sm" type="button" id="wfScanBtn">Rechercher les réseaux</button></div>
+        <div id="wfKnown"></div>
+        <div id="wfScan"></div>
+        <div class="zsec">Ajouter un réseau</div>
+        <form id="wfAdd" autocomplete="off">
+          <div class="fgrid">
+            <label>Nom du réseau (SSID)<input type="text" id="wfSsid" maxlength="32" required placeholder="Choisir dans la recherche ou saisir"></label>
+            <label>Mot de passe<span class="pwf"><input id="wfPsk" type="password" maxlength="64" placeholder="Vide : réseau ouvert" autocomplete="new-password"><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+          </div>
+          <label class="chk"><input type="checkbox" id="wfHidden"> Réseau masqué (n'apparaît pas dans la recherche)</label>
+          <div class="zact"><button class="btn sm" type="submit">Enregistrer</button><button class="btn primary" type="button" id="wfSaveGo">Enregistrer et se connecter</button></div>
+        </form>
+        <div class="zsec">Point d'accès de secours</div>
+        <form id="wfAp" autocomplete="off">
+          <div class="fgrid four">
+            <label>Secours<select name="enabled"><option value="1">Activé</option><option value="0">Désactivé</option></select></label>
+            <label>Nom du point d'accès<input type="text" name="ssid" maxlength="32" required></label>
+            <label>Mot de passe (8 caractères min.)<span class="pwf"><input name="password" type="password" minlength="8" maxlength="63" required><button type="button" class="pwshow" title="Afficher ou masquer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>
+            <label>Ouvert après<select name="delay" id="apDelay"></select></label>
+          </div>
+          <div class="zact"><span class="dirty">Modifications non enregistrées</span><button class="btn sm" type="reset">Annuler</button><button class="btn primary" type="submit" disabled>Appliquer</button></div>
+        </form>
+        <div class="upbox" id="wfApBox"></div>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn sm" type="button" id="apUp">Ouvrir le point d'accès maintenant</button>
+          <button class="btn sm" type="button" id="apRetry" hidden>Retenter les réseaux connus</button>
+          <button class="btn sm" type="button" id="apDown" hidden>Fermer le point d'accès</button></div>
+        <div class="zsec">Pays (réglementation radio)</div>
+        <div class="actions" style="margin-top:8px"><select id="wfCountry" aria-label="Pays" style="min-width:220px"></select><button class="btn sm" type="button" id="wfCountryBtn">Appliquer</button></div>
+        <details class="help"><summary class="ic" title="Point d'accès de secours" aria-label="Point d'accès de secours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint"><b>Point d'accès de secours</b> : si le Pi n'a plus aucun réseau (ni Ethernet, ni Wi-Fi) pendant le délai choisi, il ouvre son propre réseau Wi-Fi. Connectez-vous-y avec un téléphone ou un ordinateur : la page s'ouvre seule (sinon <code>http://10.42.0.1</code>), pour choisir un autre réseau. Tant qu'aucun appareil n'y est connecté, le Pi retente ses réseaux connus toutes les 5 minutes et referme le point d'accès dès que l'un d'eux répond. Notez son nom et son mot de passe. Se connecter à un autre réseau change l'adresse du Pi : la page sera alors à sa nouvelle adresse (ou <code>http://<span class="hn">audiopirx</span>.local</code>). Le son reçu en Wi-Fi arrive régulièrement : l'économie d'énergie de la carte est coupée sur tous les réseaux.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="acCard" style="--z:var(--zsv)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+        <div class="ztit"><h2>Accès à la <em>page</em></h2></div>
+        <span class="b bmut" id="acB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="acKv"></table>
+        <form id="acForm" autocomplete="on">
+          <input type="text" name="username" value="audiopirx" autocomplete="username" hidden>
+          <div class="acform">
+            <input type="password" id="acCur" placeholder="Mot de passe actuel" aria-label="Mot de passe actuel" autocomplete="current-password" maxlength="128">
+            <input type="password" id="acNew" placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" autocomplete="new-password" maxlength="128">
+            <input type="password" id="acNew2" placeholder="Le même, une seconde fois" aria-label="Confirmation" autocomplete="new-password" maxlength="128">
+          </div>
+          <p class="acerr" id="acE" aria-live="polite"></p>
+          <div class="actions">
+            <button class="btn primary" type="submit" id="acSet">Enregistrer le mot de passe</button>
+            <button class="btn sm" type="button" id="acOthers">Déconnecter les autres appareils</button>
+            <button class="btn sm" type="button" id="acOut">Se déconnecter</button>
+            <button class="btn danger sm" type="button" id="acOpen">Retirer le mot de passe</button>
+          </div>
+        </form>
+        <details class="help"><summary class="ic" title="Comment ça marche" aria-label="Comment ça marche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le mot de passe n'est jamais gardé en clair : le Pi n'en garde qu'une empreinte (scrypt), dans un fichier lisible par root seul. Une fois entré, cet appareil reste connecté 30 jours après sa dernière visite (cookie inaccessible aux scripts et jamais envoyé par un autre site) ; les pages des plugins en profitent aussi. Après 5 essais faux depuis un appareil, il faut attendre 30 s, puis deux fois plus à chaque nouvel essai faux. Changer le mot de passe déconnecte tous les autres appareils. Les scripts (Home Assistant…) peuvent toujours s'identifier en HTTP « Basic » avec ce mot de passe. Sans mot de passe, tout appareil du réseau local peut régler le son, installer des plugins et éteindre le Pi.</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="upCard" style="--z:var(--zup)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/><path d="M12 8v5l3 2"/></svg></span>
+        <div class="ztit"><h2><em>Mises à jour</em></h2></div>
+        <span class="b bmut" id="upB">—</span>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <table class="kv" id="upKv"></table>
+        <div class="upbox new" id="upNew" hidden></div>
+        <div class="upbox" id="upJob" hidden></div>
+        <div class="actions" style="margin-top:12px">
+          <button class="btn sm" type="button" id="upCheck">Vérifier maintenant</button>
+          <button class="btn primary" type="button" id="upInstall" hidden>Installer la mise à jour</button>
+          <button class="btn sm" type="button" id="upBack" hidden>Réinstaller la version précédente</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="upAuto"> Vérifier chaque jour s'il y a une nouvelle version</label>
+        <details class="help"><summary class="ic" title="Comment ça marche" aria-label="Comment ça marche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Une fois par jour au plus (et quand vous cliquez sur <b>Vérifier maintenant</b>), le Pi demande à GitHub la dernière version publiée d'AudioPiRx et compare ses composants (page web, moteur audio, VBAN, Sendspin, plugins fournis) à ceux installés : une version republiée sous le même numéro est vue aussi. Rien d'autre n'est envoyé que cette demande. Le dépôt étant privé, GitHub demande un jeton en lecture seule (droit « Contents », sur ce seul dépôt), à écrire sur le Pi dans <code>/etc/default/audiopirx-update</code> (<code>UPDATE_TOKEN="…"</code>, fichier lisible par root seul) : il n'est envoyé qu'à GitHub et n'apparaît jamais dans la page. <b>Installer la mise à jour</b> télécharge la version puis lance <code>install.sh</code> comme une mise à jour à la main : réglages gardés, son coupé une à deux minutes, page rechargée à la fin. La version précédente reste sur le Pi : <b>Réinstaller la version précédente</b> y revient (et garde à son tour celle qu'on quitte).</p></details>
+      </div>
+    </section>
+
+    <section class="zone" id="bkCard" style="--z:var(--zbk)">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+        <div class="ztit"><h2>Sauvegarde de la <em>configuration</em></h2></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Exporter</div>
+        <label class="chk"><input type="checkbox" id="bkSecrets"> Inclure les mots de passe (plugins, Wi-Fi)</label>
+        <div class="actions" style="margin-top:12px"><button class="btn primary" type="button" id="bkExport">Exporter la configuration</button></div>
+        <div class="zsec">Restaurer</div>
+        <div class="actions" style="margin-top:8px"><label class="btn sm" for="bkFile" style="margin:0">Choisir un fichier de sauvegarde…</label><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+        <div class="upbox" id="bkSum" hidden></div>
+        <ul class="bkrep" id="bkRep" hidden></ul>
+        <div class="zsec">Réglages d'usine</div>
+        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="bkFactory">Revenir aux réglages d'usine…</button></div>
+        <div class="zsec">Diagnostic</div>
+        <div class="actions" style="margin-top:8px"><button class="btn sm" type="button" id="dgGet" title="Un fichier texte à joindre à une demande d'aide : versions, Raspberry Pi, réglages, cartes son, services, journaux d'AudioPiRx et relevé du moteur. Mots de passe, jetons, noms de réseau Wi-Fi, adresses IP et MAC en sont retirés.">Télécharger le diagnostic</button></div>
+        <details class="help"><summary class="ic" title="Contenu de la sauvegarde" aria-label="Contenu de la sauvegarde"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg></summary><p class="hint">Le fichier contient les sources en marche, les zones et le mixage (sources, niveaux, correcteurs, volumes), la matrice de sortie, les égaliseurs, le filtre et les effets, le Wi-Fi (point d'accès de secours, pays, réseaux connus) et les plugins installés avec leurs réglages. Sans l'option, les mots de passe n'y sont pas : à la restauration, ceux déjà présents sur le Pi sont gardés. Le nom du Pi, sa carte son (DAC, voies), son identité Sendspin et le jeton des mises à jour ne sont pas exportés. Les plugins absents sont installés depuis ceux fournis avec AudioPiRx. Gardez un fichier avec mots de passe en lieu sûr.</p></details>
+      </div>
+    </section>
+
+    <div class="grid g12">
+      <div class="card"><h2>DAC · valeurs réelles d'ALSA</h2><pre id="sDac">—</pre></div>
+      <div class="card"><h2>Moteur audio en cours</h2><table class="kv" id="sEng"></table></div>
+    </div>
+    <div class="card"><h2>Journal du moteur audio et des sources</h2><pre class="log" id="sLog">—</pre></div>
+  </section>
