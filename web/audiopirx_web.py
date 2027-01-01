@@ -1586,7 +1586,7 @@ def main():
         srv = ThreadingHTTPServer((os.environ.get("AUDIOPIRX_WEB_BIND", "0.0.0.0"), PORT), H)
     threading.Thread(target=watchdog, args=(SOCK,), daemon=True).start()
     # Plugins qui ont changé d'identifiant : page ouverte, mise à jour finie (elle peut encore être annulée)
-    threading.Thread(target=plugins.rename_later, args=(lambda: update.job().get("state") == "running",), daemon=True).start()
+    threading.Thread(target=plugins.rename_later, args=(lambda: (update.job() or {}).get("state") == "running",), daemon=True).start()
     try:
         srv.serve_forever()
     finally:
