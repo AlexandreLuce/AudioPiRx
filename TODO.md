@@ -224,8 +224,10 @@ se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 **Page découpée en morceaux, santé, connexion et Wi-Fi (01/01/2027), pas encore publié.** La page est faite comme celle d'AudioPiTx :
 `web/page/index.html` est le plan, `web/audiopirx_page.py` rassemble les morceaux, `install.sh` écrit la page entière. Mêmes noms de
 morceaux qu'AudioPiTx quand le contenu est le même ; façades des instruments : `NOM-panneau.css` et `.js`, identiques à leur source.
-- [ ] point d'accès de secours à essayer sur un vrai Pi (vérifié par `tests/test_wifi.py` seulement) : remis à plus tard par
-  l'utilisateur ; il faut un accès SSH au .85 et débrancher son câble Ethernet ;
+- [x] Wi-Fi de secours essayé sur le .85 le 01/01/2027 (web 5bf0b4f ; cartes WM8804 et Burr-Brown USB, essai réseau seulement) :
+  Wi-Fi coupé, câble débranché à 22:08:49, Wi-Fi rallumé seul à 22:12:04 ; recoupé au retour de l'Ethernet. Wi-Fi laissé coupé à la
+  demande de l'utilisateur ;
+- [ ] ouverture du point d'accès lui-même (aucun réseau connu joignable) : pas essayée sur un Pi, `tests/test_wifi.py` seulement ;
 - [x] AP-Plugins : essais `test_synth`, `test_tb303` et `test_tr808` corrigés par la session Synchro (d32bd35) ;
 - [x] carte de la sirène d'AudioPiTx reprise (courbe à glisser, réglages repliés) : essayée dans Edge à 360, 500 et 1280 px ;
 - [ ] contrat à relever et essais d'AP-Plugins à relancer avant de publier (la page a changé) ;
