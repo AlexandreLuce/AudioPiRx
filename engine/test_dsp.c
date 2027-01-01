@@ -27,9 +27,9 @@
 #include "mix.h"
 #include "reserve.h"
 #define TB3_NO_FILE                     /* la lecture du fichier du plugin : essayée dans AP-Plugins */
-#include "../plugins/tb303/tb303.h"
+#include "../plugins/bass33/bass33.h"
 #define TR8_NO_FILE
-#include "../plugins/tr808/tr808.h"
+#include "../plugins/beat88/beat88.h"
 #define SMP_NO_FILE
 #include "../plugins/sampler/sampler.h"
 
@@ -857,14 +857,14 @@ static void test_synth(void)
         int on[INS_N] = { 0 }, ok = 1;
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b2[i] = -i / 512.0; }
         check(ins_sum(b, on, 64) == NULL, "instruments muets : rien à ajouter", 0);
-        on[INS_TB303] = 1;
+        on[INS_BASS33] = 1;
         check(ins_sum(b, on, 64) == b2 && b2[4] == -4 / 512.0 && a[4] == 4 / 128.0, "un seul instrument : sa période telle quelle", 0);
         on[INS_SYNTH] = 1;
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0;
         check(ok, "deux instruments : additionnés", 0);
         for (i = 0; i < 64; i++) { a[i] = i / 128.0; b3[i] = i / 1024.0; }
-        on[INS_TR808] = 1;
+        on[INS_BEAT88] = 1;
         ok = ins_sum(b, on, 64) == a;
         for (i = 0; i < 64; i++) ok &= a[i] == i / 128.0 - i / 512.0 + i / 1024.0;
         check(ok, "trois instruments : additionnés", 0);

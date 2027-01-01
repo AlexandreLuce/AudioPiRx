@@ -268,9 +268,9 @@ try:
     _, b, _ = req("GET", "/api/level", cookie=ck)
     check(b.get("siren") is False, "relevé rapide de la console : état de la sirène")
     codes = [req("GET", "/api/synth", cookie=ck)[0], req("POST", "/api/synth", {"preset": 1}, cookie=ck)[0], req("GET", "/api/synth")[0]]
-    codes += [req("GET", "/api/tb303", cookie=ck)[0], req("POST", "/api/tb303", {"run": 1}, cookie=ck)[0], req("GET", "/api/tb303")[0]]
+    codes += [req("GET", "/api/bass33", cookie=ck)[0], req("POST", "/api/bass33", {"run": 1}, cookie=ck)[0], req("GET", "/api/bass33")[0]]
     check(codes == [409, 409, 401] * 2, f"synthé, basse acid sans leur plugin : refusés ; sans session : refusés ({codes})")
-    codes = [req("GET", "/api/tr808", cookie=ck)[0], req("POST", "/api/tr808", {"run": 1}, cookie=ck)[0], req("GET", "/api/tr808")[0]]
+    codes = [req("GET", "/api/beat88", cookie=ck)[0], req("POST", "/api/beat88", {"run": 1}, cookie=ck)[0], req("GET", "/api/beat88")[0]]
     check(codes == [409, 409, 401], f"boîte à rythmes sans son plugin : refusé ; sans session : refusé ({codes})")
     codes = [req("GET", "/api/sampler", cookie=ck)[0], req("POST", "/api/sampler", {"run": 1}, cookie=ck)[0], req("GET", "/api/sampler")[0]]
     check(codes == [409, 409, 401], f"sampler sans son plugin : refusé ; sans session : refusé ({codes})")

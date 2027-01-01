@@ -3,7 +3,7 @@
     python3 tests/test_web.py
 """
 import os
-import re
+import re, shutil
 import sys
 import tempfile
 
@@ -510,6 +510,74 @@ check(kept == "1.0" and err.get("state") == "error" and last == ("systemctl", "r
       f"mise à jour d'un plugin, carte pleine : version d'avant remise et relancée ({kept}, {err.get('msg')}, {last})")
 check(new == "2.0" and P.JOB.get("state") == "ok" and not [n for n in os.listdir(P.ROOT) if n.startswith(".new")],
       f"mise à jour d'un plugin : installée ensuite ({P.JOB.get('msg')})")
+
+# plugins qui ont changé d'identifiant
+def renamed(author, on):
+    """Un ancien plugin installé, réglé et avec ses données, et le nouveau au catalogue. Renvoie (ancien, nouveau)."""
+    a, b = next(iter(P.RENAMED.items()))
+    for base, pid, v, who in ((P.ROOT, a, "1.0.0", author), (P.CATALOG, b, "1.1.0", "Auteur")):
+        d = os.path.join(base, pid)
+        shutil.rmtree(d, True)
+        os.makedirs(d)
+        with open(os.path.join(d, "plugin.json"), "w", encoding="utf-8") as f:
+            json.dump({"id": pid, "name": pid, "version": v, "author": who, "exec": ["python3", "main.py"],
+                       "settings": [{"key": "CANAL", "label": "Canal", "type": "text", "default": "auto"}]}, f)
+        open(os.path.join(d, "main.py"), "w").close()
+    shutil.rmtree(os.path.join(P.ROOT, b), True)
+    shutil.rmtree(P.DATA, True)
+    os.makedirs(os.path.join(P.DATA, "private", P.PREFIX + a))
+    with open(os.path.join(P.DATA, "private", P.PREFIX + a, a + ".json"), "w") as f:
+        f.write("mes motifs")
+    with open(P.conf_path(a), "w") as f:
+        f.write('CANAL="7"\n')
+    if os.path.exists(P.conf_path(b)):
+        os.unlink(P.conf_path(b))
+    open(os.path.join(P.UNIT_DIR, P.unit_name(a)), "w").close()
+    CMDS.clear()
+    ON[:] = [on]
+    return a, b
+
+
+def kept_data(pid):
+    try:
+        with open(os.path.join(P.DATA, "private", P.PREFIX + pid, pid + ".json")) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+CMDS, ON = [], [True]
+_run, _data, P.DATA = P.run, P.DATA, os.path.join(TMP, "var-lib")
+P.run = lambda *c, **k: CMDS.append(c[1:]) or ("enabled" if "is-enabled" in c and ON[0] else "")
+try:
+    for on in (True, False):
+        a, b = renamed("Auteur", on)
+        P.rename()
+        started = ("start", P.unit_name(b)) in CMDS and ("enable", P.unit_name(b)) in CMDS
+        check(P.installed_ids().count(a) == 0 and b in P.installed_ids() and P.read_conf(b) == {"CANAL": "7"} and kept_data(b) == "mes motifs"
+              and started == on and not os.path.exists(P.conf_path(a)) and not os.path.exists(os.path.join(P.UNIT_DIR, P.unit_name(a))),
+              f"plugin renommé, {'en marche' if on else 'arrêté'} : réglages, données et état repris, l'ancien retiré ({CMDS})")
+        n = len(CMDS)
+        P.rename()
+        check(len(CMDS) == n,
+              "plugin renommé : plus rien à faire ensuite" + f" ({CMDS})")
+    a, b = renamed("Un autre", True)
+    P.rename()
+    check(a in P.installed_ids() and b not in P.installed_ids() and kept_data(a) == "mes motifs" and not CMDS,
+              "plugin d'un autre auteur sous l'ancien nom : gardé tel quel" + f" ({CMDS})")
+    # coupure de courant avant le retrait de l'ancien : repris au démarrage suivant
+    a, b = renamed("Auteur", True)
+    _un, P._uninstall = P._uninstall, lambda pid: 1 / 0
+    try:
+        P.rename()
+    except ZeroDivisionError:
+        pass
+    P._uninstall = _un
+    P.rename()
+    check(a not in P.installed_ids() and b in P.installed_ids() and kept_data(b) == "mes motifs" and P.read_conf(b) == {"CANAL": "7"},
+              "plugin renommé, travail coupé : repris, rien de perdu" + f" ({CMDS})")
+finally:
+    P.run, P.DATA = _run, _data
 
 # Réglages d'usine : sources en marche comme à l'installation
 kv = w.read_kv(os.path.join(ROOT, "conf", "audiopirx.conf"))

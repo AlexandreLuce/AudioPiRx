@@ -185,10 +185,10 @@ check(not miss and not lim and all(f in M.SHORT for f in M.FUNCS), f"MIDI : {len
 Y = load("synth")                                      # réglages du synthé : ceux de son plugin, pas de la page
 syn = {f[4:]: (d["lo"], d["hi"]) for f, d in M.FUNCS.items() if f.startswith("syn_") and d["kind"] == "knob"}
 check(syn and all(v == Y.PARAMS.get(k, ())[:2] for k, v in syn.items()), f"MIDI : {len(syn)} boutons pour le synthé, mêmes bornes que son plugin")
-Y = load("tb303")
+Y = load("bass33")
 syn = {f[3:]: (d["lo"], d["hi"]) for f, d in M.FUNCS.items() if f.startswith("tb_") and d["kind"] == "knob"}
 check(syn and all(v == Y.PARAMS.get(k, ())[:2] for k, v in syn.items()), f"MIDI : {len(syn)} boutons pour la basse acid, mêmes bornes que son plugin")
-Y = load("tr808")
+Y = load("beat88")
 syn = {f[3:]: (d["lo"], d["hi"]) for f, d in M.FUNCS.items() if f.startswith("tr_") and d["kind"] == "knob"}
 check(syn and all(v == Y.PARAMS.get(k, ())[:2] for k, v in syn.items()), f"MIDI : {len(syn)} boutons pour la boîte à rythmes, mêmes bornes que son plugin")
 sys.path.insert(0, os.path.join(ROOT, "plugins", "sampler"))               # son module kit

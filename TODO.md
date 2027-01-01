@@ -283,7 +283,7 @@ de même, reprendre ici ce qu'elle annonce d'utile.
   5,0 sans gain, 5,2 et 8,1 poussé de 12 dB ; 48 kHz, 2,0 et 2,5, puis 2,6 et 4,8. Pire cas, bruit blanc poussé de 12 dB : 5,7 et 15,7 à 96 kHz ;
 - [x] limiteur : signaux complexes, intermodulation, retour au son exact après une crête (`engine/test_dsp.c`) ;
 - [x] Pi 2 : pas de crête vraie, échantillons seuls (consigne de l'utilisateur) ; pas essayé sur un vrai Pi 2 ;
-- [x] moteur entier sur le Pi 3 (96 kHz, période 128, 3 minutes par cas) : musique, synthé, TB-303 et TR-808 à 300 bpm, délai et mixage en
+- [x] moteur entier sur le Pi 3 (96 kHz, période 128, 3 minutes par cas) : musique, synthé, Bass33 et Beat88 à 300 bpm, délai et mixage en
   service, limiteur allumé et son poussé jusqu'à 23 dB de réduction. Une zone : charge 31 puis 33 % (ancien, nouveau), pire période 83 puis
   92 %, aucune coupure. Quatre zones : 50 puis 53 %, trois coupures de chaque côté, périodes au-delà de 100 % 89 puis 244 fois
   sur 3599 relevés : trop pour un Pi 3, déjà avec l'ancien limiteur ;

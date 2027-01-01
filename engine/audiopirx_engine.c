@@ -43,8 +43,8 @@
  *   traitent toutes les zones (mêmes réglages). Déclenchement de la sirène dub (/run/audiopirx-web/siren) et de ses sons
  *   8 bits (/run/audiopirx-web/chip) : relu à chaque période.
  * - Synthé (plugin « Synthé », plugins/synth/synth.h) : note et réglages lus à chaque période dans le dossier du plugin,
- *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid et boîte à rythmes 808
- *   (plugins/tb303/tb303.h, plugins/tr808/tr808.h) : de même, avec leur séquenceur, compté en trames ; les instruments sont
+ *   calculé une fois, ajouté à la voie de la sirène de chaque zone traitée. Basse acid et boîte à rythmes Beat88
+ *   (plugins/bass33/bass33.h, plugins/beat88/beat88.h) : de même, avec leur séquenceur, compté en trames ; les instruments sont
  *   additionnés (ins_sum). Sampler (plugins/sampler/sampler.h) : de même ; ses sons et ses séquences, trop longs à lire dans la
  *   boucle audio, sont lus et vérifiés par un second fil, sans priorité temps réel, créé avant elle et qui dort le reste du temps.
  *   Relevé des niveaux, « proto » : version du bloc attendue de chacun (MAGIC de son .h) ; un plugin d'une autre version le dit.
@@ -85,8 +85,8 @@
 #include "sampler_reader.h"
 #include "sdnotify.h"
 #include "../plugins/synth/synth.h"
-#include "../plugins/tb303/tb303.h"
-#include "../plugins/tr808/tr808.h"
+#include "../plugins/bass33/bass33.h"
+#include "../plugins/beat88/beat88.h"
 
 #define VERSION     "0.4.3"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
@@ -1449,7 +1449,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"engine\":1,\"rate\":%u,\"bits\":%d,\"ch\":2,"
         "\"stall\":%d,\"bus\":%d,\"dac\":{\"dev\":\"%s\",\"fmt\":\"%s\",\"period\":%lu,\"buffer\":%lu,\"xrun\":%lu},\"extra\":[%s],"
         "\"latency_ms\":%.1f,\"source\":\"%s\",\"shift_ppm\":%.0f,\"fill_ms\":%.1f,\"zones\":[%s],\"sources\":[%s],"
-        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"tb303\":" TB3_JSON ",\"tr808\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"tb303\":%u,\"tr808\":%u,\"sampler\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
+        "\"load\":[%.1f,%.1f],\"channels\":%d,\"clips\":%lu,\"bitperfect\":%d,\"blown\":%lu,\"lim\":%.1f,\"synth\":%d,\"bass33\":" TB3_JSON ",\"beat88\":" TR8_JSON ",\"sampler\":" SMP_JSON ",\"proto\":{\"synth\":%u,\"bass33\":%u,\"beat88\":%u,\"sampler\":%u},\"eq\":%s,%s,\"in\":[%s],\"out\":[%s],\"dacl\":[%s]}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), rate, BUS_VALID_BITS, stall, bus_ok, dac_dev,
         snd_pcm_format_name(fmt), (unsigned long)period, (unsigned long)buffer, st->dac_xruns, xo,
         dac_ms, a0 ? SRC_NAME[S->active[0]] : "",
@@ -1832,8 +1832,8 @@ int main(int argc, char **argv)
         tr8_poll(&tr8, TR8_FILE, now_ns);
         smp_follow(&smr, now_ns);
         ins_on[INS_SYNTH] = syn_render(&syn, ins[INS_SYNTH], (int)period);
-        ins_on[INS_TB303] = tb3_render(&tb3, ins[INS_TB303], (int)period);
-        ins_on[INS_TR808] = tr8_render(&tr8, ins[INS_TR808], (int)period);
+        ins_on[INS_BASS33] = tb3_render(&tb3, ins[INS_BASS33], (int)period);
+        ins_on[INS_BEAT88] = tr8_render(&tr8, ins[INS_BEAT88], (int)period);
         ins_on[INS_SAMPLER] = smp_render(&smp, ins[INS_SAMPLER], (int)period);
         insbuf = ins_sum(ins, ins_on, (int)period);
         own = 0;

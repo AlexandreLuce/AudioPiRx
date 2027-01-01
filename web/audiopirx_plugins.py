@@ -29,6 +29,9 @@ CATALOG = os.environ.get("AUDIOPIRX_PLUGIN_CATALOG", "/opt/audiopirx-web/plugins
 CONF_DIR = os.environ.get("AUDIOPIRX_PLUGIN_CONF_DIR", "/etc/default")
 UNIT_DIR = os.environ.get("AUDIOPIRX_UNIT_DIR", "/etc/systemd/system")
 PREFIX = "audiopirx-plugin-"
+# Plugins qui ont changé d'identifiant, ancien -> nouveau : repris au démarrage (rename) et dans les sauvegardes
+RENAMED = {"tb303": "bass33", "tr808": "beat88"}
+DATA = "/var/lib"                   # données des plugins (StateDirectory de systemd)
 
 ID_RX = re.compile(r"^[a-z0-9][a-z0-9-]{1,31}\Z")
 KEY_RX = re.compile(r"^[A-Z][A-Z0-9_]{0,39}\Z")
@@ -505,7 +508,7 @@ def _groups_present(groups):
     return out
 
 
-INSTRUMENTS = {"synth": "Synthé", "tb303": "Basse acid", "tr808": "Boîte à rythmes 808", "sampler": "Sampler"}  # joués par le moteur audio, une carte chacun dans la console
+INSTRUMENTS = {"synth": "Synthé", "bass33": "Basse acid", "beat88": "Boîte à rythmes Beat88", "sampler": "Sampler"}  # joués par le moteur audio, une carte chacun dans la console
 INSTRUMENT_API = {f"/api/{k}": k for k in INSTRUMENTS}
 LIVE = ("midi", *INSTRUMENTS)                            # plugins joués en direct
 
@@ -1361,7 +1364,7 @@ def _uninstall(pid):
         run("systemctl", "daemon-reload")
         run("systemctl", "reset-failed", unit)
         shutil.rmtree(os.path.join(ROOT, pid), ignore_errors=True)
-        for p in (f"/var/lib/{PREFIX}{pid}", f"/var/lib/private/{PREFIX}{pid}"):   # données du plugin
+        for p in (f"{DATA}/{PREFIX}{pid}", f"{DATA}/private/{PREFIX}{pid}"):   # données du plugin
             if os.path.islink(p):
                 os.unlink(p)
             else:
@@ -1369,3 +1372,53 @@ def _uninstall(pid):
         remove_bus_user(pid)
         _MCACHE.pop(os.path.join(ROOT, pid, "plugin.json"), None)
         return m["name"]
+
+
+def rename():
+    """Au démarrage de la page : un plugin maintenant fourni sous un autre identifiant (RENAMED) est remplacé par le nouveau, qui garde
+    ses réglages, ses données et son état marche / arrêt. Coupé en route, le travail reprend au démarrage suivant : l'ancien
+    n'est retiré qu'à la fin."""
+    for old, new in RENAMED.items():
+        try:
+            if old in installed_ids():
+                _rename(old, new)
+        except (OSError, ValueError, KeyError) as e:          # l'ancien reste, avec ses données
+            print(f"Plugin {old} : remplacement par {new} impossible : {e}", flush=True)
+
+
+def _rename(old, new):
+    m = load_manifest(os.path.join(CATALOG, new))
+    if load_manifest(os.path.join(ROOT, old))["author"] != m["author"]:
+        return                              # plugin d'un autre auteur, du même nom
+    dest, unit = os.path.join(ROOT, new), unit_name(new)
+    was, data = (os.path.join(DATA, "private", PREFIX + pid) for pid in (old, new))
+    with LOCK:
+        if os.path.isdir(was) and os.path.isdir(data):
+            raise ValueError("les deux ont des données ; désinstaller celui qui ne sert pas")
+        on = run("systemctl", "is-enabled", unit_name(old)).strip() == "enabled"
+        run("systemctl", "stop", unit_name(old))
+        if not os.path.isdir(dest):
+            stage = tempfile.mkdtemp(dir=ROOT, prefix=".new-")
+            try:
+                shutil.copytree(os.path.join(CATALOG, new), os.path.join(stage, "p"), ignore=shutil.ignore_patterns("__pycache__"))
+                _fix_perms(os.path.join(stage, "p"))
+                os.rename(os.path.join(stage, "p"), dest)
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+        if not os.path.exists(conf_path(new)) and os.path.exists(conf_path(old)):
+            shutil.copyfile(conf_path(old), conf_path(new) + ".tmp")
+            os.chmod(conf_path(new) + ".tmp", 0o600)
+            os.replace(conf_path(new) + ".tmp", conf_path(new))
+        write_conf(m, merged_conf(m))
+        write_unit(m)
+        if os.path.isdir(was):              # systemd donne le dossier à l'utilisateur du nouveau service
+            os.rename(was, data)
+        if os.path.lexists(os.path.join(data, old + ".json")) and not os.path.lexists(os.path.join(data, new + ".json")):
+            os.rename(os.path.join(data, old + ".json"), os.path.join(data, new + ".json"))
+        run("systemctl", "daemon-reload")
+        if on:
+            run("systemctl", "enable", unit)
+        _uninstall(old)
+        if on:
+            run("systemctl", "start", unit)
+    print(f"Plugin {old} : remplacé par {new} {m['version']}, réglages et données gardés", flush=True)

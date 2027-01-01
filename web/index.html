@@ -614,7 +614,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
   .mg-bar{gap:9px 12px}.mg-bed{padding:10px 6px 0;gap:4px}.mg-wh{width:34px}.mg-wh b{font-size:9px;overflow:visible}.mg-w{width:22px}.mg-kb{--w:calc(100%/8);overflow:hidden;height:128px}.mg-kb i[data-n="60"]~i{display:none}}
 /* synthé, façade (css) : fin */
 /* basse acid, façade (css) : début */
-/* ---------- Basse acid (plugin) : façade gris argent, boutons blancs, voyants rouges (copie de plugins/tb303/panneau.css) ---------- */
+/* ---------- Basse acid (plugin) : façade gris argent, boutons blancs, voyants rouges (copie de plugins/bass33/panneau.css) ---------- */
 .tb{--tbk:#26282b;--tbl:rgba(38,40,43,.34);--tbr:#e5231b;container-type:inline-size;user-select:none;-webkit-user-select:none;color:var(--tbk)}
 .tb-defs{position:absolute}
 .tb-case{padding:10px 14px 14px;border-radius:10px;border:1px solid #8b8f93;box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 #fff,inset 0 -3px 0 rgba(0,0,0,.18);
@@ -685,7 +685,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .rst { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; border-radius:9px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:var(--dim); cursor:pointer; transition:.15s; flex:none; }
 .rst svg { width:16px; height:16px; } .rst:hover { color:var(--txt); background:rgba(255,255,255,.1); }
 /* boîte à rythmes, façade (css) : début */
-/* ---------- Boîte à rythmes 808 (plugin) : façade charbon, seize touches de couleur (copie de plugins/tr808/panneau.css) ---------- */
+/* ---------- Boîte à rythmes Beat88 (plugin) : façade charbon, seize touches de couleur (copie de plugins/beat88/panneau.css) ---------- */
 .t8{--t8w:#eee6d6;--t8o:#ff6a2b;--t8l:rgba(238,230,214,.2);container-type:inline-size;user-select:none;-webkit-user-select:none}
 .t8 button{font:inherit;color:inherit}.t8 [hidden]{display:none!important}
 .t8-case{padding:14px 16px 16px;border-radius:9px;color:var(--t8w);background:linear-gradient(180deg,#45413d,#322f2c 9%,#2b2826 88%,#1f1d1b);box-shadow:0 12px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 1px #161412,inset 7px 0 0 #191715,inset -7px 0 0 #191715}
@@ -1096,7 +1096,7 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
       <div id="tbBox"></div>
     </div>
     <div class="card" id="t8Card" hidden>
-      <div class="chead"><h2>Boîte à rythmes 808</h2>
+      <div class="chead"><h2>Boîte à rythmes Beat88</h2>
         <div class="tools"><span class="b bmut" id="t8St"></span>
           <button class="mpkb" type="button" data-mpk="acid" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 19v-6M15 19v-6M7.4 5v8h3.2V5M13.4 5v8h3.2V5"/></svg>MPK</button>
           <a class="rst" id="t8Web" target="_blank" rel="noopener" title="Page de la boîte à rythmes : boutons du contrôleur" aria-label="Page de la boîte à rythmes : boutons du contrôleur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></a></div></div>
@@ -3389,7 +3389,7 @@ function synPoll(ms) {
 
 /* basse acid, façade (js) : début */
 /* ---------- Basse acid (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
- * Source : plugins/tb303/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_tb303.py les compare).
+ * Source : plugins/bass33/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_bass33.py les compare).
  * Acid(boîte, {send, pre, fail}) : send(commande) rend une promesse de l'état ; pre : groupe des sons ; .update(état) */
 // réglage : [nom, description, minimum, maximum, courbe, pas, unité, valeur par défaut] ; mêmes bornes que main.py (PARAMS)
 const TB_P = {
@@ -3654,10 +3654,10 @@ function Acid(root, opt) {
 }
 /* basse acid, façade (js) : fin */
 /* ---------- Basse acid (plugin) : sa carte dans la console tant qu'il est en marche ; façade : la même que la page du plugin ----------
- * Réglages, motifs et touches passent par /api/tb303, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
+ * Réglages, motifs et touches passent par /api/bass33, que la page web transmet au plugin ; état relu deux fois par seconde, carte visible */
 const TBC = {on: false, t: 0};
 const tbAcid = Acid($("#tbBox"), {pre: $("#tbPre"), fail: e => toast("Basse acid", e.message, "err"),
-  send: c => api("/api/tb303", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
+  send: c => api("/api/bass33", c).then(() => { if (!c.keys && !c.set && !c.edit) tbPoll(120); return null; })});
 function tbRender(p) {
   const was = TBC.on;
   TBC.on = !!p;
@@ -3669,7 +3669,7 @@ function tbPoll(ms) {
   clearTimeout(TBC.t);
   TBC.t = setTimeout(async () => {
     if (!TBC.on) return;                                 // relancé par tbRender
-    if (!document.hidden && !$("#tab-mix").hidden && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/tb303")); } catch (_) { /* plugin en cours de redémarrage */ }
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#tbCard").classList.contains("folded")) try { tbAcid.update(await api("/api/bass33")); } catch (_) { /* plugin en cours de redémarrage */ }
     tbPoll(500);
   }, ms);
 }
@@ -3681,12 +3681,12 @@ function tbPoll(ms) {
   b.addEventListener("blur", disarm);
 }
 
-/* ---------- boîte à rythmes 808 (plugin) : carte présente tant qu'elle est en marche. Façade : la même que la page du plugin
- * (AP-Plugins, plugins/tr808/panneau.js) ; commandes par /api/tr808 ; état relu deux fois par seconde, carte visible */
+/* ---------- boîte à rythmes Beat88 (plugin) : carte présente tant qu'elle est en marche. Façade : la même que la page du plugin
+ * (AP-Plugins, plugins/beat88/panneau.js) ; commandes par /api/beat88 ; état relu deux fois par seconde, carte visible */
 /* boîte à rythmes, façade (js) : début */
-/* ---------- Boîte à rythmes 808 (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
- * Source : plugins/tr808/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_tr808.py les compare).
- * Tr808(boîte, {send, fail, grid}) : send(commande) rend une promesse de l'état ; grid : grille dépliée au départ ; .update(état) */
+/* ---------- Boîte à rythmes Beat88 (plugin) : façade dessinée ici, la même dans la page du plugin et dans la carte de la console ----------
+ * Source : plugins/beat88/panneau.js et panneau.css d'AP-Plugins ; la console en a une copie (tests/test_beat88.py les compare).
+ * Beat88(boîte, {send, fail, grid}) : send(commande) rend une promesse de l'état ; grid : grille dépliée au départ ; .update(état) */
 // réglage : [nom, description, minimum, maximum, pas, unité, valeur par défaut, couleur du capot] ; mêmes bornes que main.py (PARAMS)
 const T8_P = {
   tempo: ["Tempo", "Tempo, en noires par minute", 30, 300, 0.5, "", 120, "g"],
@@ -3731,7 +3731,7 @@ const T8_V = {
 };
 const T8_ROWS = Object.keys(T8_V), T8_SOUNDS = [...T8_ROWS.slice(0, 11), "lc", "mc", "hc", "cl", "ma"];
 const T8_DIV = [[4, "1/16", "Doubles croches"], [8, "1/32", "Triples croches"], [3, "1/8 T", "Croches en triolet"], [6, "1/16 T", "Doubles croches en triolet"]];
-function Tr808(root, opt) {
+function Beat88(root, opt) {
   const V = {}, K = {}, q = (s, e = root) => e.querySelector(s), qa = (s, e = root) => [...e.querySelectorAll(s)];
   const loc = {en: "en-GB", de: "de-DE"}[window.APX_LANG && window.APX_LANG.lang] || "fr-FR";
   const num = (v, d) => v.toLocaleString(loc, {minimumFractionDigits: d, maximumFractionDigits: d}).replace("-", "−");
@@ -3801,7 +3801,7 @@ function Tr808(root, opt) {
   const act = (id, t, tip) => `<button type="button" class="t8-b" data-act="${id}" title="${tip}">${t}</button>`;
   root.classList.add("t8");
   root.innerHTML = `<div class="t8-case">
-    <div class="t8-top"><div class="t8-logo"><b>808</b><span>Boîte à rythmes</span></div>
+    <div class="t8-top"><div class="t8-logo"><b>Beat88</b><span>Boîte à rythmes</span></div>
       <button type="button" class="t8-lcd" title="Renommer le programme"><span class="t8-name"><i></i><span></span></span><span class="t8-info"></span></button>
       <div class="t8-main">${knob("tempo", true)}${knob("swing")}${knob("level", true)}</div></div>
     <div class="t8-inst">${order.map(column).join("")}</div>
@@ -3966,8 +3966,8 @@ function Tr808(root, opt) {
 }
 /* boîte à rythmes, façade (js) : fin */
 const T8 = { on: false, t: 0 };
-const t8Box = Tr808($("#t8Box"), { fail: e => toast("Boîte à rythmes 808", e.message, "err"),
-  send: c => api("/api/tr808", c).then(() => { if (!c.set && !c.row && !c.hit) t8Poll(120); return null; }) });
+const t8Box = Beat88($("#t8Box"), { fail: e => toast("Boîte à rythmes Beat88", e.message, "err"),
+  send: c => api("/api/beat88", c).then(() => { if (!c.set && !c.row && !c.hit) t8Poll(120); return null; }) });
 function t8Render(p) {
   const was = T8.on;
   T8.on = !!p;
@@ -3979,7 +3979,7 @@ function t8Poll(ms) {
   clearTimeout(T8.t);
   T8.t = setTimeout(async () => {
     if (!T8.on) return;                     // relancé par t8Render
-    if (!document.hidden && !$("#tab-mix").hidden && !$("#t8Card").classList.contains("folded")) try { t8Box.update(await api("/api/tr808")); } catch (_) { /* plugin en cours de redémarrage */ }
+    if (!document.hidden && !$("#tab-mix").hidden && !$("#t8Card").classList.contains("folded")) try { t8Box.update(await api("/api/beat88")); } catch (_) { /* plugin en cours de redémarrage */ }
     t8Poll(500);
   }, ms);
 }
@@ -4329,11 +4329,11 @@ function smpPoll(ms) {
   }, ms);
 }
 
-/* ---------- MPK mini : programme Synthé, Sirène, TB-303 + TR-808 ou Sampler appelé depuis la carte ----------
+/* ---------- MPK mini : programme Synthé, Sirène, Bass33 + Beat88 ou Sampler appelé depuis la carte ----------
  * Données du plugin Surface de contrôle MIDI (/api/console) : mpk_prog, programme choisi ; mpk_main, le principal ;
  * mpk_synth, mpk_siren, mpk_acid et mpk_sampler, leur emplacement (négatif : pas encore écrit, il le serait là ; 0 : plus de place).
  * Bouton caché sans MPK mini. */
-const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "TB-303 + TR-808", sampler: "Sampler"};
+const MPK = {d: null}, MPK_NAMES = {synth: "Synthé", siren: "Sirène", acid: "Bass33 + Beat88", sampler: "Sampler"};
 /* Bouton d'une carte : at, son emplacement ; by, joué par « Jouer avec » (mpk_play), qui passe devant le programme choisi ;
  * soft, le Sampler tant qu'il n'est pas dans le MPK mini : son bouton lance « Jouer avec » et n'écrit rien. */
 function mpkOf(b) {
@@ -4633,7 +4633,7 @@ async function poll() {
     }
   } catch (e) { $("#sub").textContent = "page web injoignable : " + e.message; }
 }
-const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["tb303", "#tbCard"], ["tr808", "#t8Card"], ["sampler", "#smpCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
+const CARDS = [["peq", "#peqCard"], ["eq10", "#geqCard"], ["filter", "#fltCard"], ["siren", "#sirCard"], ["synth", "#synCard"], ["bass33", "#tbCard"], ["beat88", "#t8Card"], ["sampler", "#smpCard"], ["delay", "#dlyCard"], ["echo", "#fxCard"], ["mixer", "#mxrCard"]];
 async function pollEq() {
   try {
     const C = await api("/api/console");
@@ -4643,7 +4643,7 @@ async function pollEq() {
       st.on = !!C[pid]; st.d = dd && typeof dd.preset === "number" ? dd : null;
       presetRender(pid);
     }
-    chipRender(C.siren?.status?.data); synRender(C.synth); tbRender(C.tb303); t8Render(C.tr808); smpRender(C.sampler); mpkRender(C.midi);
+    chipRender(C.siren?.status?.data); synRender(C.synth); tbRender(C.bass33); t8Render(C.beat88); smpRender(C.sampler); mpkRender(C.midi);
     const n = eqTx.seq, e = await api("/api/eq");
     if (!eqTx.run && n === eqTx.seq) { EQV = e; renderEq(); limRender(); }     // aucun geste pendant la lecture
   } catch (e) { /* page web en cours de redémarrage */ }
