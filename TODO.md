@@ -4,7 +4,7 @@ Cette liste est le fil conducteur du projet. Les chantiers sont dans l'ordre pr�
 chantier est publié dans une version.
 
 Objectif : la **version 1.0**, prête pour la production, quand cette liste sera terminée et que le projet aura été
-essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.4.2**,
+essayé sur diverses configurations. D'ici là, les versions sont numérotées 0.x (dernière publiée : **0.4.3**,
 préversion).
 
 Ce dépôt est dédié au **cœur d'AudioPiRx** : moteur, lecteurs, VBAN, page web, installateur. Les plugins et leur SDK se

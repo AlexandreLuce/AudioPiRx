@@ -37,7 +37,7 @@ import audiopirx_hardware as hardware            # noqa: E402
 import audiopirx_diag as diag                    # noqa: E402
 
 VERSION = "0.4.3"
-RELEASE = "0.4.2"                                # version du projet (étiquette GitHub), dans release.json
+RELEASE = "0.4.3"                                # version du projet (étiquette GitHub), dans release.json
 PORT = int(os.environ.get("AUDIOPIRX_WEB_PORT", "80"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN = os.environ.get("AUDIOPIRX_WEB_RUN", "/run/audiopirx-web")

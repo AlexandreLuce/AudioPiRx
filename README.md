@@ -16,7 +16,7 @@ sur 2 à 8 voies : en stéréo, avec un caisson, en système actif filtré sur l
   <img src="docs/img/console-zone.png" width="780" alt="AudioPiRx, onglet Console : une zone avec ses sources A, B et C (niveau, graves, médiums, aigus), le master, et les interrupteurs Traitements et Limiteur de la zone">
 </p>
 
-> **Version 0.4.2 (préversion)**, essayée sur deux Raspberry Pi 3 B avec un DAC USB et une carte I2S analogique + optique.
+> **Version 0.4.3 (préversion)**, essayée sur deux Raspberry Pi 3 B avec un DAC USB et une carte I2S analogique + optique.
 > Restent à valider : longues écoutes, Bluetooth, sortie AC-3, autres modèles de Pi (voir la [feuille de route](TODO.md)).
 > [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
 
@@ -31,7 +31,7 @@ sur 2 à 8 voies : en stéréo, avec un caisson, en système actif filtré sur l
   prêts, de la stéréo aux systèmes actifs 2 × 4 voies.
 - 🔊 **Sorties** : DAC I2S, carte USB, S/PDIF, Dolby Digital 5.1 par câble optique, jusqu'à 96 kHz / 24 bits.
 - ⚡ **Latence minimale** : environ 15 ms en VBAN direct sur un réseau filaire. Sortie au bit près en stéréo sans traitement.
-- 🧩 **Plugins** : égaliseurs, filtres résonants, sirène dub, synthé analogique, basse acid, boîte à rythmes, délai, écho et réverbération, surface MIDI, analyse audio,
+- 🧩 **Plugins** : égaliseurs, filtres résonants, sirène dub, synthé analogique, basse acid, boîte à rythmes, sampler, délai, écho et réverbération, surface MIDI, analyse audio,
   télécommande infrarouge, Home Assistant, WLED… ou les vôtres.
 
 <p align="center">

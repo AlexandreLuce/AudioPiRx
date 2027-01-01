@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "ff6336cdd2f910c4c620a98fe957c96fd22c34a7",
+ "commit": "86f380184019db497e8b75e6765b666562bffb29",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -40,6 +40,14 @@
   "peq/image.svg": "ed1fcf6cdbe41447c813b5c642531806804b9da8d081dc5c6ee8b55f0c0c7418",
   "peq/main.py": "db60fc5688d9744b50da4d31d6fe2ea84af7e4a176353caf93959e3481367315",
   "peq/plugin.json": "c8657692e35885457e2eb64901cac5ed4215508c4e9c15c534b21daa6809991a",
+  "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
+  "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
+  "sampler/main.py": "c0212216125be5b4f11e322803536291f9d28fa769ff8d2a6e2f1adcedb64ba2",
+  "sampler/page.html": "df8f00f142f0ed2c44c87386dbe97323d9da6e67f98d2786644399289c522771",
+  "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
+  "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
+  "sampler/plugin.json": "eca196fed08c097d62ba38818cf1fe6fc198d6a0ac34dd957d11f2b373c5401c",
+  "sampler/sampler.h": "f8bc5e703982fd9ddede156d6be4fc8e811bab7b038e6d270641440776c5b1e2",
   "sdk/audiopirx_plugin.py": "12be7a001c9d36fd367eb9ef2481c0a4694f185f15d721457c8c1da6bdc8f29c",
   "signal-webhook/image.svg": "04743eafd94bf503e417ead652dbeb309437f81a2f16109c15a8d6e86b641c67",
   "signal-webhook/main.py": "171b76c1d8e55023a8c1e4a03d0926e0df8c616a6fa97aeb56951fe2c3435f72",
@@ -70,18 +78,6 @@
   "tr808/tr808.h": "51e01b545bccbbb7145babe7c27a0b32ad9009da7330d2a3b4fe55d0ee6ef862",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
-  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d",
-  "sampler/image.svg": "c7f9575b948cd85bbb075c9d03dc5b3e1fa7a45b8a2a12b002a4cf66bd4fa919",
-  "sampler/kit.py": "abaa228bfdb8551812732175eac7fbe68df882830d9c938a64dbb1ea1be0d0e1",
-  "sampler/main.py": "c0212216125be5b4f11e322803536291f9d28fa769ff8d2a6e2f1adcedb64ba2",
-  "sampler/page.html": "df8f00f142f0ed2c44c87386dbe97323d9da6e67f98d2786644399289c522771",
-  "sampler/panneau.css": "4a47154aa5445fb29b5eb725a600528c460c5dd662efe6abca7f9d51cbba4390",
-  "sampler/panneau.js": "e467fc1c59d2a4712de1326cc05f81b61dd1587881b5fbb9ff29135de35fbc7b",
-  "sampler/plugin.json": "eca196fed08c097d62ba38818cf1fe6fc198d6a0ac34dd957d11f2b373c5401c",
-  "sampler/sampler.h": "f8bc5e703982fd9ddede156d6be4fc8e811bab7b038e6d270641440776c5b1e2"
- },
- "non_approuves": [
-  "midi",
-  "sampler"
- ]
+  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
+ }
 }
