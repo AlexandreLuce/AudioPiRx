@@ -14,6 +14,9 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   plus, sources interrompues, services arrêtés. L'autre pastille donne la connexion du Pi, Ethernet ou Wi-Fi : signal, temps de réponse
   et pertes vers la box. Le détail s'affiche au survol ; un appui ouvre l'onglet concerné.
 - **Marche / arrêt du Wi-Fi** (onglet Système). Sans Ethernet, la coupure est limitée à 60 minutes au plus, puis le Wi-Fi revient seul.
+- **Carte de la sirène redessinée**, comme dans AudioPiTx. La hauteur du son se voit sur une courbe : la glisser de haut en bas change la
+  hauteur, de gauche à droite la vitesse de la modulation. Les réglages de la sirène et des sons 8 bits sont repliés et s'ouvrent d'une
+  icône ; la page s'en souvient.
 
 ### Corrections
 

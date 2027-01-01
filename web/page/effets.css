@@ -21,42 +21,70 @@
 .fu.off .fuk .kw { opacity:.45; filter:saturate(.3); } .fu.off .fkill { opacity:.5; }
 .fxk { display:flex; gap:12px; flex-wrap:wrap; justify-content:space-around; align-items:flex-start; }
 .byp .fxk { opacity:.5; filter:saturate(.3); }
-/* sirène dub : pad à tenir, maintien, oscillateur et modulation */
-#sirCard { --c:#fb7185; } #sirCard .hpre { --pc:#fb7185; }
-.sirlive { margin-left:8px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.06em; color:#26060c; background:var(--c); box-shadow:0 0 12px rgba(251,113,133,.6); }
-.sirrow { display:grid; grid-template-columns:auto minmax(0,1fr); gap:18px; align-items:center; }
-.sirplay { display:flex; flex-direction:column; align-items:center; gap:12px; } .sirplay .sw { --z:var(--c); }
-.sirpad { width:132px; height:132px; border-radius:50%; border:2px solid rgba(251,113,133,.55); cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
-  background:radial-gradient(circle at 50% 35%, #3a1d27, #170c11 70%); color:#fecdd3; font:800 14px/1 system-ui, sans-serif; letter-spacing:.2em;
-  box-shadow:inset 0 2px 12px rgba(0,0,0,.7), 0 0 0 6px rgba(251,113,133,.06); transition:background .08s, box-shadow .08s; }
-.sirpad:hover { border-color:var(--c); }
-.sirpad[aria-pressed=true] { background:radial-gradient(circle at 50% 35%, #ffe4e6, #fb7185 55%, #be123c); color:#4c0519; box-shadow:0 0 34px rgba(251,113,133,.75), 0 0 0 6px rgba(251,113,133,.18); }
-.sirk { display:flex; flex-direction:column; gap:10px; min-width:0; }
-.sirsel { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .sirsel > span { width:96px; flex:none; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); }
-.shape.wav { width:auto; max-width:none; } .shape.wav button { padding:4px 10px; display:grid; place-items:center; } .shape.wav svg { width:24px; height:12px; }
-.sirknobs { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start; }
-#sirWarn { margin:12px 0 0; color:#fde047; font-size:12.5px; }
-/* sons 8 bits (même plugin) : huit touches avec la forme du son, réglages du son choisi repliés */
-.chip { margin-top:16px; padding-top:14px; border-top:1px dashed var(--line); }
-.chiph { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-bottom:12px; } .chiph h3 { margin:0 auto 0 0; font-size:14px; } .chiph .sw { --z:var(--c); }
-.chprow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; align-items:center; }
+/* sirène dub (plugin) : pad à tenir, courbe de hauteur à glisser, réglages repliés ; dessin plat, valeur au centre des boutons */
+.sir{--c:#fb7185;--pc:#fb7185;--on:#2a0a12;--sf:rgba(255,255,255,.08)}
+.sirlive{margin-left:8px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--on);background:var(--c)}
+#sirWarn{margin:14px 0 0;color:#fde047;font-size:12.5px}
+.sir h3{margin:0;font:700 11px/1 system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.sbtn{height:40px;padding:0 16px;border:0;border-radius:20px;background:var(--sf);color:var(--text);font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;transition:background .15s}
+.sbtn:hover:not(:disabled){background:rgba(255,255,255,.14)}.sbtn:disabled{color:#9aa5ba;cursor:default}
+.sbtn.ico{width:40px;padding:0;display:grid;place-items:center;flex:none}.sbtn svg{width:18px;height:18px}
+.sbtn[aria-expanded="true"],.sbtn[aria-expanded="true"]:hover{background:var(--text);color:#131926}
+.sbtn[aria-checked="true"],.sbtn[aria-checked="true"]:hover,.sbtn.go:not(:disabled){background:var(--c);color:var(--on)}
+.sirrow{display:grid;grid-template-columns:152px minmax(0,1fr);gap:28px}
+.sirplay{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:20px;padding-top:8px}
+.sirbar{display:flex;gap:8px}
+.sirpad{width:132px;height:132px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:#4a1a27;color:#ffd5db;box-shadow:0 0 0 8px rgba(251,113,133,.07);transition:background .08s,box-shadow .08s}
+.sirpad svg{width:50px;height:50px}.sirpad:hover{background:#5a2030}
+.sirpad[aria-pressed="true"]{background:var(--c);color:var(--on);box-shadow:0 0 0 8px rgba(251,113,133,.22)}
+.sirview{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sircv{position:relative;flex:1;min-height:132px;border-radius:12px;overflow:hidden;background:var(--in);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+.sircv svg{position:absolute;inset:0;width:100%;height:100%}
+.sircv path{fill:none;vector-effect:non-scaling-stroke}.sircv .gl{stroke:rgba(255,255,255,.055)}
+#sirPath{stroke:url(#sirGrad);stroke-width:2.5;stroke-linejoin:round}.sir.live #sirPath{stroke-width:4}
+#sirHz{position:absolute;left:12px;top:8px;font:500 20px/1.2 var(--mono);color:var(--c);font-variant-numeric:tabular-nums;pointer-events:none}
+#sirHz.low{top:auto;bottom:8px}
+.vol{display:flex;align-items:center;gap:10px;height:40px;margin:0;color:#9aa5ba}.vol svg{width:18px;height:18px;flex:none}
+.vol input{flex:1;min-width:0;height:24px;margin:0;accent-color:var(--c);cursor:pointer}
+.sirview .vol{width:160px;margin-left:auto}
+.sirset{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px 24px;margin-top:16px;padding:16px;border-radius:12px;background:var(--in)}
+.sgrp{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sgh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:32px}
+.sgk{display:flex;gap:14px}
+.wsel{display:flex;flex-wrap:wrap;gap:2px}
+.wsel button{width:34px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:#8d98ad;cursor:pointer;display:grid;place-items:center}
+.wsel button:hover{color:var(--text);background:rgba(255,255,255,.05)}.wsel button[aria-pressed="true"]{color:#fff;background:rgba(255,255,255,.13)}
+.wsel svg{width:24px;height:12px}#chipSeq path{stroke-width:2}
+.sgact{display:flex;align-items:center;gap:8px;align-self:flex-end;margin-left:auto}
+/* boutons rotatifs plats : anneau seul, valeur et unité au centre */
+.sir .kw{position:relative;width:72px;gap:2px}
+.sir .knob.sm{width:68px;height:68px}
+.sir .knob .cap,.sir .knob .tk{display:none}
+.sir .knob.sm .trk{stroke:rgba(255,255,255,.1);stroke-width:7}.sir .knob.sm .val{stroke-width:7;filter:none}
+.sir .kw .kval{position:absolute;left:0;right:0;top:20px;display:flex;flex-direction:column;align-items:center;gap:2px;font:500 14px/1.05 var(--mono);color:var(--c);pointer-events:none}
+.sir .kw .kval em{margin:0}
+/* sons 8 bits (même plugin) : huit pads avec la forme du son, réglages du son choisi repliés */
+.chip{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.chiph{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-bottom:14px}
+.chiph h3{flex:1}.chiph .vol{width:160px}
+.chpads{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.chpad{position:relative;min-width:0;height:72px;padding:0 4px;border:0;border-radius:12px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:rgba(255,255,255,.055);color:var(--text);font-size:13px;font-weight:600;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;transition:background .08s}
+.chpad svg{width:44px;height:18px;flex:none;fill:none;stroke:var(--c);stroke-width:2.4;stroke-linejoin:round}
+.chpad span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sirpad,.sircv,.chpad{-webkit-touch-callout:none}
+.chpad:hover{background:rgba(255,255,255,.1)}
+.chpad[aria-current="true"]{background:rgba(251,113,133,.2)}
+.chpad.edited::after{content:"";position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.chpad:active,.chpad[aria-pressed="true"]{background:var(--c);color:var(--on)}
+.chpad:active svg,.chpad[aria-pressed="true"] svg{stroke:var(--on)}.chpad.edited[aria-pressed="true"]::after{background:var(--on)}
+@media(max-width:700px){.sirrow{grid-template-columns:minmax(0,1fr);gap:20px}.sirplay{flex-direction:row;justify-content:center;gap:24px}.sirpad{width:112px;height:112px}
+  .sirview .vol,.chiph .vol{width:100%}.chiph [data-ke]{flex:1 0 100%}.chpads{grid-template-columns:repeat(4,minmax(0,1fr))}.chpad{padding:0 2px;font-size:12.5px}.sirset{padding:14px}}
+@media(max-width:420px){.chpads .chpad{padding:0 1px;font-size:10.5px;letter-spacing:-.2px}}   /* téléphone : « Explosion » entier, quelle que soit la police */
 .meter { height:9px; background:#0b1015; border-radius:5px; overflow:hidden; position:relative; min-width:80px; }   /* matrice de sortie : niveau de chaque voie */
 .meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #34d399 0 70%, var(--warn) 85%, var(--bad)); transition:width .08s; }
-.chpads { display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:8px; }
-.chpad { position:relative; min-width:0; height:72px; padding:0 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; border-radius:12px; cursor:pointer;
-  border:1px solid rgba(251,113,133,.3); background:linear-gradient(180deg, #2a161e, #170c11); color:#fecdd3; font:600 12.5px/1.2 system-ui, sans-serif;
-  touch-action:manipulation; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; transition:background .08s, box-shadow .08s; }
-.chpad svg { width:44px; height:18px; flex:none; fill:none; stroke:var(--c); stroke-width:2.4; stroke-linejoin:round; }
-.chpad span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media (max-width:420px) { .pband h3 { font-size:9.5px; letter-spacing:0; gap:4px; } .pband .bhead { gap:3px; } .pband .bhead .led { padding:5px; gap:0; font-size:0; }
-  .chpads .chpad { padding:0 1px; font-size:10.5px; letter-spacing:-.2px; } }   /* téléphone : « Explosion » entier, quelle que soit la police */
-.chpad:hover, .chpad[aria-current=true] { border-color:var(--c); } .chpad[aria-current=true] { background:linear-gradient(180deg, #4a1f2c, #2a121a); }
-.chpad.edited::after { content:""; position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--c); }
-.chpad:active, .chpad[aria-pressed=true] { background:var(--c); color:#26060c; box-shadow:0 0 18px rgba(251,113,133,.55); }
-.chpad:active svg, .chpad[aria-pressed=true] svg { stroke:#26060c; } .chpad.edited[aria-pressed=true]::after { background:#26060c; }
-#chipEdit { padding:6px 12px; font-size:12.5px; } #chipEdit[aria-expanded=true] { border-color:var(--c); color:#fecdd3; }
-.chipset { display:flex; flex-direction:column; gap:10px; margin-top:12px; padding:12px; border-radius:14px; background:var(--in); border:1px solid var(--line); }
-.chipact { display:flex; gap:10px; flex-wrap:wrap; } #chipSeq path { stroke-width:2; }
+@media (max-width:420px) { .pband h3 { font-size:9.5px; letter-spacing:0; gap:4px; } .pband .bhead { gap:3px; } .pband .bhead .led { padding:5px; gap:0; font-size:0; } }
 /* délai analogique : son direct et répétitions selon le mélange */
 #synCard .hpre { --pc:#ffa24a; }
 #tbCard .hpre { --pc:#ff6a5c; }
@@ -94,8 +122,7 @@
 #fxInfo, #dlyInfo { margin-top:10px; color:var(--dim); font-size:12.5px; }
 @media (max-width:900px) { .fxrow { grid-template-columns:1fr; } }
 @media (max-width:1000px) { .fltu { grid-template-columns:1fr; } }
-@media (max-width:700px) { .sirrow, .chprow { grid-template-columns:minmax(0,1fr); } .sirsel > span { width:auto; } .chpads { grid-template-columns:repeat(4, minmax(0,1fr)); } .chpad { padding:0 2px; font-size:12px; }
-  .chip .shape.wav { width:100%; } .chip .shape.wav button { padding:5px 0; } .fuk { justify-content:space-around; flex-wrap:wrap; } .fuk .fkill { width:100%; align-self:auto; padding:12px 0; } }
+@media (max-width:700px) { .fuk { justify-content:space-around; flex-wrap:wrap; } .fuk .fkill { width:100%; align-self:auto; padding:12px 0; } }
 @media (prefers-reduced-motion:reduce) { .rst.arm { animation:none; } }
 /* mixage (plugin) : une tranche par voie (départs, fader, vumètre), une par retour d'effet */
 #mxrCard { --c:#34d399; } #mxrCard .hpre { --pc:#34d399; }
