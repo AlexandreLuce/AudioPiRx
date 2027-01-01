@@ -8,7 +8,7 @@ atexit.register(shutil.rmtree, T, True)
 os.environ["AUDIOPIRX_WIFI_RUN"] = os.path.join(T, "run")
 os.environ["AUDIOPIRX_WIFI_CONF"] = os.path.join(T, "audiopirx-wifi")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web"))
-import audiopirx_wifi as w
+import audiopirx_wifi as w  # noqa: E402
 
 BAD = 0
 
@@ -193,11 +193,11 @@ w.ap_active = lambda *a, **k: False
 w.radio_on = lambda: True
 w.ap_clients = lambda dev: 0
 for eth, reason in ((False, "secours"), (True, "manuel")):
-    w.device_states = lambda: {"eth0": ("ethernet", "connected" if eth else "unavailable", ""),
-                               "wlan0": ("wifi", "disconnected", "")}
+    w.device_states = lambda eth=eth: {"eth0": ("ethernet", "connected" if eth else "unavailable", ""),
+                                       "wlan0": ("wifi", "disconnected", "")}
     d, ups = w.Watchdog(), []
     d.hold = w.time.monotonic() + 60
-    d.ap_up = lambda dev, r: ups.append(r)
+    d.ap_up = lambda dev, r, ups=ups: ups.append(r)
     w.request("release_ap")
     d.step("wlan0")
     check(f"service : point d'accès rouvert tout de suite ({reason})", ups == [reason] and not d.hold, ups)

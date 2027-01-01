@@ -594,7 +594,7 @@ try:
         a, b = renamed("Auteur", True)
         left = [step]
 
-        def cut(*c, **k):
+        def cut(*c, left=left, **k):
             left[0] -= 1
             if left[0] == 0:
                 raise KeyboardInterrupt
@@ -617,7 +617,7 @@ try:
             a, b = renamed("Auteur", True)
             real, left = getattr(where, name), [nth]
 
-            def full(*x, **k):
+            def full(*x, left=left, real=real, **k):
                 left[0] -= 1
                 if left[0] == 0:
                     raise OSError(28, "No space left on device")
