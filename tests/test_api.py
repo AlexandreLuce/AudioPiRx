@@ -373,6 +373,11 @@ try:
     ids = [x["id"] for x in b.get("sources", [])]
     check(all(x in ids for x in ("sendspin", "sendspin2", "sendspin3")) and set(b.get("sendspin", {})) == set(ids) & {
         "sendspin", "sendspin2", "sendspin3"}, f"/api/status : trois sources Sendspin et l'état de chaque lecteur ({ids})")
+    hl, nt = b.get("health") or {}, b.get("network") or {}
+    check(hl.get("state") in ("ok", "warn", "bad") and any(f["id"] == "engine" for f in hl.get("flows", []))
+          and nt.get("link") in ("ethernet", "wifi", "ap", "none") and "ping" in nt, f"/api/status : santé et connexion ({hl.get('state')}, {nt})")
+    code, b, _ = req("POST", "/api/wifi", {"action": "radio", "on": "oui"}, cookie=ck)
+    check(code in (400, 409), f"Wi-Fi, marche et arrêt : valeur fausse refusée, ou Pi sans Wi-Fi ({code} {b})")
     cmdfile = lambda sid: P("run", f"{sid}-cmd")   # noqa: E731
     code, _, _ = req("POST", "/api/sendspin", {"cmd": "toggle", "id": "sendspin2"}, cookie=ck)
     check(code == 200 and open(cmdfile("sendspin2")).read() == "toggle\n" and not os.path.exists(cmdfile("sendspin"))

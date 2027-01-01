@@ -7,26 +7,29 @@ faite ici serait perdue pour l'autre projet, et refusée au dépôt suivant. plu
 Aucun plugin n'entre ici sans être vérifié et approuvé par AP-Plugins pour les deux projets : un fichier qui n'en vient pas, ou un
 plugin déposé pour essai sans approbation, est un défaut.
 
-La console (web/index.html) contient une copie de la façade de chaque instrument (panneau.css, panneau.js) : la même que la source."""
+La page (web/page) contient une copie de la façade de chaque instrument (NOM-panneau.css, NOM-panneau.js) : la même que la source
+(plugins/*/panneau.css, panneau.js). Mêmes noms de morceaux que dans AudioPiTx."""
 import hashlib, json, os, re, sys
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICI = os.path.join(RACINE, "plugins")
-COPIE = re.compile(r"/\* ([^\n*]+), façade \((css|js)\) : début \*/\n(.*?)/\* \1, façade \(\2\) : fin \*/", re.S)
+PAGE = os.path.join(RACINE, "web", "page")
 
 
 def facades():
-    """Défauts des façades copiées dans la console : absente, en trop, ou différente de sa source."""
-    def lire(p):
-        with open(p, encoding="utf-8") as f:
-            return f.read().strip()
-    copies = [(nom, sorte, txt.strip()) for nom, sorte, txt in COPIE.findall(lire(os.path.join(RACINE, "web", "index.html")))]
-    sources = {(pid, s): lire(os.path.join(ICI, pid, "panneau." + s)) for pid in sorted(os.listdir(ICI)) for s in ("css", "js")
+    """Défauts des façades copiées dans la console : absente, en trop, différente de sa source, ou pas dans la page."""
+    def lire(*p):
+        with open(os.path.join(*p), encoding="utf-8") as f:
+            return f.read()
+    sources = {(pid, s): lire(ICI, pid, "panneau." + s) for pid in sorted(os.listdir(ICI)) for s in ("css", "js")
                if os.path.isfile(os.path.join(ICI, pid, "panneau." + s))}
-    out = [f"plugins/{pid}/panneau.{s} : pas de copie identique dans web/index.html" for (pid, s), txt in sources.items()
-           if not any(s == c[1] and txt == c[2] for c in copies)]
-    out += [f"web/index.html, façade « {nom} » ({s}) : ne correspond à aucun plugins/*/panneau.{s}" for nom, s, txt in copies
-            if txt not in [v for k, v in sources.items() if k[1] == s]]
+    copies = {n: lire(PAGE, n) for n in sorted(os.listdir(PAGE)) if re.search(r"-panneau\.(css|js)$", n)}
+    plan = lire(PAGE, "index.html")
+    out = [f"plugins/{pid}/panneau.{s} : pas de copie identique dans web/page" for (pid, s), txt in sources.items()
+           if not any(n.endswith("." + s) and txt == c for n, c in copies.items())]
+    out += [f"web/page/{n} : ne correspond à aucun plugins/*/{n.rsplit('-', 1)[1]}" for n, c in copies.items()
+            if c not in [v for k, v in sources.items() if n.endswith("." + k[1])]]
+    out += [f"web/page/{n} : absent du plan (web/page/index.html)" for n in copies if f"<!-- inclure : {n} -->\n" not in plan]
     return out, len(copies)
 
 

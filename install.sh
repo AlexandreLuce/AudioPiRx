@@ -117,8 +117,11 @@ getent passwd audiopirx >/dev/null || useradd --system --no-create-home --home-d
 install -d /opt/audiopirx-web /opt/audiopirx-plugins/lib
 install -m 644 web/audiopirx_web.py web/audiopirx_plugins.py web/audiopirx_hardware.py web/audiopirx_systemd.py \
     web/audiopirx_update.py web/audiopirx_wifi.py web/audiopirx_backup.py web/audiopirx_auth.py web/audiopirx_dac.py \
-    web/audiopirx_diag.py web/audiopirx_front.py web/index.html \
+    web/audiopirx_diag.py web/audiopirx_health.py web/audiopirx_front.py web/audiopirx_page.py \
     engine/audiopirx_bus.py /opt/audiopirx-web/
+# La page, en un seul fichier rassemblé à partir de web/page
+python3 web/audiopirx_page.py /opt/audiopirx-web/index.html
+chmod 644 /opt/audiopirx-web/index.html
 # Accès à la page : empreinte du mot de passe et sessions, lisibles par root seul. Un mot de passe mis dans l'ancienne
 # unité (AUDIOPIRX_WEB_PASSWORD, en clair) est repris avant que l'unité ne soit remplacée.
 install -d -m 700 /etc/audiopirx

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AudioPiRx</title>
+<style>
+<!-- inclure : base.css -->
+<!-- inclure : flux.css -->
+<!-- inclure : plugins.css -->
+<!-- inclure : sortie.css -->
+<!-- inclure : console.css -->
+<!-- inclure : systeme.css -->
+<!-- inclure : dialogues.css -->
+<!-- inclure : commandes.css -->
+<!-- inclure : egaliseur.css -->
+<!-- inclure : effets.css -->
+<!-- inclure : synthe-panneau.css -->
+<!-- inclure : bass33-panneau.css -->
+<!-- inclure : beat88-panneau.css -->
+<!-- inclure : sampler-panneau.css -->
+</style>
+</head>
+<body>
+<!-- inclure : entete.html -->
+
+<main>
+  <nav class="tabs" id="nav" role="tablist">
+    <button type="button" role="tab" data-tab="mix" id="nav-mix" aria-controls="tab-mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Console</span></button>
+    <button type="button" role="tab" data-tab="statut" id="nav-statut" aria-controls="tab-statut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Statut</span></button>
+    <button type="button" role="tab" data-tab="sortie" id="nav-sortie" aria-controls="tab-sortie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><circle cx="12" cy="14" r="4"/><path d="M12 6h.01"/></svg><span>Sortie &amp; zones</span></button>
+    <button type="button" role="tab" data-tab="plugins" id="nav-plugins" aria-controls="tab-plugins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg><span>Plugins</span></button>
+    <button type="button" role="tab" data-tab="systeme" id="nav-systeme" aria-controls="tab-systeme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><span>Système</span></button>
+  </nav>
+
+  <!-- ======================================================== Statut -->
+<!-- inclure : statut.html -->
+
+  <!-- ======================================================== Sortie & zones -->
+<!-- inclure : sortie.html -->
+
+  <!-- ======================================================== Mixage -->
+<!-- inclure : console.html -->
+
+  <!-- ======================================================== Système (comme AudioPiTx) -->
+<!-- inclure : systeme.html -->
+
+  <!-- ======================================================== Plugins -->
+<!-- inclure : plugins.html -->
+
+  <footer id="foot">AudioPiRx</footer>
+</main>
+
+<!-- inclure : dialogues.html -->
+
+<script>
+<!-- inclure : base.js -->
+<!-- inclure : mot-de-passe.js -->
+<!-- inclure : cartes.js -->
+<!-- inclure : voies.js -->
+<!-- inclure : statut.js -->
+<!-- inclure : reglage-son.js -->
+<!-- inclure : matrice.js -->
+<!-- inclure : courbe.js -->
+<!-- inclure : sortie.js -->
+<!-- inclure : carte-son.js -->
+<!-- inclure : commandes.js -->
+<!-- inclure : vumetres.js -->
+<!-- inclure : console.js -->
+<!-- inclure : egaliseur.js -->
+<!-- inclure : prereglages.js -->
+<!-- inclure : filtre.js -->
+<!-- inclure : direct.js -->
+<!-- inclure : echo.js -->
+<!-- inclure : delai.js -->
+<!-- inclure : sirene.js -->
+<!-- inclure : synthe-panneau.js -->
+<!-- inclure : synthe.js -->
+<!-- inclure : bass33-panneau.js -->
+<!-- inclure : bass33.js -->
+<!-- inclure : beat88-panneau.js -->
+<!-- inclure : beat88.js -->
+<!-- inclure : sampler-panneau.js -->
+<!-- inclure : sampler.js -->
+<!-- inclure : mpk.js -->
+<!-- inclure : mixage.js -->
+<!-- inclure : plugins.js -->
+<!-- inclure : rafraichissement.js -->
+<!-- inclure : mises-a-jour.js -->
+<!-- inclure : systeme.js -->
+<!-- inclure : wifi.js -->
+<!-- inclure : rapport.js -->
+<!-- inclure : sauvegarde.js -->
+let TAB0 = "mix";
+try { TAB0 = localStorage.getItem(TAB_KEY) || "mix"; } catch (_) {}
+function startApp() {
+  if (STARTED) { poll(); pollEq(); if (CUR === "systeme") loadAccess(); return; }
+  STARTED = true;
+  showTab(TAB0);
+  poll(); pollEq();
+  setInterval(() => { if ($("#gate").hidden) poll(); }, 500);
+  setInterval(() => { if ($("#gate").hidden) pollEq(); }, 3000);
+  setInterval(() => { if ($("#gate").hidden) pollLevel(); }, 125);
+}
+api("/api/session").then(s => { if (s.mode === "unset" || !s.logged) gate(s.mode); else startApp(); })
+  .catch(() => startApp());
+</script>
+</body>
+</html>

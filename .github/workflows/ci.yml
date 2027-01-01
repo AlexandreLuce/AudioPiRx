@@ -36,6 +36,10 @@ jobs:
         run: ./audiopirx-engine -h && ./audiopirx-vban -h
       - name: Page web
         run: python3 tests/test_web.py
+      - name: Santé et connexion (pastilles de l'en-tête)
+        run: python3 tests/test_health.py
+      - name: Wi-Fi (marche et arrêt, point d'accès de secours, réseaux connus)
+        run: python3 tests/test_wifi.py
       - name: Page web de bout en bout (adresses, refus, mot de passe, plugins, sauvegarde)
         run: python3 tests/test_api.py
       - name: La même chose à travers le frontal sans droits (page root sur son socket local, comme sur le Pi)

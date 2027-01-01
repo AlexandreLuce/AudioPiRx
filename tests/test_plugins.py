@@ -21,6 +21,7 @@ sys.path[:0] = [os.path.join(ROOT, "web"), os.path.join(ROOT, "plugins", "sdk"),
 import audiopirx_plugin as ap  # noqa: E402
 import audiopirx_plugins as plugins  # noqa: E402
 import audiopirx_web as w  # noqa: E402
+import audiopirx_page as web_page  # noqa: E402
 
 fails = 0
 
@@ -85,7 +86,7 @@ check(not bad and not noimg, f"{len(ids)} plugins : catégorie connue, illustrat
       + (f" (à revoir : {bad + noimg})" if bad or noimg else ""))
 
 # ------------------------------------------------------------------ préréglages et réglages par défaut
-page = open(os.path.join(ROOT, "web", "index.html"), encoding="utf-8").read()
+page = web_page.build()
 RST = {}
 for pid, body in re.findall(r"^  (filter|delay|siren|echo|mixer): \(\) => \(\{ (.*?) \}\),$", page, re.M):
     RST[pid] = {k: float(v) for k, v in re.findall(r"(\w+): (-?[\d.]+)", body)}

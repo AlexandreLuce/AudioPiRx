@@ -1,0 +1,19 @@
+  <section class="tab" id="tab-plugins" role="tabpanel" aria-labelledby="nav-plugins" hidden>
+    <div class="zones" id="plugList"></div>
+    <section class="zone" id="zPlAdd" style="--z:var(--zpl);margin-top:16px">
+      <div class="zhead">
+        <span class="zi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+        <div class="ztit"><h2>Ajouter un <em>plugin</em></h2></div>
+        <button class="zfold" type="button" aria-expanded="true" title="Réduire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="zbody">
+        <div class="zsec">Catalogue</div>
+        <div id="plugCat"></div>
+        <div class="zsec">Depuis une adresse</div>
+        <div class="pladd" id="plugUrlBox"><input id="plugUrl" type="url" placeholder="Adresse d'une archive ZIP de plugin (https://…)"><button class="btn" type="button" id="plugUrlGo">Examiner…</button></div>
+        <p class="hint" id="plugUrlOff" hidden>Installation hors catalogue interdite : seuls les plugins fournis avec AudioPiRx peuvent être ajoutés.</p>
+        <label class="chk"><input type="checkbox" id="plugUrlOk"> Permettre les plugins hors catalogue (adresse d'une archive)</label>
+        <div id="plugJob"></div>
+      </div>
+    </section>
+  </section>

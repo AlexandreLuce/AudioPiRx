@@ -1,0 +1,22 @@
+/* ---------- Système (comme AudioPiTx) */
+.pwrcard{display:flex;flex-direction:column}.pwrcard .actions{margin-top:auto;padding-top:16px}
+.svct{width:100%;border-collapse:collapse;font-size:13.5px}
+.svct th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.svct td{padding:6px 8px;border-bottom:1px solid var(--line)}.svct tr:last-child td{border-bottom:0}.svct td:first-child{font:500 12.5px var(--mono)}
+.wnet{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;width:100%;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);
+  color:var(--text);font:inherit;text-align:left}
+.wnet.on{border-color:color-mix(in srgb,var(--zwf) 60%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--zwf) 16%,transparent)}
+button.wnet{cursor:pointer;transition:.2s}button.wnet:hover{border-color:var(--zwf)}
+.wnet .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sig{font:600 12px var(--mono);color:var(--muted);white-space:nowrap}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.fgrid.four{grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.9fr)}
+.fgrid label,.plgrid label{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;font-size:13px;color:var(--muted);font-weight:600;min-width:0}
+.fgrid input,.fgrid select,.plgrid input,.plgrid select{width:100%}
+.pwf{position:relative;display:block}.pwf input{width:100%;padding-right:44px}
+.pwshow{position:absolute;right:6px;top:50%;margin-top:-16px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.pwshow svg{width:17px;height:17px}.pwshow:hover{color:var(--text)}
+.chk{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.chk input{width:auto;margin:0;accent-color:var(--z,var(--acc))}
+form .dirty{margin-right:auto;font-size:12.5px;font-weight:600;color:var(--warn);visibility:hidden}form.dirty .dirty{visibility:visible}
+form [type=reset]{display:none}form.dirty [type=reset]{display:inline-flex}
+.bkrep{margin:8px 0 0;padding-left:18px;font-size:13.5px}.bkrep li{margin:3px 0}.bkrep li.ok{color:#86efac}.bkrep li.warn{color:#fde047}.bkrep li.info{color:var(--muted)}
