@@ -6,8 +6,14 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 
 ## Non publié
 
+## 0.4.4 — 2027-01-01
+
 ### Nouveautés
 
+- **Nouveaux noms** : la boîte à rythmes devient **Beat88** et la basse acid **Bass33**. La mise à jour remplace les plugins déjà
+  installés et reprend leurs réglages et leurs données ; les associations MIDI enregistrées restent valables.
+- **Synchro du tempo** : un bouton « Synchro » sur la basse, la boîte à rythmes et le sampler les fait jouer au même tempo et sur la
+  même mesure. Moteur audio à mettre à jour.
 - **Surface de contrôle MIDI 2.12.0** : le contrôleur branché sur un PC ou un Mac se joue aussi depuis Firefox. La page s'ouvre alors par le
   nom du Pi, car Firefox refuse le MIDI à une adresse IP, et elle dit quoi accepter.
 - **Santé et connexion en haut de la page**, comme dans AudioPiTx. « Santé » regarde la dernière minute : coupures du DAC et des cartes en
@@ -26,6 +32,7 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
   puis les rattrapages s'emballaient. Le moteur lui garde maintenant au moins 6 ms de réserve ; avec un tampon plus court que cela, elle
   joue quelques millisecondes après le DAC principal. Moteur audio à mettre à jour.
 - **Fréquence de sortie** : passer de 96 à 48 kHz ne réduit plus le tampon sous 384 / 128, le minimum conseillé.
+- **Beat88 1.1.1 et synthé 1.0.2** : deux calculs signalés par l'analyse de code, faits sur des nombres plus grands.
 
 ## 0.4.3 — 2027-01-01
 

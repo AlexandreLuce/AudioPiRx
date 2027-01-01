@@ -16,7 +16,7 @@ sur 2 à 8 voies : en stéréo, avec un caisson, en système actif filtré sur l
   <img src="docs/img/console-zone.png" width="780" alt="AudioPiRx, onglet Console : une zone avec ses sources A, B et C (niveau, graves, médiums, aigus), le master, et les interrupteurs Traitements et Limiteur de la zone">
 </p>
 
-> **Version 0.4.3 (préversion)**, essayée sur deux Raspberry Pi 3 B avec un DAC USB et une carte I2S analogique + optique.
+> **Version 0.4.4 (préversion)**, essayée sur deux Raspberry Pi 3 B avec un DAC USB et une carte I2S analogique + optique.
 > Restent à valider : longues écoutes, Bluetooth, sortie AC-3, autres modèles de Pi (voir la [feuille de route](TODO.md)).
 > [Vos essais sont les bienvenus](https://github.com/AlexandreLuce/AudioPiRx/issues/new/choose).
 

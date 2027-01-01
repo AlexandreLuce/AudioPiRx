@@ -88,7 +88,7 @@
 #include "../plugins/bass33/bass33.h"
 #include "../plugins/beat88/beat88.h"
 
-#define VERSION     "0.4.3"
+#define VERSION     "0.4.4"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
 #define NSRC        10            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
 #define NZ          DSP_MAX_ZONES
