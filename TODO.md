@@ -221,6 +221,17 @@ manque). Reste : compensation de la latence interne
 des cartes USB (1 à 2 ms) mesurée plutôt que réglée à la main, pré-écoute sur une carte supplémentaire (chantier 13). Les deux sorties d'une même carte I2S (PCM5122 + WM8804) lisent le même flux I2S : elles
 se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 
+**Carte USB en plus : pertes de 1 ms, corrigé dans `main` le 01/01/2027 (426e393), pas encore publié.** Pi .85, Pi 3 B, carte I2S
+WM8804 en principale et PCM2704 en USB, 48 kHz : avec un tampon de 192 / 64, la carte USB n'avait que 3 ms de réserve et perdait des
+paquets de 1 ms, sans manque compté ; chaque perte demandait ensuite environ 48 rattrapages. En une minute sous la même charge : 3 pertes
+et 317 rattrapages avec l'ancien moteur, 0 et 124 avec le nouveau (environ 2,2 par seconde : l'écart d'horloge seul). Le moteur garde
+maintenant 6 ms au moins à une carte USB, et la page ne descend plus sous 384 / 128 en passant de 96 à 48 kHz. CI verte. Reste :
+
+- [ ] avant la prochaine version : contrat relevé et essais relancés dans AP-Plugins (le moteur a changé) ;
+- [ ] installer le moteur et la page corrigés sur le Pi .85, resté en 0.4.3 avec un tampon de 384 / 128. D'ici là, ne pas y remettre
+  192 / 64 : la page actuelle peut le faire en passant à 96 kHz en tampon court, puis en revenant à 48 kHz ;
+- [ ] écoute longue de la carte USB : rien de plus long que trois minutes n'a été mesuré, et aucune écoute n'a été faite.
+
 HiFiBerry DAC8x (Pi 5), cartes USB 5.1 et 7.1 : ordre des voies, noms dans la matrice, réglage `RX_CHANNELS` depuis
 la page web.
 
