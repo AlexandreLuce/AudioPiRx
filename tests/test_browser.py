@@ -271,6 +271,54 @@ def equalisers(page, eq, width):
     page.wait_for_timeout(200)
 
 
+# carte Sirène dub : réglages repliés puis ouverts (retenus), courbe à glisser, niveau, son modifié à enregistrer ; rend les écarts
+SIREN = r"""async () => {
+  const bad = [], el = id => document.getElementById(id), want = (what, ok) => ok || bad.push(what), was = {...EQV}, real = window.api, sent = [];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  window.api = async (u, b) => {               // rien n'atteint le serveur : la relecture des réglages rend ceux de la page
+    if (b) sent.push([u, b]);
+    return u === "/api/eq" ? {...EQV} : b ? {} : real(u, b); };
+  try {
+    for (const [set, btn] of [["sirSet", "sirEdit"], ["chipSet", "chipEdit"]]) {
+      want(set + " replié au départ", !el(set).offsetParent);
+      el(btn).click();
+      want(set + " ouvert", !!el(set).offsetParent && el(btn).getAttribute("aria-expanded") === "true");
+    }
+    want("ouverts : retenus", JSON.parse(localStorage.getItem("audiopirx-sirene")).length === 2);
+    const cv = el("sirCurve"), r = cv.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const ev = (t, dx, dy) => cv.dispatchEvent(new PointerEvent(t, {bubbles: true, button: 0, pointerId: 1, clientX: x + dx, clientY: y + dy}));
+    cv.setPointerCapture = () => {};
+    setEq({sir_pitch: 600, sir_rate: 4});
+    const d0 = el("sirPath").getAttribute("d");
+    ev("pointerdown", 0, 0); ev("pointermove", 3, -3);
+    want("toucher la courbe ne change rien", EQV.sir_pitch === 600 && EQV.sir_rate === 4);
+    ev("pointermove", 2, -20);
+    want("vers le haut : plus aigu, même vitesse", EQV.sir_pitch > 900 && EQV.sir_rate === 4);
+    ev("pointermove", -60, -20);
+    want("vers la gauche : plus lent", EQV.sir_rate < 4);
+    ev("pointerup", -60, -20);
+    const end = EQV.sir_rate;
+    ev("pointermove", 80, 80);
+    want("lâchée : ne suit plus", EQV.sir_rate === end && !dragging);
+    want("courbe redessinée", el("sirPath").getAttribute("d") !== d0 && !/NaN/.test(el("sirPath").getAttribute("d")));
+    const lv = document.querySelector('[data-ke="chp_level"] input'); lv.value = -30; lv.dispatchEvent(new Event("input"));
+    want("niveau au curseur", EQV.chp_level === -30);
+    setEq({chp_sel: 2, ...CHIP.snd[1].v});
+    want("son tel quel : rien à enregistrer", el("chipSave").disabled);
+    setEq({chp_len: EQV.chp_len + 100});
+    want("son modifié : à enregistrer, touche marquée", !el("chipSave").disabled && !!document.querySelector('.chpad.edited[data-chip="2"]'));
+    await wait(150); sent.length = 0; el("chipSave").click(); await wait(80);
+    want("enregistré dans le son choisi", sent.some(([u, b]) => u === "/api/eq" && b.chp_sel === 2 && b.chp_len === CHIP.snd[1].v.chp_len + 100)
+      && sent.some(([u, b]) => u === "/api/plugins" && b.command === "chipsave"));
+    for (const btn of ["sirEdit", "chipEdit"]) el(btn).click();
+    want("repliés de nouveau", el("sirSet").hidden && el("chipSet").hidden && localStorage.getItem("audiopirx-sirene") === "[]");
+  } finally {
+    await wait(150);
+    window.api = real; eqTx.seq++; EQV = was; renderEq();
+  }
+  return bad.join(", "); }"""
+
+
 def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
@@ -341,7 +389,10 @@ def console(page, errs, width):
     page.click('button[data-tab="mix"]')
     page.wait_for_selector("#sirCard", state="visible", timeout=8000)
     page.wait_for_selector('.chpad[data-chip="8"]', state="visible", timeout=8000)
-    page.click("#chipEdit")                                        # réglages du son 8 bits dépliés : mesurés avec le reste
+    got = page.evaluate(SIREN)
+    check(got == "", f"sirène ({width} px) : réglages repliables, courbe, niveau, enregistrement d'un son" + (f" ({got})" if got else ""))
+    page.click("#sirEdit")                                         # réglages dépliés : mesurés avec le reste
+    page.click("#chipEdit")
     page.wait_for_timeout(600)
     real = [e for e in errs if "Failed to load resource" not in e]
     text = page.locator("#tab-mix").inner_text()

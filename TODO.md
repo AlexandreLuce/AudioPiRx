@@ -224,13 +224,14 @@ se coupent séparément (fait), mais ne peuvent pas jouer deux sons différents.
 **Page découpée en morceaux, santé, connexion et Wi-Fi (01/01/2027), pas encore publié.** La page est faite comme celle d'AudioPiTx :
 `web/page/index.html` est le plan, `web/audiopirx_page.py` rassemble les morceaux, `install.sh` écrit la page entière. Mêmes noms de
 morceaux qu'AudioPiTx quand le contenu est le même ; façades des instruments : `NOM-panneau.css` et `.js`, identiques à leur source.
-- [ ] point d'accès de secours à essayer sur un vrai Pi (vérifié par `tests/test_wifi.py` seulement) : remis à plus tard par
-  l'utilisateur ; il faut un accès SSH au .85 et débrancher son câble Ethernet ;
-- [x] AP-Plugins : ses essais `test_synth`, `test_bass33` et `test_beat88` reconnaissaient AudioPiTx à la présence de `web/page`, ce qui n'est
-  plus vrai : corrigés dans sa branche `plugin/synchro` (d32bd35), avec son contrat relevé ;
-- [x] branche `plugin/synchro` : ce découpage y est fusionné, ses changements de page reportés dans les morceaux ;
-- [ ] carte de la sirène d'AudioPiTx (courbe à glisser, réglages repliés, ses commits f936c72 et 7ad4277) à reprendre :
-  accord de l'utilisateur le 01/01/2027, après la fusion de ce découpage dans `plugin/synchro`.
+- [x] Wi-Fi de secours essayé sur le .85 le 01/01/2027 (web 5bf0b4f ; cartes WM8804 et Burr-Brown USB, essai réseau seulement) :
+  Wi-Fi coupé, câble débranché à 22:08:49, Wi-Fi rallumé seul à 22:12:04 ; recoupé au retour de l'Ethernet. Wi-Fi laissé coupé à la
+  demande de l'utilisateur ;
+- [ ] ouverture du point d'accès lui-même (aucun réseau connu joignable) : pas essayée sur un Pi, `tests/test_wifi.py` seulement ;
+- [x] AP-Plugins : essais `test_synth`, `test_bass33` et `test_beat88` corrigés (d32bd35) ;
+- [x] carte de la sirène d'AudioPiTx reprise (courbe à glisser, réglages repliés) : essayée dans Edge à 360, 500 et 1280 px ;
+- [x] branche `plugin/synchro` : découpage et carte de la sirène repris, plugins approuvés par AP-Plugins ;
+- [ ] contrat à relever dans AP-Plugins sur le résultat ; essai sur un Pi avant toute version.
 
 **Carte USB en plus : pertes de 1 ms, corrigé dans `main` le 01/01/2027 (426e393), pas encore publié.** Pi .85, Pi 3 B, carte I2S
 WM8804 en principale et PCM2704 en USB, 48 kHz : avec un tampon de 192 / 64, la carte USB n'avait que 3 ms de réserve et perdait des

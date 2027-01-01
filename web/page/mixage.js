@@ -106,7 +106,7 @@ function renderFx() {
     box.querySelector("[data-fkill]").setAttribute("aria-pressed", !!v("kill"));
     press(box, "ftype", v("type") | 0); press(box, "fslope", v("slope") ? 1 : 0);
   }
-  press($("#sirCard"), "swave", EQV.sir_wave | 0); press($("#sirCard"), "slfo", EQV.sir_lfo | 0); chipDraw();
+  press($("#sirCard"), "swave", EQV.sir_wave | 0); press($("#sirCard"), "slfo", EQV.sir_lfo | 0); sirCurve(); chipDraw();
   $("#dlyCard").classList.toggle("byp", !!EQV.dly_bypass); $("#dlyByp").setAttribute("aria-checked", !!EQV.dly_bypass);
   press($("#dlyCard"), "dmode", EQV.dly_mode ? 1 : 0);
   $("#fxCard").classList.toggle("byp", !!EQV.fx_bypass); $("#fxByp").setAttribute("aria-checked", !!EQV.fx_bypass);
