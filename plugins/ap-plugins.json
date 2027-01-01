@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "86f380184019db497e8b75e6765b666562bffb29",
+ "commit": "b38ece8f2c4bee528081337efde7527a8adc825f",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -28,11 +28,11 @@
   "ir/mqtt.py": "8e3f46e0a4c8727edcaf12418be65574932b42f0754ac69d0bc52f1ecb314186",
   "ir/page.html": "1eeb0c7a743af483d9f26ae08159e4ab255867ca02d50d91e829735b5938ac67",
   "ir/plugin.json": "1105c82e1af0f7e77a5d1a1e604f5c0bb0f11c5616866b045bdca311963930c8",
-  "midi/distance.py": "caacbe3b336eec5c55457135c5eb6181180f02053f1fec13a6d1b2e5a6482705",
+  "midi/distance.py": "2ef4335543cff4439279639ed5c0a01367327e88a27ac45be24b3e82c331e602",
   "midi/image.svg": "83ac15909ebe41690950f40368a47e7eae6c081f02dc1167179b43c03f98cb8a",
-  "midi/main.py": "8a02e9cd844a15604d433becd4a9c65118112069dae81d6e0a281c408a2c59d8",
-  "midi/page.html": "a3147cc83ea8417a09701074b18ce9a4ab23f9d5562129a12bc1419553a78a8c",
-  "midi/plugin.json": "95b113c7a128459018ed3898df67e861d0807d21affddda4b9449cfc029cef1b",
+  "midi/main.py": "b8154f14361acf77d5c73caf45157ae9480b553cf87d75b1f55b4dbc781dba64",
+  "midi/page.html": "09de4d61ea36569abe3cc3306b9ac47357b68418ac05d7cb11094c1d00943cf3",
+  "midi/plugin.json": "88a0937a87eafad1391573e3b1f723782fada74ddded0bc1a80fb4bf455685ef",
   "midi/profiles.py": "49c97c462919aa233f92199b42f74b3b7259d390fb8ad7f12b14e30ef3f53f9c",
   "mixer/image.svg": "1c028c3c6351517637f52bb5b8361aed22cd9fa8f0e6ae0bef21da8d8a83186a",
   "mixer/main.py": "42ac2198469a9438cfd531e54dd033dd199e6173f9e98f5b030d842a26876222",
