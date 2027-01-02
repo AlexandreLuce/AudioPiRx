@@ -84,13 +84,13 @@ BLOCK=""
 if [ -n "$BLOCK" ]; then
     printf '%s\n[all]\n%s\n%s\n' "$BEGIN" "$BLOCK" "$END" >> $CFG
 fi
-# Loopback : 8 sous-voies (une par source), nommé « Loopback »
+# Loopback : 8 sous-voies ; VBAN 2/3 utilisent aussi les deux premières dans le sens inverse
 echo "options snd-aloop index=10 id=Loopback pcm_substreams=8" > /etc/modprobe.d/audiopirx-loopback.conf
 echo "snd-aloop" > /etc/modules-load.d/audiopirx.conf
 modprobe snd-aloop 2>/dev/null || true
 
-# 5. Sorties ALSA des sources : une sous-voie du Loopback chacune, convertie à la fréquence du moteur ; en AC-3, sortie
-#    optique encodée (plugin a52). La page les réécrit de même quand la fréquence change (web/audiopirx_dac.py)
+# 5. Sorties ALSA des sources converties à la fréquence du moteur ; VBAN 2/3 ont leurs voies Loopback inverses dédiées.
+#    En AC-3, sortie optique encodée (plugin a52). La page réécrit cette configuration au changement de fréquence.
 python3 -B web/audiopirx_dac.py --alsa > /etc/alsa/conf.d/60-audiopirx.conf.new
 mv /etc/alsa/conf.d/60-audiopirx.conf.new /etc/alsa/conf.d/60-audiopirx.conf
 

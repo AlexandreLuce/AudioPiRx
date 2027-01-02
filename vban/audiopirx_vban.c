@@ -2,16 +2,15 @@
  * audiopirx-vban : source VBAN d'AudioPiRx (reçoit un émetteur AudioPiTx, Voicemeeter ou tout émetteur VBAN).
  *
  *   VBAN direct (flux à la fréquence du moteur, RX_RATE) : VBAN/UDP -> anneau partagé -> moteur audio
- *   sinon :          VBAN/UDP -> réserve anti-gigue -> pcm ALSA « audiopirx_vban » (Loopback, conversion) -> moteur
+ *   sinon :          VBAN/UDP -> réserve anti-gigue -> pcm ALSA (Loopback, conversion) -> moteur
  *
  * - VBAN direct, la latence la plus courte : chaque paquet reçu est déposé aussitôt dans un anneau en mémoire
  *   partagée (/run/audiopirx-vban/audio, même format que le flux commun, audiobus.h) ; le moteur le lit lui-même,
  *   tient la réserve contre la gigue (VBAN_LATENCY, adaptative) et rattrape l'écart d'horloge. Pas de tampon ALSA,
  *   pas de sous-voie du Loopback.
  *
- * - Reçoit jusqu'à trois flux indépendants sur le même port, chacun avec son nom et son filtre d'émetteur. Le premier
- *   flux accepte toutes les fréquences via ALSA ; les flux 2 et 3 sont directs et doivent être à RX_RATE. Un débit
- *   différent est signalé dans l'état du flux et ses paquets sont écartés.
+ * - Reçoit jusqu'à trois flux indépendants sur le même port, chacun avec son nom et son filtre d'émetteur. Les trois
+ *   sont directs à RX_RATE ; à toute autre fréquence, chacun a sa propre réserve et son chemin ALSA de conversion.
  * - PCM 16, 24 ou 32 bits entiers, ou 32 bits flottants ; mono (copié sur les deux voies) ou stéréo (voies 1 et 2
  *   au-delà) ; toutes les fréquences VBAN (ALSA convertit à celle du moteur).
  * - Sinon (autre fréquence), réserve de VBAN_LATENCY ms contre la gigue du réseau. L'émetteur et le DAC n'ont pas la même
@@ -46,7 +45,7 @@
 #include "../engine/audiobus.h"
 #include "../engine/sdnotify.h"
 
-#define VERSION      "0.1.2"
+#define VERSION      "0.1.3"
 #define VBAN_HEADER  28
 #define RING         (1u << 16)                  /* trames : 1,4 s à 48 kHz, 0,7 s à 96 kHz */
 #define STATUS_FILE  "/run/audiopirx-vban/status.json"
@@ -101,7 +100,10 @@ static atomic_int direct;                        /* le flux reçu est à rx_rate
 typedef struct {
     atomic_uint rate;
     atomic_llong last_pkt_ms;
-    atomic_ulong pk, lost, bad;
+    atomic_uint head, tail;
+    atomic_ulong pk, lost, bad, over, under, corrections;
+    atomic_int alsa_active, alsa_error;
+    int32_t ring[RING * 2];
     uint32_t last_nu;
     int have_nu;
     char sender[64], stream_seen[17], fmt_txt[16];
@@ -225,7 +227,10 @@ static void *net_thread(void *arg)
         dt = pkt[7] & 0x07;
         if (sr >= 21 || dt < 1 || dt > 4 || (pkt[7] & 0xF0) != 0
                 || (size_t)n < VBAN_HEADER + (size_t)nbs * nbc * BPS[dt]) {
-            atomic_fetch_add(&n_bad, 1);
+            if (fi == 0)
+                atomic_fetch_add(&n_bad, 1);
+            else
+                atomic_fetch_add(&extra_flow[fi - 1].bad, 1);
             continue;
         }
         rate = SR_LIST[sr];
@@ -279,21 +284,34 @@ static void *net_thread(void *arg)
             atomic_store(&extra_flow[fi - 1].last_pkt_ms, tn);
         }
         need = (unsigned)BPS[dt] * nbc;
-        if (fi > 0) {                                     /* flux 2 et 3 : anneau direct, au débit du moteur */
-            bus_t *b = &dbus[fi];
-            if (rate != rx_rate || !dbus_ok[fi]) {
-                atomic_fetch_add(&extra_flow[fi - 1].bad, 1);
-                continue;
+        if (fi > 0) {
+            extra_flow_t *f = &extra_flow[fi - 1];
+            if (rate == rx_rate && dbus_ok[fi]) {        /* fréquence identique : chemin direct, sans ALSA */
+                bus_t *b = &dbus[fi];
+                uint32_t pos = b->h->wpos;
+                for (i = 0; i < nbs; i++) {
+                    const uint8_t *p = pkt + VBAN_HEADER + (size_t)i * need;
+                    int32_t *dst = bus_slot(b, pos + i);
+                    dst[0] = sample(p, (int)dt);
+                    dst[1] = nbc > 1 ? sample(p + BPS[dt], (int)dt) : dst[0];
+                }
+                bus_publish(b, nbs, bus_now_ns(CLOCK_MONOTONIC));
+            } else {                                     /* autre fréquence : anneau indépendant vers ALSA */
+                head = atomic_load(&f->head);
+                room = RING - (head - atomic_load(&f->tail));
+                if (room < nbs) {
+                    atomic_fetch_add(&f->over, 1);
+                    continue;
+                }
+                for (i = 0; i < nbs; i++) {
+                    const uint8_t *p = pkt + VBAN_HEADER + (size_t)i * need;
+                    int32_t *dst = f->ring + 2 * ((head + i) & (RING - 1));
+                    dst[0] = sample(p, (int)dt);
+                    dst[1] = nbc > 1 ? sample(p + BPS[dt], (int)dt) : dst[0];
+                }
+                atomic_store(&f->head, head + nbs);
             }
-            uint32_t pos = b->h->wpos;
-            for (i = 0; i < nbs; i++) {
-                const uint8_t *p = pkt + VBAN_HEADER + (size_t)i * need;
-                int32_t *dst = bus_slot(b, pos + i);
-                dst[0] = sample(p, (int)dt);
-                dst[1] = nbc > 1 ? sample(p + BPS[dt], (int)dt) : dst[0];
-            }
-            bus_publish(b, nbs, bus_now_ns(CLOCK_MONOTONIC));
-            atomic_fetch_add(&extra_flow[fi - 1].pk, 1);
+            atomic_fetch_add(&f->pk, 1);
             continue;
         }
         if (atomic_load(&direct)) {                      /* aussitôt dans l'anneau partagé, sans réserve ici */
@@ -349,6 +367,133 @@ static snd_pcm_t *out_open(const char *dev, unsigned rate, snd_pcm_uframes_t *pe
             *period = per;
     }
     return p;
+}
+
+typedef struct {
+    const opts_t *opts;
+    int index;
+} extra_worker_arg_t;
+
+static void *extra_output_thread(void *arg)
+{
+    const extra_worker_arg_t *a = arg;
+    const opts_t *o = a->opts;
+    const int index = a->index;
+    extra_flow_t *f = &extra_flow[index - 1];
+    const char *dev = index == 1 ? "audiopirx_vban2" : "audiopirx_vban3";
+    snd_pcm_t *pcm = NULL;
+    snd_pcm_uframes_t period = 256;
+    unsigned rate = 0, target = 0;
+    int primed = 0;
+    int64_t retry_at = 0, t_corr = 0;
+    double avg = 0.0;
+    int32_t buf[2 * 4096];
+
+    while (running) {
+        const int64_t t = now_ms();
+        const unsigned stream_rate = atomic_load(&f->rate);
+        const int64_t last = atomic_load(&f->last_pkt_ms);
+        const int direct = dbus_ok[index] && stream_rate == rx_rate;
+
+        if (!o->enabled[index] || !stream_rate || !last || t - last > 1000 || direct) {
+            if (pcm) {
+                snd_pcm_close(pcm);
+                pcm = NULL;
+            }
+            atomic_store(&f->alsa_active, 0);
+            atomic_store(&f->alsa_error, 0);
+            atomic_store(&f->tail, atomic_load(&f->head));
+            usleep(10000);
+            continue;
+        }
+        if (!pcm || rate != stream_rate) {
+            if (pcm) {
+                snd_pcm_close(pcm);
+                atomic_store(&f->tail, atomic_load(&f->head));
+            }
+            pcm = NULL;
+            rate = stream_rate;
+            if (t < retry_at) {
+                usleep(10000);
+                continue;
+            }
+            period = rate / 400 ? rate / 400 : 128;
+            if (!(pcm = out_open(dev, rate, &period))) {
+                atomic_store(&f->alsa_active, 0);
+                atomic_store(&f->alsa_error, 1);
+                retry_at = t + 1000;
+                usleep(10000);
+                continue;
+            }
+            if (period > 4096)
+                period = 4096;
+            target = o->latency_ms * rate / 1000;
+            if (target >= RING)
+                target = RING / 2;
+            primed = 0;
+            avg = target;
+            atomic_store(&f->alsa_active, 1);
+            atomic_store(&f->alsa_error, 0);
+            logmsg("VBAN %d : %u Hz, conversion ALSA vers RX_RATE=%u", index + 1, rate, rx_rate);
+        }
+        {
+            const unsigned fill = atomic_load(&f->head) - atomic_load(&f->tail);
+            if (!primed) {
+                if (fill < target) {
+                    usleep(2000);
+                    continue;
+                }
+                primed = 1;
+            }
+            {
+                const unsigned tail = atomic_load(&f->tail);
+                const unsigned want = (unsigned)period;
+                unsigned take, i;
+                snd_pcm_sframes_t w;
+                int corr = 0;
+                avg += (fill - avg) * 0.01;
+                if (t - t_corr >= 10) {
+                    if (avg > target * 1.25 && fill > want + 1) corr = 1;
+                    else if (avg < target * 0.75) corr = -1;
+                    if (corr) {
+                        t_corr = t;
+                        atomic_fetch_add(&f->corrections, 1);
+                    }
+                }
+                take = want + (corr > 0) - (corr < 0);
+                if (fill < take) {
+                    memset(buf, 0, want * 2 * sizeof(int32_t));
+                    atomic_fetch_add(&f->under, 1);
+                    primed = 0;
+                    take = 0;
+                } else {
+                    for (i = 0; i < want; i++) {
+                        const unsigned src = corr >= 0 ? i + (corr > 0 && i >= want / 2)
+                                                       : (i > want / 2 ? i - 1 : i);
+                        const int32_t *s = f->ring + 2 * ((tail + src) & (RING - 1));
+                        buf[2 * i] = s[0];
+                        buf[2 * i + 1] = s[1];
+                    }
+                    atomic_store(&f->tail, tail + take);
+                }
+                w = snd_pcm_writei(pcm, buf, want);
+                if (w == -EPIPE)
+                    atomic_fetch_add(&f->under, 1);
+                if (w < 0 && snd_pcm_recover(pcm, (int)w, 1) < 0) {
+                    logmsg("pcm %s : %s", dev, snd_strerror((int)w));
+                    snd_pcm_close(pcm);
+                    pcm = NULL;
+                    atomic_store(&f->alsa_active, 0);
+                    atomic_store(&f->alsa_error, 1);
+                    retry_at = t + 1000;
+                }
+            }
+        }
+    }
+    if (pcm)
+        snd_pcm_close(pcm);
+    atomic_store(&f->alsa_active, 0);
+    return NULL;
 }
 
 static int write_atomic(const char *path, const char *txt, size_t len)
@@ -409,9 +554,12 @@ static void write_extra_status(const opts_t *o, int i)
     const int64_t last = atomic_load(&f->last_pkt_ms);
     const unsigned rate = atomic_load(&f->rate);
     const int compatible = dbus_ok[i] && rate == rx_rate;
-    const char *mode = compatible ? "direct" : rate ? "fréquence incompatible" : "direct";
+    const int alsa_active = atomic_load(&f->alsa_active);
+    const int alsa_error = atomic_load(&f->alsa_error);
+    const char *mode = compatible ? "direct" : rate ? "alsa" : "";
     const char *state = !o->enabled[i] ? "arrêtée" : last && now_ms() - last <= 1000
-                            ? compatible ? "direct" : "fréquence incompatible" : "attente";
+                            ? compatible ? "direct" : alsa_active ? "conversion" : alsa_error ? "erreur" : "attente"
+                            : "attente";
     int n;
     clock_gettime(CLOCK_REALTIME, &ts);
     pthread_mutex_lock(&info_lock);
@@ -420,11 +568,13 @@ static void write_extra_status(const opts_t *o, int i)
     n = snprintf(buf, sizeof buf,
         "{\"t\":%.3f,\"pid\":%d,\"version\":\"" VERSION "\",\"enabled\":%d,\"state\":\"%s\",\"port\":%d,"
         "\"stream\":\"%s\",\"sender\":\"%s\",\"seen\":\"%s\",\"format\":\"%s\",\"rate\":%u,"
-        "\"pk\":%lu,\"lost\":%lu,\"bad\":%lu,\"mode\":\"%s\"}\n",
+        "\"pk\":%lu,\"lost\":%lu,\"bad\":%lu,\"over\":%lu,\"under\":%lu,"
+        "\"corrections\":%lu,\"mode\":\"%s\"}\n",
         ts.tv_sec + ts.tv_nsec / 1e9, (int)getpid(), o->enabled[i], state, o->port,
         json_name(want, sizeof want, o->stream[i], 0), sender_copy,
         json_name(seen, sizeof seen, f->stream_seen, 1), fmt_copy, rate,
-        atomic_load(&f->pk), atomic_load(&f->lost), atomic_load(&f->bad), mode);
+        atomic_load(&f->pk), atomic_load(&f->lost), atomic_load(&f->bad), atomic_load(&f->over),
+        atomic_load(&f->under), atomic_load(&f->corrections), mode);
     pthread_mutex_unlock(&info_lock);
     if (n > 0 && n < (int)sizeof buf)
         write_atomic(path, buf, (size_t)n);
@@ -439,7 +589,7 @@ static void usage(void)
            "  -f IP      filtre IPv4 du flux 1 ; répéter pour les flux 2 et 3\n"
            "  -e 0|1     flux 1 en marche ; -E et -g pour les flux 2 et 3\n"
            "  -l MS      réserve contre la gigue du réseau, flux passant par le Loopback (10)\n"
-           "  -r HZ      fréquence du moteur (RX_RATE) : un flux à cette fréquence va direct au moteur (0 : jamais)\n"
+           "  -r HZ      fréquence du moteur (RX_RATE) : flux à cette fréquence direct, autres via ALSA (0 : jamais direct)\n"
            "  -B FICHIER anneau partagé de VBAN direct (" DIRECT_BUS ")\n"
            "  -D PCM     sortie ALSA (audiopirx_vban)\n");
 }
@@ -448,11 +598,12 @@ int main(int argc, char **argv)
 {
     opts_t o = { .port = 6980, .enabled = { 1, 0, 0 }, .stream = { "", "", "" }, .from = { "", "", "" },
                  .latency_ms = 10, .pcm = "audiopirx_vban", .bus = DIRECT_BUS };
-    pthread_t th;
+    pthread_t th, extra_th[VBAN_FLOWS - 1];
+    extra_worker_arg_t extra_args[VBAN_FLOWS - 1];
     snd_pcm_t *pcm = NULL;
     snd_pcm_uframes_t period = 256;
     unsigned gen = 0, rate = 0, target = 0;
-    int opt, primed = 0, stream_arg = 0, from_arg = 0, i;
+    int opt, primed = 0, stream_arg = 0, from_arg = 0, i, extra_started = 0;
     int64_t t_status = 0, t_corr = 0;
     double avg = 0.0;
     static int32_t buf[2 * 4096];
@@ -517,6 +668,21 @@ int main(int argc, char **argv)
     }
     if (pthread_create(&th, NULL, net_thread, &o) != 0)
         return 1;
+    for (i = 1; i < VBAN_FLOWS; i++) {
+        extra_args[i - 1] = (extra_worker_arg_t){ .opts = &o, .index = i };
+        if (pthread_create(&extra_th[i - 1], NULL, extra_output_thread, &extra_args[i - 1]) != 0) {
+            logmsg("Création du fil de sortie VBAN %d impossible", i + 1);
+            running = 0;
+            pthread_join(th, NULL);
+            while (extra_started)
+                pthread_join(extra_th[--extra_started], NULL);
+            for (i = 0; i < VBAN_FLOWS; i++)
+                if (dbus_ok[i])
+                    bus_close(&dbus[i]);
+            return 1;
+        }
+        extra_started++;
+    }
     sdn_init();
     sdn_send("READY=1");
 
@@ -615,6 +781,8 @@ int main(int argc, char **argv)
         }
     }
     pthread_join(th, NULL);
+    for (i = 0; i < extra_started; i++)
+        pthread_join(extra_th[i], NULL);
     for (i = 0; i < VBAN_FLOWS; i++)
         if (dbus_ok[i])
             bus_close(&dbus[i]);

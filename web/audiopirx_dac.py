@@ -389,10 +389,10 @@ def plan_rate(conf, hz):
 
 
 def alsa_conf(conf, cores=None):
-    """/etc/alsa/conf.d/60-audiopirx.conf : une sous-voie du Loopback par source, convertie à la fréquence du moteur.
+    """/etc/alsa/conf.d/60-audiopirx.conf : sources converties à la fréquence du moteur par le Loopback.
     Convertisseur : libsamplerate (résidu 35 à 55 dB plus bas que speexrate, aigus gardés jusqu'à 18 kHz) sur un Pi à
     quatre cœurs, où il prend 18 % d'un cœur de Pi 3 vers 48 kHz, 33 % vers 96 ; speexrate sur un Pi à un cœur, ou s'il
-    manque. En AC-3, la sortie optique encodée sur le Pi (plugin a52)."""
+    manque. VBAN 2/3 utilisent le sens inverse du Loopback. En AC-3, sortie optique encodée sur le Pi (plugin a52)."""
     hz, many = current_rate(conf), (cores or os.cpu_count() or 1) >= 4
     conv = '[ "samplerate_medium" "speexrate_medium" ]' if many else '"speexrate_medium"'
     out = [f"# Généré par AudioPiRx (RX_RATE={hz}) : ne pas modifier, réécrit par install.sh et par la page (onglet Sortie)"]
@@ -400,6 +400,13 @@ def alsa_conf(conf, cores=None):
         out.append(f"""pcm.audiopirx_{s} {{
     type plug
     slave {{ pcm "hw:Loopback,0,{i}"; rate {hz}; format S32_LE; channels 2 }}
+    rate_converter {conv}
+    hint {{ show on; description "AudioPiRx : source {s}" }}
+}}""")
+    for i, s in enumerate(("vban2", "vban3")):
+        out.append(f"""pcm.audiopirx_{s} {{
+    type plug
+    slave {{ pcm "hw:Loopback,1,{i}"; rate {hz}; format S32_LE; channels 2 }}
     rate_converter {conv}
     hint {{ show on; description "AudioPiRx : source {s}" }}
 }}""")

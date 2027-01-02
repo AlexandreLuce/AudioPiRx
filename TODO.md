@@ -41,7 +41,8 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **4. Sortie optique multicanal AC-3 5.1**
 - [x] **5. Lecteur Sendspin pour Music Assistant** (reste : synchronisation avec d'autres lecteurs)
 - [ ] **6. Spotify Connect (librespot)**
-- [ ] **7. Rééchantillonneur fin pour VBAN direct** (fait : glissements d'une trame ; reste : flux à une autre fréquence)
+- [ ] **7. Rééchantillonneur fin pour VBAN direct** (fait : glissements d'une trame ; les trois flux acceptent maintenant
+  des fréquences différentes via ALSA/Loopback ; reste : conversion directe, sans Loopback)
 - [ ] **8. DAC 8 voies et cartes USB multicanal** (fait : cartes courantes et détection, onglet Sortie)
 - [ ] **9. Relecture des plugins repris d'AudioPiTx** (dans AP-Plugins ; fait : sirène, délai, filtre double, égaliseur automatique, MIDI)
 - [ ] **10. Plugins propres au récepteur** (dans AP-Plugins ; relais d'ampli, enregistreur ; MIDI fait)
@@ -212,7 +213,8 @@ Sous-voie 5 du Loopback ; paquet ou compilation de librespot, volume logiciel, n
 
 Fait : l'écart d'horloge entre l'émetteur VBAN et le DAC est rattrapé par des glissements d'une trame à sinus cardinal
 (`engine/glide.h`, écart sous -90 dB), au bit près entre deux ; même chose pour Sendspin et les cartes supplémentaires.
-À faire : VBAN à une autre fréquence que le moteur, sans passer par le Loopback.
+À faire : convertir directement VBAN à une autre fréquence que le moteur, sans Loopback (les trois flux passent
+actuellement par leurs voies ALSA/Loopback dédiées).
 
 ## 8. DAC 8 voies et cartes USB multicanal
 
@@ -345,4 +347,5 @@ de même, reprendre ici ce qu'elle annonce d'utile.
 - [x] dans les listes de sources des cartes de zone, n'afficher que les sources en marche ;
 - [x] bargraph Master par zone : ne pas reprendre le traitement dans le niveau affiché ;
 - [x] trois flux VBAN indépendants ;
+- [x] conversion indépendante des flux VBAN 2/3 quand leur fréquence diffère de celle du moteur ;
 - [x] pouvoir écouter une même source sur plusieurs zones en même temps.

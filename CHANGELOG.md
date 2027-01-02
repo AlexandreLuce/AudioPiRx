@@ -11,7 +11,9 @@ complètes sur [GitHub](https://github.com/AlexandreLuce/AudioPiRx/releases) ; l
 - **Mixage multizone** : la même source peut maintenant être écoutée dans plusieurs zones ; leurs vumètres Master restent
   en amont des traitements. Les listes de sources des zones n'affichent que les sources en marche.
 - **Trois entrées VBAN indépendantes** : flux, émetteur et marche/arrêt configurables séparément sur le même port. Les
-  flux 2 et 3 doivent être à la fréquence du moteur ; un débit incompatible est indiqué dans l'état.
+  trois flux acceptent toutes les fréquences VBAN ; les flux 2 et 3 sont convertis séparément par ALSA si nécessaire.
+- **Moteur à 96 kHz par défaut** : les trois flux VBAN peuvent ainsi recevoir du 96 kHz, avec un tampon DAC de même durée
+  qu'avant.
 
 ## 0.4.4 — 2027-01-01
 

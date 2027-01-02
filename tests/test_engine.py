@@ -771,18 +771,33 @@ finally:
 # ------------------------------------------------ source VBAN : chien de garde
 MSGS.clear()
 vban_port = 20000 + os.getpid() % 20000
+with open(ALSACONF, "a") as f:
+    f.write("""
+pcm.audiopirx_vban2 {
+    type plug
+    slave { pcm "null"; rate 48000; format S32_LE; channels 2 }
+    rate_converter "linear"
+}
+pcm.audiopirx_vban3 {
+    type plug
+    slave { pcm "null"; rate 48000; format S32_LE; channels 2 }
+    rate_converter "linear"
+}
+""")
 vb = subprocess.Popen([VBAN, "-p", str(vban_port), "-s", "", "-s", "Stream2", "-s", "Stream3",
                        "-f", "", "-f", "127.0.0.1", "-f", "",
                        "-e", "1", "-E", "1", "-g", "1", "-l", "20", "-r", str(RATE),
                        "-B", os.path.join(TMP, "vban-ring"), "-D", "null"],
-                      env={**os.environ, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"},
+                      env={**os.environ, "ALSA_CONFIG_PATH": f"{SYS_ALSA}:{ALSACONF}",
+                           "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"},
                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
 try:
     time.sleep(2.5)
     check(vb.poll() is None, "source VBAN en marche, sans paquet")
     check(bool(got("READY=1")) and len(got("WATCHDOG=1")) >= 2, "source VBAN : READY=1 puis WATCHDOG=1")
-    def vban_packet(name, value):
-        header = b"VBAN" + bytes([3, 63, 1, 1]) + name.ljust(16, b"\0") + struct.pack("<I", 1)
+    def vban_packet(name, value, rate=RATE, nu=1):
+        sr = {48000: 3, 96000: 4}[rate]
+        header = b"VBAN" + bytes([sr, 63, 1, 1]) + name.ljust(16, b"\0") + struct.pack("<I", nu)
         return header + struct.pack("<hh", value, -value) * 64
 
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as wrong_sender:
@@ -809,8 +824,29 @@ try:
     check(statuses.get(1, {}).get("seen") == "St?r?eo",
           f"source VBAN 1 : flux au nom accentué ou avec un guillemet, état lisible ({statuses.get(1, {}).get('seen')!r})")
     check(all(statuses.get(i, {}).get("seen") == f"Stream{i}" and statuses[i].get("rate") == RATE
-              for i in (2, 3)),
-          f"trois flux VBAN indépendants : chacun reçoit son propre nom et son état ({statuses})")
+              and statuses[i].get("mode") == "direct" for i in (2, 3)),
+          f"trois flux VBAN indépendants : chacun reçoit son propre nom et état, direct à RX_RATE ({statuses})")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for nu in range(2, 60):
+            s.sendto(vban_packet(b"Stream2", 2000, 96000, nu), ("127.0.0.1", vban_port))
+            s.sendto(vban_packet(b"Stream3", 3000, 96000, nu), ("127.0.0.1", vban_port))
+    converted = {}
+    for _ in range(50):
+        try:
+            for i in (2, 3):
+                path = f"/run/audiopirx-vban/status{i}.json"
+                with open(path, encoding="utf-8") as f:
+                    st = json.load(f)
+                if st.get("pid") == vb.pid and st.get("mode") == "alsa":
+                    converted[i] = st
+        except (OSError, ValueError):
+            pass
+        if len(converted) == 2:
+            break
+        time.sleep(0.1)
+    check(all(converted.get(i, {}).get("rate") == 96000 and converted[i].get("state") == "conversion"
+              and converted[i].get("bad") == 0 for i in (2, 3)),
+          f"VBAN 2/3 à 96 kHz : chacun est converti par sa sortie ALSA, sans rejeter les paquets ({converted})")
 finally:
     vb.terminate()
     try:

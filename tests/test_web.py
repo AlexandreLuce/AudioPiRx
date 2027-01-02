@@ -328,8 +328,10 @@ check([c["hz"] for c in w.dac.rate_state({**digi, "RX_RATE": "192000"})["choices
 a = w.dac.alsa_conf(hi, cores=4)
 with open(os.path.join(ROOT, "engine", "audiopirx_engine.c"), encoding="utf-8") as f:
     order = re.findall(r'"(\w+)"', re.search(r"SRC_NAME\[NSRC\] = \{([^}]*)\}", f.read()).group(1))
-check(a.count("rate 96000;") == 8 and "samplerate_medium" in a and "a52" not in a and "samplerate_medium" not in w.dac.alsa_conf(hi, cores=1),
-      "sorties ALSA : huit sources à 96 kHz, convertisseur selon le Pi")
+check(a.count("rate 96000;") == 10 and 'pcm "hw:Loopback,1,0"; rate 96000;' in a
+      and 'pcm "hw:Loopback,1,1"; rate 96000;' in a and "samplerate_medium" in a and "a52" not in a
+      and "samplerate_medium" not in w.dac.alsa_conf(hi, cores=1),
+      "sorties ALSA : huit sources et VBAN 2/3 convertis à 96 kHz, convertisseur selon le Pi")
 check(tuple(order[:8]) == w.dac.ALSA_SOURCES and order[8:] == ["sendspin2", "sendspin3", "vban2", "vban3"],
       "sorties ALSA : sous-voies dans l'ordre du moteur ; ensuite, les sources directes sans sous-voie")
 a = w.dac.alsa_conf({"RX_RATE": "48000", "RX_OUTPUT": "ac3", "SPDIF_CARD": "sndrpihifiberry"}, cores=4)
@@ -670,6 +672,8 @@ finally:
 kv = w.read_kv(os.path.join(ROOT, "conf", "audiopirx.conf"))
 check(w.FACTORY_SOURCES == {sid: kv.get(flag) == "1" for sid, (_, flag, _u, _c) in w.SOURCES.items()},
       "réglages d'usine : sources en marche identiques à conf/audiopirx.conf")
+check((kv.get("RX_RATE"), kv.get("RX_BUFSIZE"), kv.get("RX_PERIOD")) == ("96000", "768", "256"),
+      "moteur d'usine à 96 kHz, tampon DAC gardant 5,3 ms")
 
 # Journal des versions : la version du projet y a sa section, « Non publié » en tête
 chl = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()

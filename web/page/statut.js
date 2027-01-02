@@ -87,17 +87,20 @@ function renderStatTab(s, e, d, zs) {
   $("#stS").textContent = `${on} en marche · ${snd} en lecture`;
   setHtml($("#srcList"), s.sources.map(x => {
     const r = es[x.id] || {}, run = Object.values(x.services).every(v => v === "active"), rz = r.zones || (r.zone ? [r.zone] : []);
-    const vs = x.id.startsWith("vban") ? s[x.id] : null, mismatch = x.enabled && vs?.state === "fréquence incompatible";
+    const vs = x.id.startsWith("vban") ? s[x.id] : null;
+    const converted = x.enabled && vs?.mode === "alsa" && vs.rate && vs.rate !== (e?.rate ?? s.rate);
+    const conversionError = x.enabled && vs?.state === "erreur";
     const where = rz.length > 1 ? `les zones ${rz.join(", ")}` : rz.length ? `la zone ${rz[0]}` : "";
     let st = !x.installed ? "logiciel non installé" : !x.enabled ? "arrêtée" : !run ? "service en panne" :
       r.state === "sound" ? (where ? `joue dans ${where}` : "joue, dans aucune zone") : r.state === "open" ? "ouverte, silence" : r.state === "error" ? "format refusé" : "en attente";
-    if (mismatch) st = `fréquence incompatible (${vs.rate} Hz, moteur ${e?.rate ?? s.rate} Hz)`;
+    if (conversionError) st = "conversion ALSA indisponible";
+    else if (converted) st += ` · conversion ${vs.rate} → ${e?.rate ?? s.rate} Hz`;
     if (vs?.sender && r.state && r.state !== "idle") st += ` · ${esc(vs.sender)} · ${esc(vs.format)}`;
     const ss = isSendspin(x.id) && x.enabled ? sendspinOf(x.id) : null;
     if (ss) st = `lecteur « ${esc(ss.name)} »${ss.connected ? ` de ${esc(ss.server || "Music Assistant")}` : " · aucun serveur"} · ${st}`;
     if (r.direct) st += " · direct";
     if (r.state && r.state !== "idle" && r.reserve_ms) st += ` · réserve ${nf(r.reserve_ms, 0)} ms`;
-    const [bc, bt] = !x.installed ? ["bmut", "absente"] : !x.enabled ? ["bmut", "arrêtée"] : !run ? ["bbad", "en panne"] : mismatch ? ["bwarn", "format refusé"] : r.state === "sound" ? (where ? ["bok", where.replace("les ", "").replace("la ", "")] : ["bwarn", "sans zone"])
+    const [bc, bt] = !x.installed ? ["bmut", "absente"] : !x.enabled ? ["bmut", "arrêtée"] : !run ? ["bbad", "en panne"] : conversionError ? ["bbad", "conversion en panne"] : r.state === "sound" ? (where ? ["bok", where.replace("les ", "").replace("la ", "")] : ["bwarn", "sans zone"])
       : r.state === "error" ? ["bwarn", "format refusé"] : ["bmut", "en attente"];
     const pair = ss && !ss.unpaired
       ? `<button class="btn sm" type="button" data-pair="${ss.pairing_window ? "cancel" : "pair"}" data-pid="${x.id}" title="${ss.pairing_code ? "Code à saisir dans Music Assistant : " + esc(ss.pairing_code) : "Autoriser un serveur Music Assistant"}">${ss.pairing_code ? "Code " + esc(ss.pairing_code) : ss.pairing_window ? "Annuler" : "Appairer"}</button>` : "";

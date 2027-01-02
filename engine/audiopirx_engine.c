@@ -1,15 +1,15 @@
 /*
  * audiopirx-engine : moteur audio d'AudioPiRx.
  *
- *   sources (VBAN, Snapcast, AirPlay, DLNA, Bluetooth…) -> ALSA Loopback, une sous-voie par source
+ *   sources (VBAN, Snapcast, AirPlay, DLNA, Bluetooth…) -> anneaux directs ou ALSA Loopback
  *     -> 1 à 4 zones, chacune sa source (auto ou imposée) -> égaliseurs (plugins) -> flux audio commun (zone 1)
  *     -> matrice de sortie : 2 à 8 voies (stéréo, mono, 2.1, 2 × 4 voies, 4 zones stéréo… ; Linkwitz-Riley)
  *     -> DAC (I2S, USB, ou S/PDIF optique : PCM stéréo, ou AC-3 5.1 par le plugin ALSA a52)
  *
- * - Chaque source joue dans sa propre sous-voie du module snd-aloop (pcm « audiopirx_<source> », défini dans
- *   /etc/alsa/conf.d/60-audiopirx.conf, converti à la fréquence du moteur par ALSA). Le moteur lit le côté capture
- *   des sous-voies dont la source joue (/proc/asound/Loopback/pcm0p/subN/status), même celles qu'il n'écoute pas :
- *   il sait ainsi lesquelles ont du son.
+ * - Les sources ALSA jouent dans leur sous-voie snd-aloop, via « audiopirx_<source> » défini dans
+ *   /etc/alsa/conf.d/60-audiopirx.conf. VBAN 2/3 gardent leur anneau direct à RX_RATE ; sinon, leurs PCM dédiés
+ *   convertissent dans le sens inverse du Loopback. Le moteur lit la capture associée et détecte les lecteurs actifs
+ *   via /proc/asound/Loopback/pcm0p (sources usuelles) ou pcm1p (VBAN 2/3).
  * - Zones : plusieurs sources jouent en même temps, chacune sur ses voies (par exemple Music Assistant par Snapcast
  *   sur les voies 1-2 du DAC, le téléphone en Bluetooth sur les voies 3-4). Une source imposée peut être partagée
  *   entre plusieurs zones ; en auto, une source déjà écoutée ou imposée reste réservée aux zones explicites.
@@ -90,7 +90,7 @@
 
 #define VERSION     "0.4.4"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
-#define NSRC        12            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
+#define NSRC        12            /* sources 0-7 Loopback direct, 8-9 anneaux seuls, 10-11 VBAN sur Loopback inversé */
 #define NZ          DSP_MAX_ZONES
 #define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */
 #define CTL_DIR     "/run/audiopirx-web"              /* écrit par la page web (root) seule */
@@ -127,10 +127,11 @@
 #define LOOP_MAX_MS 60.0                               /* plafond de la réserve adaptative : Loopback */
 #define VBAN_MAX_MS 200.0                              /*   VBAN direct (Wi-Fi chargé) */
 
-/* Sous-voie du Loopback de chaque source (même ordre dans install.sh et la page web), puis les sources sans sous-voie */
+/* Sources du Loopback normal, sources directes seules, puis VBAN 2/3 sur les deux voies inverses. */
 static const char *SRC_NAME[NSRC] = { "vban", "snapcast", "airplay", "dlna", "bluetooth", "spotify", "sendspin", "test",
                                       "sendspin2", "sendspin3", "vban2", "vban3" };
 static int is_sendspin(int i) { return i == SENDSPIN_SRC || i == NLOOP || i == NLOOP + 1; }
+static int is_vban_extra(int i) { return i == VBAN2_SRC || i == VBAN3_SRC; }
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -179,7 +180,7 @@ typedef struct {
     long       nxf;               /*   fondu enchaîné vers la nouvelle, au lieu d'un saut */
 } src_t;
 
-/* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
+/* Anneaux directs des lecteurs ; VBAN 2/3 ont aussi un chemin Loopback de repli si la fréquence diffère. */
 static const char *DIRECT_BUS[NSRC] = { [VBAN_SRC] = VBAN_BUS, [SENDSPIN_SRC] = SENDSPIN_BUS,
                                         [NLOOP] = SENDSPIN2_BUS, [NLOOP + 1] = SENDSPIN3_BUS,
                                         [VBAN2_SRC] = VBAN2_BUS, [VBAN3_SRC] = VBAN3_BUS };
@@ -203,8 +204,10 @@ static int proc_playing(srcs_t *S, int i)
     char b[256];
     ssize_t n;
     src_t *s = &S->s[i];
+    const int dev = is_vban_extra(i) ? 1 : 0;
+    const int sub = is_vban_extra(i) ? i - VBAN2_SRC : i;
     if (s->proc < 0) {
-        snprintf(b, sizeof b, "/proc/asound/%s/pcm0p/sub%d/status", S->card, i);
+        snprintf(b, sizeof b, "/proc/asound/%s/pcm%dp/sub%d/status", S->card, dev, sub);
         if ((s->proc = open(b, O_RDONLY | O_CLOEXEC)) < 0)
             return 0;
     }
@@ -295,9 +298,11 @@ static int src_open(srcs_t *S, int i, unsigned rate, snd_pcm_uframes_t period)
     src_t *s = &S->s[i];
     snd_pcm_format_t fmt;
     snd_pcm_uframes_t per = period, buf = period * 16;
-    char dev[80], why[160];             /* nom de carte (32) + "hw:CARD=,DEV=1,SUBDEV=" + numéro */
+    char dev[80], why[160];             /* nom de carte (32) + hw:CARD=,DEV=,SUBDEV= */
     int e = 0;
-    snprintf(dev, sizeof dev, "hw:CARD=%s,DEV=1,SUBDEV=%d", S->card, i);
+    const int devno = is_vban_extra(i) ? 0 : 1;
+    const int subdev = is_vban_extra(i) ? i - VBAN2_SRC : i;
+    snprintf(dev, sizeof dev, "hw:CARD=%s,DEV=%d,SUBDEV=%d", S->card, devno, subdev);
     if ((e = snd_pcm_open(&s->pcm, dev, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK)) < 0) {
         logmsg("Source %s : ouverture de %s impossible : %s", SRC_NAME[i], dev, snd_strerror(e));
         s->pcm = NULL;
@@ -342,6 +347,21 @@ static void ctl_init(srcs_t *S)
         if (!S->s[i].shift && i == 0)
             logmsg("Loopback : réglage « PCM Rate Shift 100000 » introuvable, écart d'horloge non rattrapé");
         S->s[i].shift_cur = LONG_MIN;              /* écrit une première fois : vitesse nominale */
+        src_shift(S, i, 0);
+    }
+    for (i = VBAN2_SRC; i <= VBAN3_SRC; i++) {
+        snd_ctl_elem_value_t *v;
+        S->s[i].shift_cur = LONG_MIN;
+        if (snd_ctl_elem_value_malloc(&v) < 0)
+            continue;
+        snd_ctl_elem_value_set_interface(v, SND_CTL_ELEM_IFACE_PCM);
+        snd_ctl_elem_value_set_name(v, "PCM Rate Shift 100000");
+        snd_ctl_elem_value_set_device(v, 1);
+        snd_ctl_elem_value_set_subdevice(v, i - VBAN2_SRC);
+        if (snd_ctl_elem_read(S->ctl, v) >= 0)
+            S->s[i].shift = v;
+        else
+            snd_ctl_elem_value_free(v);
         src_shift(S, i, 0);
     }
 }
@@ -431,7 +451,7 @@ static int src_poll(srcs_t *S, int i, int64_t t)
         src_close(S, i);
         src_reserve_init(S, i, t);
     }
-    if (i >= NLOOP) {                                       /* pas de sous-voie du Loopback : son anneau, ou rien */
+    if (i >= NLOOP && !is_vban_extra(i)) {                  /* pas de sous-voie du Loopback : son anneau, ou rien */
         s->playing = 0;
         return was != src_live(s);
     }
