@@ -11,7 +11,17 @@ Ce dépôt est dédié au **cœur d'AudioPiRx** : moteur, lecteurs, VBAN, page w
 modifient dans [AP-Plugins](https://github.com/AlexandreLuce/AP-Plugins), source commune avec AudioPiTx, qui les dépose
 ensuite dans `plugins/`.
 
-## Où en est le projet (0.3.0)
+## Où en est le projet (0.4.4)
+
+### État actuel du Pi .85 (2027-01-02)
+
+Mis à jour depuis le commit `40bc343` : Raspberry Pi 3 B, Debian 13 64 bits, DAC principal HiFiBerry Digi / WM8804 en S/PDIF
+et carte supplémentaire USB PCM2704. Le moteur reste à 48 kHz (limite du PCM2704), avec un tampon de 384 / 128 ; moteur,
+VBAN, frontal et page web actifs. Après la mise à jour, VBAN 2 recevait du 96 kHz et était en conversion ALSA ; VBAN 3
+attendait des paquets. Les deux voies 96 → 48 kHz ont été vérifiées séparément. Aucune écoute physique n'a été faite :
+le matériel branché derrière les sorties n'est pas identifié.
+
+### Historique des essais
 
 Essayé sur un **Raspberry Pi 3 B** (Debian 13 trixie 64 bits, Wi-Fi seul) avec un **DAC USB 16 bits** :
 installation et mise à jour par `install.sh`, moteur (une zone, 2 voies), Sendspin depuis Music Assistant, services
@@ -236,16 +246,16 @@ morceaux qu'AudioPiTx quand le contenu est le même ; façades des instruments :
 - [x] branche `plugin/synchro` : découpage et carte de la sirène repris, plugins approuvés par AP-Plugins ;
 - [ ] contrat à relever dans AP-Plugins sur le résultat ; essai sur un Pi avant toute version.
 
-**Carte USB en plus : pertes de 1 ms, corrigé dans `main` le 01/01/2027 (426e393), pas encore publié.** Pi .85, Pi 3 B, carte I2S
+**Carte USB en plus : pertes de 1 ms, corrigé dans `main` le 01/01/2027 (426e393), installé sur le Pi .85 le 02/01/2027
+(commit `40bc343`), pas encore publié en version.** Pi .85, Pi 3 B, carte I2S
 WM8804 en principale et PCM2704 en USB, 48 kHz : avec un tampon de 192 / 64, la carte USB n'avait que 3 ms de réserve et perdait des
 paquets de 1 ms, sans manque compté ; chaque perte demandait ensuite environ 48 rattrapages. En une minute sous la même charge : 3 pertes
 et 317 rattrapages avec l'ancien moteur, 0 et 124 avec le nouveau (environ 2,2 par seconde : l'écart d'horloge seul). Le moteur garde
 maintenant 6 ms au moins à une carte USB, et la page ne descend plus sous 384 / 128 en passant de 96 à 48 kHz. CI verte. Reste :
 
-- [ ] avant la prochaine version : contrat relevé et essais relancés dans AP-Plugins (le moteur a changé) ;
-- [ ] installer le moteur et la page corrigés sur le Pi .85, resté en 0.4.3 avec un tampon de 384 / 128. D'ici là, ne pas y remettre
-  192 / 64 : la page actuelle peut le faire en passant à 96 kHz en tampon court, puis en revenant à 48 kHz ;
-- [ ] écoute longue de la carte USB : rien de plus long que trois minutes n'a été mesuré, et aucune écoute n'a été faite.
+- [x] contrat relevé localement dans AP-Plugins et contrôle de cohérence/essais relancés le 02/01/2027 ;
+- [x] moteur et page installés sur le Pi .85 depuis `40bc343` ; réglages conservés à 48 kHz et 384 / 128 ;
+- [ ] écoute longue de la carte USB : aucune écoute physique n'a été faite ; identifier la chaîne d'écoute avant l'essai.
 
 HiFiBerry DAC8x (Pi 5), cartes USB 5.1 et 7.1 : ordre des voies, noms dans la matrice, réglage `RX_CHANNELS` depuis
 la page web.
