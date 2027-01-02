@@ -85,7 +85,7 @@ typedef struct {
     int       dly_on, dly_bypass, dly_mode;                /* délai analogique : DLY_TAPE, DLY_BBD */
     double    dly_time, dly_fb, dly_mix, dly_tone, dly_low, dly_drive, dly_mod;   /* ms, 0 à 110 %, %, Hz, Hz, %, % */
     int       lim_on;                                      /* limiteur, en dernier */
-    int       mix_on, mix_bypass, mix_flt;                 /* mixage ; place des filtres : MXF_… */
+    int       mix_on, mix_bypass, mix_flt, mix_zone;       /* mixage ; zone 0 : toutes ; place des filtres : MXF_… */
     double    mix_level[MX_CH], mix_send[MX_CH][MX_FX];    /* fader de chaque voie, dB ; départ vers chaque effet, 0 à 100 % */
     int       mix_mute[MX_CH], mix_pre[MX_CH];             /* voie coupée, départs compris ; départs pris avant le fader */
     double    mix_ret[MX_FX];                              /* retour de chaque effet, dB */
@@ -242,6 +242,7 @@ static inline void eq_sanitize(eq_t *e, double fs)
     e->mix_on = !!e->mix_on;
     e->mix_bypass = !!e->mix_bypass;
     e->mix_flt = e->mix_flt == MXF_ZONE || e->mix_flt == MXF_SIR ? e->mix_flt : MXF_SEND;
+    e->mix_zone = e->mix_zone >= 0 && e->mix_zone <= DSP_MAX_ZONES ? e->mix_zone : 0;
     for (i = 0; i < MX_CH; i++) {
         e->mix_level[i] = dsp_clamp(e->mix_level[i], MX_OFF_DB, MX_MAX_DB);
         e->mix_mute[i] = !!e->mix_mute[i];
@@ -267,7 +268,7 @@ static inline void eq_all_off(eq_t *e)
 static const char *const MX_CN[MX_CH] = { "A", "B", "C", "SIR" }, *const MX_FN[MX_FX] = { "FLT", "DLY", "ECHO", "REV" };
 
 /* Clé du mixage, sans « MIX_ » : <voie>_LEVEL, _MUTE, _PRE et _<effet> (départ) ; <effet>_RET, _MUTE et _<effet> (l'un
- * dans l'autre) ; ON, BYPASS, FLT_POS. 1 si elle est connue. */
+ * dans l'autre) ; ON, BYPASS, FLT_POS, ZONE. 1 si elle est connue. */
 static inline int mx_key(eq_t *e, const char *k, double x)
 {
     const char *p = strchr(k, '_');
@@ -275,6 +276,7 @@ static inline int mx_key(eq_t *e, const char *k, double x)
     if (!strcmp(k, "ON")) { e->mix_on = x != 0.0; return 1; }
     if (!strcmp(k, "BYPASS")) { e->mix_bypass = x != 0.0; return 1; }
     if (!strcmp(k, "FLT_POS")) { e->mix_flt = (int)lrint(dsp_clamp(x, -1.0, 9.0)); return 1; }
+    if (!strcmp(k, "ZONE")) { e->mix_zone = (int)lrint(dsp_clamp(x, 0.0, DSP_MAX_ZONES)); return 1; }
     if (!p)
         return 0;
     for (i = 0; i < MX_CH; i++) {
@@ -837,7 +839,8 @@ static inline int eq_json(const eq_t *e, int gate, int act, int held, char *out,
                  "\"chp_len\":%.1f,\"chp_hold\":%.1f,\"chp_level\":%.2f,\"chp_sel\":%d,\"chp_gate\":%d", e->chp_wave, e->chp_pitch,
                  e->chp_slide, e->chp_seq, e->chp_rate, e->chp_len, e->chp_hold, e->chp_level, e->chp_sel, held && e->sir_on);
     if (r < 0 || (el += (size_t)r) >= len) return -1;
-    r = snprintf(out + el, len - el, ",\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d", e->mix_on, e->mix_bypass, e->mix_flt);
+    r = snprintf(out + el, len - el, ",\"mix_on\":%d,\"mix_bypass\":%d,\"mix_flt_pos\":%d,\"mix_zone\":%d",
+                 e->mix_on, e->mix_bypass, e->mix_flt, e->mix_zone);
     if (r < 0 || (el += (size_t)r) >= len) return -1;
     for (i = 0; i < MX_CH; i++) {
         const double *q = e->mix_send[i];

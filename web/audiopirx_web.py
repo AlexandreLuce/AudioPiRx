@@ -49,6 +49,8 @@ EQ_LIVE, EQ_SAVED = os.path.join(RUN, "eq"), os.environ.get("AUDIOPIRX_EQ_SAVED"
 LEVEL = os.environ.get("AUDIOPIRX_LEVEL", "/dev/shm/audiopirx-level")
 BANDS = os.path.join(RUN, "bands")          # touché tant qu'une page affiche les niveaux par bande des égaliseurs
 VBAN_STATUS = "/run/audiopirx-vban/status.json"
+VBAN2_STATUS = "/run/audiopirx-vban/status2.json"
+VBAN3_STATUS = "/run/audiopirx-vban/status3.json"
 # Lecteurs Sendspin (trois lecteurs de Music Assistant, une source chacun) : état publié par chaque lecteur, et demandes
 # de la page (appairage, lecture / pause), lues par lui (sans droits)
 SENDSPINS = ("sendspin", "sendspin2", "sendspin3")
@@ -73,6 +75,8 @@ SEC_HEADERS = (("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-a
 # Sources : (nom affiché, drapeau de /etc/default/audiopirx, services, commande qui doit exister)
 SOURCES = {
     "vban": ("VBAN", "VBAN_ENABLED", ["audiopirx-vban"], "/usr/local/bin/audiopirx-vban"),
+    "vban2": ("VBAN 2", "VBAN2_ENABLED", ["audiopirx-vban"], "/usr/local/bin/audiopirx-vban"),
+    "vban3": ("VBAN 3", "VBAN3_ENABLED", ["audiopirx-vban"], "/usr/local/bin/audiopirx-vban"),
     "snapcast": ("Snapcast", "SNAPCAST_ENABLED", ["audiopirx-snapcast"], "/usr/bin/snapclient"),
     "airplay": ("AirPlay", "AIRPLAY_ENABLED", ["audiopirx-airplay"], "/usr/bin/shairport-sync"),
     "dlna": ("DLNA / UPnP", "DLNA_ENABLED", ["audiopirx-dlna"], "/usr/bin/gmediarender"),
@@ -85,9 +89,10 @@ SOURCES = {
     "bluetooth": ("Bluetooth", "BLUETOOTH_ENABLED", ["audiopirx-btagent", "audiopirx-bluetooth"], "/usr/bin/bluealsa-aplay"),
 }
 # Sources en marche à l'installation (conf/audiopirx.conf, vérifié par tests/test_web.py) : réglages d'usine
-FACTORY_SOURCES = {"vban": True, "snapcast": True, "airplay": True, "dlna": True, "sendspin": True, "sendspin2": True,
-                   "sendspin3": True, "bluetooth": False}
-SERVICES = ["audiopirx-engine", "audiopirx-web", "audiopirx-front"] + [u for s in SOURCES.values() for u in s[2]]
+FACTORY_SOURCES = {"vban": True, "vban2": True, "vban3": True, "snapcast": True, "airplay": True, "dlna": True,
+                   "sendspin": True, "sendspin2": True, "sendspin3": True, "bluetooth": False}
+SERVICES = list(dict.fromkeys(["audiopirx-engine", "audiopirx-web", "audiopirx-front"]
+                              + [u for s in SOURCES.values() for u in s[2]]))
 
 # Sortie : zones et matrice (mêmes clés que le moteur, engine/dsp.h). Clé JSON -> (clé du fichier, sorte, bornes ou
 # choix, défaut) ; sortes : num, int, choice, flag, text
@@ -224,13 +229,14 @@ EQ["lim_on"] = ("LIM_ON", 0, 1, 0)
 EQ_FLAGS |= {"dly_on", "dly_bypass", "sir_on", "lim_on"}
 # Mixage (plugin « Mixage »), à la place des effets en série : quatre voies (a, b, c : les sources de la zone, sir : la
 # sirène) avec fader (dB, -40 = fermé), coupure et un départ par effet (%, après le fader, ou avant : pre) ; un retour par
-# effet (fader et coupure). Un seul réglage, appliqué dans chaque zone traitée à ses propres sources. Routage : filtre en
-# départ (0), en série sur le son de la zone (1) ou sur la sirène (2) ; retour d'un effet envoyé dans un effet suivant,
-# jamais dans un précédent (pas de boucle). En bypass par défaut : activer le plugin ne change rien
+# effet (fader et coupure). Un seul réglage, appliqué à toutes les zones ou à celle choisie, sur ses propres sources.
+# Routage : filtre en départ (0), en série sur le son de la zone (1) ou sur la sirène (2) ; retour d'un effet envoyé
+# dans un effet suivant, jamais dans un précédent (pas de boucle). En bypass par défaut : activer le plugin ne change rien
 MIX_FX = ("flt", "dly", "echo", "rev")      # dans l'ordre de la chaîne
 EQ["mix_on"] = ("MIX_ON", 0, 1, 0)          # plugin activé : écrit par la page seule
 EQ["mix_bypass"] = ("MIX_BYPASS", 0, 1, 1)
 EQ["mix_flt_pos"] = ("MIX_FLT_POS", 0, 2, 0)
+EQ["mix_zone"] = ("MIX_ZONE", 0, NZONES, 0)
 EQ_FLAGS |= {"mix_on", "mix_bypass"}
 for _c, _s in (("a", {}), ("b", {}), ("c", {}), ("sir", {"echo": 50.0, "rev": 30.0})):
     EQ[f"mix_{_c}_level"] = (f"MIX_{_c.upper()}_LEVEL", -40, 6, 0.0)
@@ -244,7 +250,7 @@ for _i, _c in enumerate(MIX_FX):
     for _k in ("mute",) + MIX_FX[_i + 1:]:
         EQ[f"mix_{_c}_{_k}"] = (f"MIX_{_c.upper()}_{_k.upper()}", 0, 1, 0)
         EQ_FLAGS |= {f"mix_{_c}_{_k}"}
-EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel", "mix_flt_pos"}   # valeurs entières (choix)
+EQ_INTS = {"flt_type", "flt2_type", "dly_mode", "sir_wave", "sir_lfo", "chp_wave", "chp_seq", "chp_sel", "mix_flt_pos", "mix_zone"}   # valeurs entières (choix)
 EQ_SERVER = {"eq_on", "geq_on", "flt_on", "fx_on", "dly_on", "sir_on", "mix_on"}   # d'après les plugins, jamais pris d'une requête
 DSP_KEYS = {"peq": ("eq_on", ["bypass", "gain"] + [k for k in EQ if re.match(r"b\d_", k)]),
             "geq10": ("geq_on", [k for k in EQ if k.startswith("geq_") and k != "geq_on"]),
@@ -649,7 +655,8 @@ def status():
                         "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in units}})
     out = {"version": VERSION, "release": RELEASE, "update": update_hint(),
            "name": conf.get("RX_NAME", "AudioPiRx"), "host": socket.gethostname(), "model": pi_model(),
-           "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "sources": sources,
+           "engine": lv, "vban": read_json(VBAN_STATUS, max_age=5), "vban2": read_json(VBAN2_STATUS, max_age=5),
+           "vban3": read_json(VBAN3_STATUS, max_age=5), "sources": sources,
            "sendspin": {sid: read_json(sendspin_status(sid), max_age=5) for sid in SENDSPINS},
            "services": {u: svc.get(u, {}).get("ActiveState", "inactive") for u in SERVICES},
            "dsp": read_dsp(), "rate": conf.get("RX_RATE"), "dac": conf.get("DAC_OVERLAY"),
@@ -676,9 +683,19 @@ def set_source_enabled(sid, on):
     if on and not os.path.exists(cmd):
         raise RuntimeError(f"{label} : logiciel non installé (relancer sudo ./install.sh)")
     with LOCK:                              # deux réglages à la fois : aucun perdu
+        before = read_kv(CONF)
         update_kv(CONF, {flag: "1" if on else "0"})
+        after = read_kv(CONF)
     if sid == "bluetooth" and on:
         subprocess.run(["rfkill", "unblock", "bluetooth"], capture_output=True, timeout=10)
+    if sid in {"vban", "vban2", "vban3"}:
+        active = any(after.get(k) == "1" for k in ("VBAN_ENABLED", "VBAN2_ENABLED", "VBAN3_ENABLED"))
+        was_active = any(before.get(k) == "1" for k in ("VBAN_ENABLED", "VBAN2_ENABLED", "VBAN3_ENABLED"))
+        actions = ("restart", "enable") if active and was_active else ("start", "enable") if active else ("stop", "disable")
+        for action in actions:
+            subprocess.run(["systemctl", action, *units], capture_output=True, timeout=30)
+            systemd.invalidate()
+        return
     # Le service d'abord, le démarrage automatique ensuite : enable et disable relisent toute la configuration de systemd
     # (3,3 s sur un Pi 3), et avec « --now » le son continuait tout ce temps
     for action in ("start", "enable") if on else ("stop", "disable"):

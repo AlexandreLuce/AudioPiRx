@@ -50,6 +50,7 @@ DAC multivoie, Bluetooth, Spotify, sortie AC-3, écoutes de plusieurs jours.
 - [ ] **13. Pré-écoute** (écouter une source au casque avant de l'envoyer dans une zone)
 - [x] **14. Raccordement à AP-Plugins**
 - [ ] **15. Améliorations communes avec AudioPiTx** (limiteur, validation des filtres, phase ; échange avec le cœur d'AudioPiTx)
+- [x] **16. Mixage et diffusion multizone** (commandes de zone, sources actives seulement, vu-mètres, flux VBAN indépendants, écoute simultanée)
 
 ---
 
@@ -337,3 +338,11 @@ de même, reprendre ici ce qu'elle annonce d'utile.
   et de 1,3 dB à 192 kHz ; 0,13 et 1 dB après correction (branche `limiteur`). Affichage seulement, le son n'était pas touché ;
 - [x] essai du limiteur : après une crête dans un son qui continue, retour au bit près (branche `limiteur`) ;
 - [ ] référence de charge à refaire avant d'ajouter du calcul au limiteur (voir « Mesure de charge en CI », chantier 1).
+
+## 16. Mixage et diffusion multizone
+
+- [x] sélecteur de zone pour le plugin Mixage (AudioPiRx ; contrat relevé dans AP-Plugins) ;
+- [x] dans les listes de sources des cartes de zone, n'afficher que les sources en marche ;
+- [x] bargraph Master par zone : ne pas reprendre le traitement dans le niveau affiché ;
+- [x] trois flux VBAN indépendants ;
+- [x] pouvoir écouter une même source sur plusieurs zones en même temps.

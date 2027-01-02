@@ -4,10 +4,10 @@ After=network-online.target audiopirx-engine.service
 Wants=network-online.target
 
 [Service]
-# VBAN_PORT, VBAN_STREAM, VBAN_FROM, VBAN_LATENCY, RX_RATE (flux à cette fréquence : direct au moteur) ; VBAN_ENABLED : source en marche ou non (page web)
+# VBAN_PORT, VBAN_STREAM/FROM, VBAN2_STREAM/FROM, VBAN3_STREAM/FROM, VBAN_LATENCY, RX_RATE ; VBAN*_ENABLED : flux en marche ou non
 EnvironmentFile=/etc/default/audiopirx
-ExecStart=/usr/local/bin/audiopirx-vban -p ${VBAN_PORT} -s "${VBAN_STREAM}" -f "${VBAN_FROM}" -l ${VBAN_LATENCY} -r ${RX_RATE}
-# État lu par la page web : /run/audiopirx-vban/status.json ; VBAN direct : anneau /run/audiopirx-vban/audio (lu par le moteur)
+ExecStart=/usr/local/bin/audiopirx-vban -p ${VBAN_PORT} -s "${VBAN_STREAM}" -s "${VBAN2_STREAM}" -s "${VBAN3_STREAM}" -f "${VBAN_FROM}" -f "${VBAN2_FROM}" -f "${VBAN3_FROM}" -e ${VBAN_ENABLED} -E ${VBAN2_ENABLED} -g ${VBAN3_ENABLED} -l ${VBAN_LATENCY} -r ${RX_RATE}
+# État lu par la page web : /run/audiopirx-vban/status*.json ; anneaux VBAN directs lus par le moteur
 RuntimeDirectory=audiopirx-vban
 RuntimeDirectoryMode=0755
 DynamicUser=yes

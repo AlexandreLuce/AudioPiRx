@@ -11,9 +11,9 @@
  *   des sous-voies dont la source joue (/proc/asound/Loopback/pcm0p/subN/status), même celles qu'il n'écoute pas :
  *   il sait ainsi lesquelles ont du son.
  * - Zones : plusieurs sources jouent en même temps, chacune sur ses voies (par exemple Music Assistant par Snapcast
- *   sur les voies 1-2 du DAC, le téléphone en Bluetooth sur les voies 3-4). Chaque zone a sa source : imposée, ou
- *   auto (la dernière qui se met à jouer prend la main ; quand elle se tait plus de 5 s, une autre qui joue la
- *   remplace), parmi les sources qu'aucune autre zone n'écoute ni n'impose.
+ *   sur les voies 1-2 du DAC, le téléphone en Bluetooth sur les voies 3-4). Une source imposée peut être partagée
+ *   entre plusieurs zones ; en auto, une source déjà écoutée ou imposée reste réservée aux zones explicites.
+ *   L'auto choisit la dernière source qui se met à jouer ; quand elle se tait plus de 5 s, une autre qui joue la remplace.
  * - Mixage : chaque zone peut mélanger à sa source A deux autres sources, B et C (ZONEz_MIX_SOURCE,
  *   ZONEz_MIX2_SOURCE, chacune mise hors service sans perdre son choix), chacune à son niveau et avec son correcteur
  *   graves / médiums / aigus (mix.h), et mettre les égaliseurs en service ou non (ZONEz_EQ). Limiteur à -1 dBFS par
@@ -90,7 +90,7 @@
 
 #define VERSION     "0.4.4"
 #define NLOOP       8             /* sous-voies du Loopback (snd-aloop : 8 au plus) : sources 0 à 7 */
-#define NSRC        10            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
+#define NSRC        12            /* avec les sources sans sous-voie, lues dans leur anneau seulement */
 #define NZ          DSP_MAX_ZONES
 #define NMX         (MIX_NS - 1)  /* sources mélangées d'une zone : B et C */
 #define CTL_DIR     "/run/audiopirx-web"              /* écrit par la page web (root) seule */
@@ -113,7 +113,11 @@
 #define SHIFT_MAX   200                                /* écart de vitesse max du Loopback, en 1/100000 */
 #define VBAN_SRC    0
 #define SENDSPIN_SRC 6                                 /* lecteur Sendspin 1 ; lecteurs 2 et 3 : sources 8 et 9 */
+#define VBAN2_SRC   10
+#define VBAN3_SRC   11
 #define VBAN_BUS    "/run/audiopirx-vban/audio"       /* VBAN direct, écrit par audiopirx-vban */
+#define VBAN2_BUS   "/run/audiopirx-vban/audio2"
+#define VBAN3_BUS   "/run/audiopirx-vban/audio3"
 #define SENDSPIN_BUS "/run/audiopirx-sendspin/audio"  /* Sendspin, écrit par audiopirx-sendspin */
 #define SENDSPIN2_BUS "/run/audiopirx-sendspin2/audio"
 #define SENDSPIN3_BUS "/run/audiopirx-sendspin3/audio"
@@ -125,8 +129,8 @@
 
 /* Sous-voie du Loopback de chaque source (même ordre dans install.sh et la page web), puis les sources sans sous-voie */
 static const char *SRC_NAME[NSRC] = { "vban", "snapcast", "airplay", "dlna", "bluetooth", "spotify", "sendspin", "test",
-                                      "sendspin2", "sendspin3" };
-static int is_sendspin(int i) { return i == SENDSPIN_SRC || i >= NLOOP; }
+                                      "sendspin2", "sendspin3", "vban2", "vban3" };
+static int is_sendspin(int i) { return i == SENDSPIN_SRC || i == NLOOP || i == NLOOP + 1; }
 
 static volatile sig_atomic_t running = 1;
 static void on_signal(int s) { (void)s; running = 0; }
@@ -149,7 +153,8 @@ typedef struct {
     snd_pcm_t *pcm;
     int        playing;           /* le lecteur de la source a ouvert sa sous-voie et joue (/proc) */
     int        primed;            /* assez de son en réserve pour commencer à l'écouter */
-    int        zone;              /* zone qui l'écoute, -1 : aucune */
+    int        zone;              /* première zone qui l'écoute, -1 : aucune */
+    unsigned   zones;             /* zones qui écoutent la source */
     int64_t    last_sound, sound_since, retry_at;
     double     win_peak;          /* crête sur la fenêtre du relevé */
     double     integ, fill_avg;   /* régulation de la réserve */
@@ -176,7 +181,8 @@ typedef struct {
 
 /* Sources lues sans Loopback, dans l'anneau partagé de leur lecteur */
 static const char *DIRECT_BUS[NSRC] = { [VBAN_SRC] = VBAN_BUS, [SENDSPIN_SRC] = SENDSPIN_BUS,
-                                        [NLOOP] = SENDSPIN2_BUS, [NLOOP + 1] = SENDSPIN3_BUS };
+                                        [NLOOP] = SENDSPIN2_BUS, [NLOOP + 1] = SENDSPIN3_BUS,
+                                        [VBAN2_SRC] = VBAN2_BUS, [VBAN3_SRC] = VBAN3_BUS };
 
 typedef struct {
     src_t   s[NSRC];
@@ -491,15 +497,12 @@ static void choose(srcs_t *S, int64_t t, int *next, int (*mnext)[NMX])
     }
     for (z = S->nz; z < NZ; z++)
         next[z] = -1;
-    /* Sources mélangées B et C : si elles jouent et qu'aucune zone ne les écoute déjà */
+    /* Sources mélangées B et C : partage entre zones autorisé, mais pas deux fois dans une même zone. */
     for (z = 0; z < NZ; z++)
         for (j = 0; j < NMX; j++) {
-            int m = z < S->nz ? S->mixpref[z][j] : -1, other = 0;
-            for (y = 0; y < NZ && m >= 0; y++) {
-                other |= next[y] == m;
-                for (q = 0; q < NMX; q++)
-                    other |= (y < z || (y == z && q < j)) && mnext[y][q] == m;
-            }
+            int m = z < S->nz ? S->mixpref[z][j] : -1, other = m >= 0 && next[z] == m;
+            for (q = 0; q < j && m >= 0; q++)
+                other |= mnext[z][q] == m;
             mnext[z][j] = m >= 0 && !other && src_live(&S->s[m]) ? m : -1;
         }
 }
@@ -1406,11 +1409,17 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
         strcpy(eqs, "null");
     for (i = 0; i < NSRC && sl >= 0 && sl < (int)sizeof srcs; i++) {
         src_t *s = &S->s[i];
-        sl += snprintf(srcs + sl, sizeof srcs - sl, "%s{\"name\":\"%s\",\"state\":\"%s\",\"zone\":%d,\"peak\":%.1f,"
+        char zone_list[32];
+        int q, zl = 0;
+        for (q = 0; q < NZ; q++)
+            if (s->zones & (1u << q))
+                zl += snprintf(zone_list + zl, sizeof zone_list - (size_t)zl, "%s%d", zl ? "," : "", q + 1);
+        zone_list[zl] = 0;
+        sl += snprintf(srcs + sl, sizeof srcs - sl, "%s{\"name\":\"%s\",\"state\":\"%s\",\"zone\":%d,\"zones\":[%s],\"peak\":%.1f,"
                        "\"xrun\":%lu,\"under\":%lu,\"over\":%lu,\"shift_ppm\":%.0f,\"fill_ms\":%.1f,"
                        "\"reserve_ms\":%.1f,\"direct\":%d,\"corr\":%lu}", i ? "," : "",
                        SRC_NAME[i], !src_live(s) ? (s->playing ? "error" : "idle") : sounding(s, t) ? "sound" : "open",
-                       s->zone + 1, src_live(s) ? to_db(s->win_peak) : -140.0, s->xruns, s->under, s->over,
+                       s->zone + 1, zone_list, src_live(s) ? to_db(s->win_peak) : -140.0, s->xruns, s->under, s->over,
                        s->shift_cur == LONG_MIN ? 0.0 : s->shift_cur * 10.0, 1000.0 * s->fill_avg / rate,
                        1000.0 * s->res.cur / rate, s->on_bus, s->sk.corr);
         s->win_peak = 0.0;
@@ -1540,8 +1549,9 @@ int main(int argc, char **argv)
     double *ins[INS_N], *insbuf;                     /* instruments : leur période, commune aux zones ; leur somme */
     stats_t st;
     bus_t bus;
-    int bus_ok, opt, i, z, nz_run = 1, gate, ask, held, own;
-    int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX];
+    int bus_ok, alloc_ok = 1, opt, i, z, nz_run = 1, gate, ask, held, own;
+    int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX], *srcbuf[NSRC];
+    unsigned char srcdone[NSRC] = { 0 };
     double *tap;                        /* plugin « Mixage » : sources A, B, C de la zone, chacune seule */
     void *dacbuf;
     uint32_t rng = 22222;
@@ -1613,6 +1623,10 @@ int main(int argc, char **argv)
 
     for (z = 0; z < NZ; z++)
         zbuf[z] = calloc(period * 2, sizeof(int32_t));
+    for (i = 0; i < NSRC; i++) {
+        srcbuf[i] = calloc(period * 2, sizeof(int32_t));
+        alloc_ok &= srcbuf[i] != NULL;
+    }
     din = calloc(period * 2 * NZ, sizeof(int32_t));
     mbuf[0] = calloc(period * 2, sizeof(int32_t));
     mbuf[1] = calloc(period * 2, sizeof(int32_t));
@@ -1631,7 +1645,8 @@ int main(int argc, char **argv)
     dsp_cfg_default(&c0, (int)ntot);                    /* matrice : voies du DAC puis des cartes supplémentaires */
     eq_default(&e0);
     lim_simple = lim_pi2("/proc/device-tree/model");     /* Pi 2 : limiteur sans crête vraie (limiter.h) */
-    if (!zbuf[NZ - 1] || !din || !mbuf[0] || !mbuf[1] || !tap || !ins[0] || !outb || !mainb || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
+    if (!zbuf[NZ - 1] || !alloc_ok || !din || !mbuf[0] || !mbuf[1] || !tap || !ins[0] || !outb || !mainb
+            || !scratch || !dacbuf || dsp_init(&d, rate, &c0) < 0) {
         logmsg("Mémoire insuffisante");
         return 1;
     }
@@ -1681,6 +1696,7 @@ int main(int argc, char **argv)
         int64_t t;
         snd_pcm_sframes_t w;
         int bp = 1;
+        memset(srcdone, 0, sizeof srcdone);
 
         if (dac_hw) {                   /* la place d'abord : les sources sont lues au dernier moment. DAC figé ou perdu :
                                            l'écriture, plus bas, le dira */
@@ -1727,14 +1743,17 @@ int main(int argc, char **argv)
                     read_kv(use, eq_kv, &eq_cur);
                 eq_changed = 1;
             }
-            if (eq_changed)
+            if (eq_changed) {
+                const int mix_zone = eq_cur.mix_zone <= oc.c.n_zones ? eq_cur.mix_zone : 0;
                 for (z = 0; z < NZ; z++) {
                     eq_t e = eq_cur;
                     if (!oc.eq[z])                               /* traitements hors service dans cette zone (fondu) */
                         eq_all_off(&e);
+                    e.mix_on = e.mix_on && (!mix_zone || mix_zone == z + 1);
                     e.lim_on = zone_lim(&oc, &eq_cur, z);        /* limiteur : à part, zone par zone */
                     eq_set(&eqp[z], &e);
                 }
+            }
             choose(&S, t, next, mnext);
             for (z = 0; z < NZ; z++)                             /* B ou C retirée en jouant : fondu de sortie d'abord */
                 for (j = 0; j < NMX; j++) {
@@ -1775,15 +1794,15 @@ int main(int argc, char **argv)
             if (bus_ok && S.active[0] < 0 && S.mixact[0][0] < 0 && S.mixact[0][1] < 0
                 && (next[0] >= 0 || mnext[0][0] >= 0 || mnext[0][1] >= 0))
                 bus_discontinuity(&bus);
-            for (i = 0; i < NSRC; i++) {                         /* zone de chaque source */
+            for (i = 0; i < NSRC; i++) {                         /* zones de chaque source */
                 src_t *s = &S.s[i];
-                int nzn = -1;
+                unsigned zones = 0;
                 for (z = 0; z < NZ; z++)
                     if (next[z] == i || mnext[z][0] == i || mnext[z][1] == i)
-                        nzn = z;
-                if (nzn == s->zone)
+                        zones |= 1u << z;
+                if (zones == s->zones)
                     continue;
-                if (nzn >= 0 && s->zone < 0) {
+                if (zones && !s->zones) {
                     if (s->on_bus) {                             /* lue sans être écoutée : reprise un peu avant */
                         const uint32_t w1 = bus_wpos(s);
                         const long late = (long)(w1 - s->rpos);  /* arrivées depuis la dernière lecture : à jouer aussi */
@@ -1794,10 +1813,16 @@ int main(int argc, char **argv)
                     s->primed = 0;
                     s->integ = 0.0;
                     s->fill_avg = (double)s->res.cur;
-                } else if (nzn < 0) {
+                } else if (!zones && s->zones) {
                     src_shift(&S, i, 0);
                 }
-                s->zone = nzn;
+                s->zones = zones;
+                s->zone = -1;
+                for (z = 0; z < NZ; z++)
+                    if (zones & (1u << z)) {
+                        s->zone = z;
+                        break;
+                    }
             }
             for (z = 0; z < NZ; z++)
                 if (next[z] != S.active[z] && next[z] >= 0)
@@ -1813,7 +1838,7 @@ int main(int argc, char **argv)
         for (i = 0; i < NSRC; i++) {
             src_t *s = &S.s[i];
             long r;
-            if (!src_live(s) || s->zone >= 0)
+            if (!src_live(s) || s->zones)
                 continue;
             while ((r = src_read(s, scratch, period * 16)) > 0) {
                 const int64_t was = s->sound_since;
@@ -1849,9 +1874,14 @@ int main(int argc, char **argv)
             const int32_t *mx[NMX];
             double tg[MIX_NS], fd[MIX_NS];
             int j, mxa;
-            if (S.active[z] >= 0)
-                src_take(&S, S.active[z], zbuf[z], scratch, t);
-            else
+            if (S.active[z] >= 0) {
+                const int a = S.active[z];
+                if (!srcdone[a]) {
+                    src_take(&S, a, srcbuf[a], scratch, t);
+                    srcdone[a] = 1;
+                }
+                memcpy(zbuf[z], srcbuf[a], period * 2 * sizeof(int32_t));
+            } else
                 memset(zbuf[z], 0, period * 2 * sizeof(int32_t));
             /* source A qui part, ou qui arrive sans réserve prête : gain à 0, elle entrera en fondu (10 ms). Un simple
                manque de son en jouant garde le gain (fondus de 2 ms de src_take, au bit près en dehors) */
@@ -1864,7 +1894,12 @@ int main(int argc, char **argv)
             for (j = 0; j < NMX; j++) {                          /* page Mixage : sources B et C */
                 mx[j] = NULL;
                 if (S.mixact[z][j] >= 0) {
-                    src_take(&S, S.mixact[z][j], mbuf[j], scratch, t);
+                    const int m = S.mixact[z][j];
+                    if (!srcdone[m]) {
+                        src_take(&S, m, srcbuf[m], scratch, t);
+                        srcdone[m] = 1;
+                    }
+                    memcpy(mbuf[j], srcbuf[m], period * 2 * sizeof(int32_t));
                     mx[j] = mbuf[j];
                 }
                 tg[j + 1] = S.mixpref[z][j] == S.mixact[z][j] ? mix_lin(oc.lvl[z][j + 1]) : 0.0;   /* sinon : fondu de sortie */
@@ -2023,6 +2058,8 @@ int main(int argc, char **argv)
         eq_free(&eqp[z]);
         free(zbuf[z]);
     }
+    for (i = 0; i < NSRC; i++)
+        free(srcbuf[i]);
     for (i = 0; i < NXO; i++) {
         free(XO[i].in);
         free(XO[i].res);

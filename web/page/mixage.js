@@ -24,6 +24,7 @@ MXR_ST.rev = MXR_ST.echo;                               // l'écho et la réverb
 // Course d'une table : 0 dB aux quatre cinquièmes, de plus en plus serrée vers le bas
 const MXR_TAPER = Array.from({ length: MXR_MAX - MXR_OFF + 1 }, (_, i) => [MXR_OFF + i, Math.pow(i / (MXR_MAX - MXR_OFF), 1.6)]);
 const MXR_VU = [];                                      // vumètres, dans l'ordre du relevé du moteur : voies puis retours
+let MXR_ZONE_COUNT = -1;
 {
   const mute = (k, aria) => `<button class="kill" type="button" data-mxr="${k}" aria-pressed="false" aria-label="${esc(aria)}">Couper</button>`;
   const fader = k => `<div class="mfad"><div data-ke="${k}"></div><div class="vus">${vuHtml(1)}</div></div>`;
@@ -57,11 +58,34 @@ const MXR_VU = [];                                      // vumètres, dans l'ord
   };
 }
 function mxrMeters(zs) {                   // le plus fort de toutes les zones où le mixage est en service
-  const ms = zs.map(z => z.mixer).filter(Array.isArray);
+  const zone = Number(EQV.mix_zone) || 0;
+  const scope = zone > 0 && zone <= zs.length ? [zs[zone - 1]] : zs;
+  const ms = scope.map(z => z.mixer).filter(Array.isArray);
   MXR_VU.forEach((el, i) => vuSet(el, Math.max(-120, ...ms.map(m => m[i] ?? -120))));
+}
+function mxrZoneButtons() {
+  const n = Math.max(1, Math.min(NZ, Number(DSP?.zones) || 1)), root = $("#mxrZones");
+  if (n !== MXR_ZONE_COUNT) {
+    MXR_ZONE_COUNT = n;
+    root.innerHTML = [["0", "Toutes"], ...Array.from({ length: n }, (_, i) => [String(i + 1), String(i + 1)])]
+      .map(([id, label]) => `<button type="button" data-mxzone="${id}" aria-label="${id === "0" ? "Toutes les zones" : "Zone " + id}" aria-pressed="false" title="${id === "0" ? "Toutes les zones" : "Zone " + id}">${label}</button>`).join("");
+    root.querySelectorAll("[data-mxzone]").forEach(b => b.onclick = () => setEq({ mix_zone: Number(b.dataset.mxzone) }));
+  }
+  let zone = Number(EQV.mix_zone) || 0;
+  if (zone > n) {
+    zone = 0;
+    setEq({ mix_zone: zone });
+  }
+  root.querySelectorAll("[data-mxzone]").forEach(b => {
+    const active = Number(b.dataset.mxzone) === zone;
+    b.setAttribute("aria-pressed", String(active));
+    b.setAttribute("aria-current", String(active));
+  });
 }
 function mxrRouting() {                    // routage en service, en clair
   const pre = MXR_CH.filter(c => EQV[`mix_${c.id}_pre`]), out = [];
+  const zone = Number(EQV.mix_zone) || 0;
+  out.push(zone && zone <= (Number(DSP?.zones) || 1) ? `Zone ${zone}` : "Toutes les zones");
   out.push(pre.length === MXR_CH.length ? "Départs avant les faders" : pre.length ? `Départs avant le fader : ${pre.map(c => c.name.toLowerCase().replace(/ [abc]$/, x => x.toUpperCase())).join(", ")}` : "Départs après les faders");
   if (EQV.mix_flt_pos) out.push(EQV.mix_flt_pos === 1 ? "filtre en série sur le son de la zone" : "filtre en série sur les instruments");
   MXR_FX.forEach((a, i) => MXR_FX.slice(i + 1).forEach(b => { if (EQV[`mix_${a.id}_${b.id}`] && !(a.id === "flt" && EQV.mix_flt_pos)) out.push(`retour ${a.of} dans ${b.to}`); }));
@@ -69,6 +93,7 @@ function mxrRouting() {                    // routage en service, en clair
 }
 function mxrRender() {
   const c = $("#mxrCard"), on = !!EQV.mix_on && !EQV.mix_bypass;
+  mxrZoneButtons();
   c.classList.toggle("byp", !!EQV.mix_bypass);
   $("#mxrByp").setAttribute("aria-checked", !!EQV.mix_bypass);
   for (const k of ["dly_mix", "echo_level", "rev_level"]) {        // cartes des effets : réglages que le mixage remplace

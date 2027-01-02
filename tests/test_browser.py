@@ -323,6 +323,12 @@ def console(page, errs, width):
     """Console avec tous les plugins de traitement en marche : cartes, gestes et envois, sur le vrai serveur (l'état des
     plugins et la sirène sont simulés : pas de systemd ici)."""
     sent, siren, chip, gone = [], [], [], set()
+    page.click('button[data-tab="mix"]')
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('#mz1 select[data-k=\"zone1_source\"] option')].some(x => x.value === 'vban')")
+    options = page.locator('#mz1 select[data-k="zone1_source"] option').evaluate_all("(xs) => xs.map(x => x.value)")
+    check("bluetooth" not in options and "vban" in options,
+          f"sources arrêtées absentes des choix de zone ({options})")
     with open(P("run", "eq"), "w", encoding="utf-8") as f:         # traitements en service, comme avec leurs plugins en marche
         f.write("MIX_ON=1\nFLT_ON=1\nDLY_ON=1\nFX_ON=1\nSIR_ON=1\n")
     LEVEL["zones"][0]["mixer"] = [-12.0, -20.0, -120.0, -120.0, -120.0, -18.0, -120.0, -30.0]
@@ -504,6 +510,15 @@ def console(page, errs, width):
     # mixage : bypass, départ, fader, coupure, mise en service d'un effet, vumètres, routage ; réglages remplacés grisés
     look = lambda: [page.evaluate("() => $('#mxrCard').classList.contains('byp')"),                        # noqa: E731
                     page.evaluate("() => $$('.bymix').map(x => x.dataset.ke).sort().join()")]
+    zone_buttons = page.locator("#mxrZones button").evaluate_all("(xs) => xs.map(x => x.textContent)")
+    page.click('#mxrZones [data-mxzone="1"]')
+    page.wait_for_timeout(500)
+    selected_zone = eq().get("mix_zone")
+    page.click('#mxrZones [data-mxzone="0"]')
+    page.wait_for_timeout(500)
+    check(zone_buttons == ["Toutes", "1"] and selected_zone == 1
+          and page.locator('#mxrZones [data-mxzone="0"]').get_attribute("aria-pressed") == "true",
+          f"mixage : sélecteur de zone, réglage renvoyé au moteur ({zone_buttons}, {selected_zone})")
     st = look()
     page.click("#mxrByp")
     page.focus('[data-ke="mix_b_dly"] [role=slider]')
@@ -524,7 +539,7 @@ def console(page, errs, width):
           f"mixage : bypass, départ, fader, coupure et mise en service du délai envoyés ({st}, {leds}, départ {e['mix_b_dly']:g} %)")
     info = page.locator("#mxrInfo").inner_text()
     h = page.evaluate("() => $$('#mxrCard .vu .m').map(x => 100 - parseFloat(x.style.height) > 1)")
-    check(info == "Départs avant le fader : source A · filtre en série sur le son de la zone · retour du délai dans la réverbération"
+    check(info == "Toutes les zones · Départs avant le fader : source A · filtre en série sur le son de la zone · retour du délai dans la réverbération"
           and h == [True, True, False, False, False, True, False, True] and page.locator("#mst-flt .mnote").is_visible(),
           f"mixage : routage écrit en clair, vumètres des voies et des retours ({info} ; {h})")
     notes = page.evaluate("""() => {

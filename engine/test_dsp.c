@@ -2510,7 +2510,8 @@ static void test_mixer(void)
             ok &= eq_parse_kv(&e, key, "1") && e.mix_feed[f][k];
         }
     }
-    ok &= eq_parse_kv(&e, "MIX_FLT_POS", "2") && e.mix_flt == MXF_SIR && eq_parse_kv(&e, "MIX_ON", "1") && e.mix_on;
+    ok &= eq_parse_kv(&e, "MIX_FLT_POS", "2") && e.mix_flt == MXF_SIR && eq_parse_kv(&e, "MIX_ZONE", "2")
+          && e.mix_zone == 2 && eq_parse_kv(&e, "MIX_ON", "1") && e.mix_on;
     check(ok, "clés MIX_… : voies, départs, retours, routage", 0);
     check(!eq_parse_kv(&e, "MIX_", "1") && !eq_parse_kv(&e, "MIX_A", "1") && !eq_parse_kv(&e, "MIX_A_", "1")
           && !eq_parse_kv(&e, "MIX_IN_LEVEL", "1") && !eq_parse_kv(&e, "MIX_A_DB", "1"), "  clés inconnues refusées", 0);
@@ -2524,7 +2525,8 @@ static void test_mixer(void)
         for (i = 0; i < EQ_NG; i++)
             e.geq[i] = -11.25;
         k = eq_json(&e, 1, 1, 1, js, sizeof js);
-        check(k > 0 && k < 4600 && strstr(js, "\"mix_c_rev\":99.99") && strstr(js, "\"mix_echo_rev\":1") && strstr(js, "\"mix_flt_pos\":2}") == NULL
+        check(k > 0 && k < 4600 && strstr(js, "\"mix_c_rev\":99.99") && strstr(js, "\"mix_echo_rev\":1")
+              && strstr(js, "\"mix_zone\":2") && strstr(js, "\"mix_flt_pos\":2}") == NULL
               && js[k - 1] == '}', "relevé : tous les réglages du mixage, avec de la marge", k);
     }
     eq_free(&xp);

@@ -52,6 +52,8 @@ e = w.eq_clean({"b1_q": 40, "geq_3": 20})
 check(e["geq_3"] == 12, "égaliseur 10 bandes borné à +12 dB")
 e = w.eq_clean({"flt_type": 1.6, "echo_time": 5000, "fx_on": 1})
 check(e["flt_type"] == 2 and e["echo_time"] == 2000 and e["flt_bypass"] == 1, "filtre et écho : bornes, entier, bypass par défaut")
+e = w.eq_clean({"mix_zone": 9})
+check(e["mix_zone"] == 4 and w.EQ["mix_zone"][0] == "MIX_ZONE", "zone du plugin Mixage bornée et écrite pour le moteur")
 check(set(w.DSP_KEYS) == set(w.plugins.DSP), "traitements du moteur : mêmes blocs pour la page et les plugins")
 
 # Égaliseurs et effets : conf/audiopirx-eq.conf, clés du moteur, valeurs que la page décide seule
@@ -62,11 +64,12 @@ check(w.eq_clean({k: kv[t[0]] for k, t in w.EQ.items() if t[0] in kv}) == w.eq_c
 eng = open(os.path.join(ROOT, "engine", "eq.h"), encoding="utf-8").read()
 # Mixage : clés composées par le moteur (mx_key) à partir des noms de voies et d'effets de eq.h
 cn, fn = (re.findall(r'"(\w+)"', re.search(rf"MX_{x}N\[.*?\}}", eng, re.S).group(0)) for x in "CF")
-mix = {"MIX_ON", "MIX_BYPASS", "MIX_FLT_POS"} | {f"MIX_{c}_{k}" for c in cn for k in ["LEVEL", "MUTE", "PRE", *fn]}
+mix = {"MIX_ON", "MIX_BYPASS", "MIX_FLT_POS", "MIX_ZONE"} | {f"MIX_{c}_{k}" for c in cn for k in ["LEVEL", "MUTE", "PRE", *fn]}
 mix |= {f"MIX_{e}_{k}" for i, e in enumerate(fn) for k in ["RET", "MUTE", *fn[i + 1:]]}
 odd = sorted(mix ^ {k for k in known if k.startswith("MIX_")})
-check(not odd and len(mix) == 3 + 4 * 7 + 4 * 2 + 6, f"mixage : {len(mix)} clés, les mêmes dans la page et le moteur ({odd})")
-miss = sorted(k for k in known - mix if f'"{k}"' not in eng and not re.match(r"(EQ_B\d_|GEQ_\d+$|FLT2?_|DLY_|SIR_|ECHO_|REV_)", k))
+check(not odd and len(mix) == 4 + 4 * 7 + 4 * 2 + 6, f"mixage : {len(mix)} clés, les mêmes dans la page et le moteur ({odd})")
+miss = sorted(k for k in known - mix if f'"{k}"' not in eng and not (k == "MIX_ZONE" and '"ZONE"' in eng)
+              and not re.match(r"(EQ_B\d_|GEQ_\d+$|FLT2?_|DLY_|SIR_|ECHO_|REV_)", k))
 check(not miss, f"clés de la page lues par le moteur ({miss})")
 e = w.eq_clean({"flt2_type": 0.4, "dly_fb": 500, "sir_lfo": 3.7, "sir_sweep": -99, "lim_on": 7, "dly_mode": 1, "sir_rate": 0.001})
 check((e["flt2_type"], e["dly_fb"], e["sir_lfo"], e["sir_sweep"], e["lim_on"], e["dly_mode"], e["sir_rate"]) == (0, 110, 4, -36, 1, 1, 0.05),
@@ -240,12 +243,25 @@ _calls, _run, _kv, _ex = [], w.subprocess.run, w.update_kv, w.os.path.exists
 w.subprocess.run, w.update_kv = (lambda c, **k: _calls.append(c)), (lambda *a: None)
 w.os.path.exists = lambda p: True
 try:
-    w.set_source_enabled("vban", False)
-    w.set_source_enabled("vban", True)
+    w.set_source_enabled("snapcast", False)
+    w.set_source_enabled("snapcast", True)
 finally:
     w.subprocess.run, w.update_kv, w.os.path.exists = _run, _kv, _ex
 check([c[1] for c in _calls] == ["stop", "disable", "start", "enable"] and not any("--now" in c for c in _calls),
       f"interrupteur d'une source : service arrêté (ou lancé) d'abord, démarrage automatique ensuite ({[c[1] for c in _calls]})")
+_calls, _run, _kv, _read, _ex = [], w.subprocess.run, w.update_kv, w.read_kv, w.os.path.exists
+_vban_conf = {"VBAN_ENABLED": "1", "VBAN2_ENABLED": "1", "VBAN3_ENABLED": "1"}
+w.subprocess.run, w.os.path.exists = (lambda c, **k: _calls.append(c)), (lambda p: True)
+w.read_kv = lambda _p: dict(_vban_conf)
+w.update_kv = lambda _p, updates: _vban_conf.update(updates)
+try:
+    w.set_source_enabled("vban", False)
+    w.set_source_enabled("vban2", False)
+    w.set_source_enabled("vban3", False)
+finally:
+    w.subprocess.run, w.update_kv, w.read_kv, w.os.path.exists = _run, _kv, _read, _ex
+check([c[1] for c in _calls] == ["restart", "enable", "restart", "enable", "stop", "disable"],
+      f"interrupteurs VBAN indépendants : service gardé jusqu'à l'arrêt du dernier flux ({[c[1] for c in _calls]})")
 try:
     w.dac.plan(conf, "usb", channels=6)
     check(False, "6 voies refusées sur une carte stéréo")
@@ -314,8 +330,8 @@ with open(os.path.join(ROOT, "engine", "audiopirx_engine.c"), encoding="utf-8") 
     order = re.findall(r'"(\w+)"', re.search(r"SRC_NAME\[NSRC\] = \{([^}]*)\}", f.read()).group(1))
 check(a.count("rate 96000;") == 8 and "samplerate_medium" in a and "a52" not in a and "samplerate_medium" not in w.dac.alsa_conf(hi, cores=1),
       "sorties ALSA : huit sources à 96 kHz, convertisseur selon le Pi")
-check(tuple(order[:8]) == w.dac.ALSA_SOURCES and order[8:] == ["sendspin2", "sendspin3"],
-      "sorties ALSA : sous-voies dans l'ordre du moteur ; ensuite, les sources sans sous-voie (lecteurs Sendspin 2 et 3)")
+check(tuple(order[:8]) == w.dac.ALSA_SOURCES and order[8:] == ["sendspin2", "sendspin3", "vban2", "vban3"],
+      "sorties ALSA : sous-voies dans l'ordre du moteur ; ensuite, les sources directes sans sous-voie")
 a = w.dac.alsa_conf({"RX_RATE": "48000", "RX_OUTPUT": "ac3", "SPDIF_CARD": "sndrpihifiberry"}, cores=4)
 check("type a52" in a and 'card "sndrpihifiberry"' in a and a.count("{") == a.count("}"), "sorties ALSA : optique AC-3")
 check(cards["DAC"]["port"] == "1.4" and "usb" in cards["DAC"]["fits"], "carte USB : port USB (deux cartes identiques distinctes)")

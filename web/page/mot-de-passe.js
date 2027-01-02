@@ -71,7 +71,7 @@ $("#acOpen").addEventListener("click", async () => {
 let ST = null, DSP = null, EQV = null, SEL = 0;
 const NOUT = 8, NZ = 4, ZCOL = ["#2dd4bf", "#f472b6", "#fbbf24", "#a78bfa"];
 const OCOL = ["#fb923c", "#60a5fa", "#34d399", "#f472b6", "#facc15", "#a78bfa", "#f87171", "#22d3ee"];
-const SRC_LABEL = { vban: "VBAN", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", sendspin: "Sendspin 1", sendspin2: "Sendspin 2", sendspin3: "Sendspin 3", bluetooth: "Bluetooth" };
+const SRC_LABEL = { vban: "VBAN", vban2: "VBAN 2", vban3: "VBAN 3", snapcast: "Snapcast", airplay: "AirPlay", dlna: "DLNA", sendspin: "Sendspin 1", sendspin2: "Sendspin 2", sendspin3: "Sendspin 3", bluetooth: "Bluetooth" };
 const isSendspin = id => /^sendspin[23]?$/.test(id || "");
 const sendspinOf = id => (ST?.sendspin || {})[id] || null;   // état publié par le lecteur Sendspin de cette source
 

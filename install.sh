@@ -200,7 +200,11 @@ source_unit() {     # source_unit DRAPEAU commande unités…
         systemctl disable --now "$@" 2>/dev/null || true
     fi
 }
-source_unit VBAN_ENABLED audiopirx-vban audiopirx-vban
+if grep -qE '^(VBAN_ENABLED|VBAN2_ENABLED|VBAN3_ENABLED)=1' /etc/default/audiopirx && command -v audiopirx-vban >/dev/null; then
+    { systemctl enable audiopirx-vban && systemctl restart audiopirx-vban; } || echo "ATTENTION : audiopirx-vban ne démarre pas (journalctl -u audiopirx-vban)"
+else
+    systemctl disable --now audiopirx-vban 2>/dev/null || true
+fi
 source_unit SNAPCAST_ENABLED snapclient audiopirx-snapcast
 source_unit AIRPLAY_ENABLED shairport-sync audiopirx-airplay
 source_unit DLNA_ENABLED gmediarender audiopirx-dlna

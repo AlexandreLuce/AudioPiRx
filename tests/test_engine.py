@@ -406,6 +406,20 @@ try:
     check((z1.get("source"), z1.get("mix")) == ("", "sendspin") and min(lv) > -120,
           f"source A muette, B seule : vumètre de la zone en marche ({lv} dB)")
 
+    # Bargraph Master : mesure avant les traitements de zone, pas leur son ajouté (ici la sirène)
+    w.EQSTORE.set(w.eq_clean({"sir_on": 1, "sir_wave": 0, "sir_pitch": 1000, "sir_depth": 0, "sir_attack": 1,
+                              "sir_release": 50, "sir_level": -12}))
+    settings(zone1_source="sendspin", zone1_eq=1)
+    w.SIREN.set(1)
+    time.sleep(0.8)
+    z1, lv = (level().get("zones") or [{}])[0], level()
+    zin = max(c[0] for c in z1.get("in") or [[-120.0], [-120.0]])
+    zout = max(c[0] for c in lv.get("out") or [[-120.0], [-120.0]])
+    w.SIREN.set(0)
+    w.EQSTORE.set(w.eq_clean({}))
+    settings(zone1_source="sendspin")
+    check(zin < -50 and zout > -20, f"bargraph Master avant traitements : entrée {zin:.1f} dBFS, sortie traitée {zout:.1f} dBFS")
+
     # Trois lecteurs Sendspin (trois lecteurs de Music Assistant) mélangés dans la zone : A, B et C, somme exacte
     S2, S3 = 7000, 11000
     f2, f3 = Feeder("/run/audiopirx-sendspin2/audio", "const", S2), Feeder("/run/audiopirx-sendspin3/audio", "const", S3)
@@ -430,6 +444,19 @@ try:
     src = {x.get("name"): x for x in level().get("sources", [])}
     check(all(src.get(n, {}).get("state") == "idle" for n in ("sendspin2", "sendspin3")),
           "lecteurs 2 et 3 arrêtés : sources fermées, sans chercher de sous-voie du Loopback")
+
+    # Une source assignée en A dans une zone et en B dans une autre est lue une fois et alimente les deux sorties
+    settings(zones=2, zone1_source="vban", zone2_source="bluetooth", zone2_mix_source="vban",
+             out1_zone=1, out1_src="L", out2_zone=2, out2_src="L")
+    time.sleep(2.5)
+    fr, _ = tail(0.5)
+    same = sum(l == r and l != 0 for l, r in fr)
+    src = {x.get("name"): x for x in level().get("sources", [])}
+    z2 = (level().get("zones") or [{}, {}])[1]
+    check(same >= len(fr) * 0.98, f"source partagée entre deux zones : mêmes trames sur les deux sorties ({same}/{len(fr)})")
+    check(src.get("vban", {}).get("zones") == [1, 2] and z2.get("mix") == "vban",
+          f"relevé : source VBAN annoncée dans les deux zones ({src.get('vban', {}).get('zones')})")
+    settings(zone1_source="vban")
 
     # Limiteur de la zone : son propre interrupteur, traitements de la zone hors service (zone1_eq=0 dans settings)
     LOUD, CEIL = 8000000, round(10 ** (-1 / 20) * (1 << 23))          # 0,954 pleine échelle ; plafond : -1 dBFS
@@ -655,6 +682,15 @@ try:
           f"mixage : sirène au fader fermé, départ avant lui, seul le retour du délai s'entend ({m1}, crête {wet:.3f})")
     check(mute == 0 and gate == 1, f"mixage : source A et sirène coupées alors qu'elles sonnent, silence exact (crête {mute})")
 
+    settings(zones=2, zone1_source="vban", zone2_source="sendspin", zone2_mix_source="none", zone2_mix2_source="none",
+             zone1_eq=1, zone2_eq=1)
+    mix(mix_bypass=0, mix_zone=2, mix_a_level=-40)
+    zones = level().get("zones", [])
+    check(len(zones) >= 2 and zones[0].get("mixer") is None and isinstance(zones[1].get("mixer"), list),
+          f"sélecteur du plugin Mixage : seule la zone choisie est traitée ({[z.get('mixer') for z in zones[:2]]})")
+    settings(zones=1, zone1_source="vban", zone1_eq=0)
+    mix(mix_bypass=1, mix_zone=0, mix_a_level=0)
+
     # Sampler (plugins/sampler/sampler.h) : absent, présent et muet, seize voix, banque rendue, plugin disparu
     SMP, BANK_ID = "/run/audiopirx-plugin-sampler/", 77
 
@@ -734,7 +770,10 @@ finally:
 
 # ------------------------------------------------ source VBAN : chien de garde
 MSGS.clear()
-vb = subprocess.Popen([VBAN, "-p", str(20000 + os.getpid() % 20000), "-l", "20", "-r", str(RATE),
+vban_port = 20000 + os.getpid() % 20000
+vb = subprocess.Popen([VBAN, "-p", str(vban_port), "-s", "", "-s", "Stream2", "-s", "Stream3",
+                       "-f", "", "-f", "127.0.0.1", "-f", "",
+                       "-e", "1", "-E", "1", "-g", "1", "-l", "20", "-r", str(RATE),
                        "-B", os.path.join(TMP, "vban-ring"), "-D", "null"],
                       env={**os.environ, "NOTIFY_SOCKET": NSOCK, "WATCHDOG_USEC": "1500000"},
                       stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -742,21 +781,36 @@ try:
     time.sleep(2.5)
     check(vb.poll() is None, "source VBAN en marche, sans paquet")
     check(bool(got("READY=1")) and len(got("WATCHDOG=1")) >= 2, "source VBAN : READY=1 puis WATCHDOG=1")
-    pkt = b"VBAN" + bytes([3, 63, 1, 1]) + b'St\xe9r"eo'.ljust(16, b"\0") + struct.pack("<I", 1) + bytes(64 * 4)   # nom codé par Windows
+    def vban_packet(name, value):
+        header = b"VBAN" + bytes([3, 63, 1, 1]) + name.ljust(16, b"\0") + struct.pack("<I", 1)
+        return header + struct.pack("<hh", value, -value) * 64
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as wrong_sender:
+        wrong_sender.bind(("127.0.0.2", 0))
+        wrong_sender.sendto(vban_packet(b"Stream2", 900), ("127.0.0.1", vban_port))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.sendto(pkt, ("127.0.0.1", 20000 + os.getpid() % 20000))
-    seen = None
-    for _ in range(30):
+        s.sendto(vban_packet(b"Stream2", 2000), ("127.0.0.1", vban_port))
+        s.sendto(vban_packet(b'St\xe9r"eo', 1000), ("127.0.0.1", vban_port))   # nom codé par Windows
+        s.sendto(vban_packet(b"Stream3", 3000), ("127.0.0.1", vban_port))
+    statuses = {}
+    for _ in range(50):
         try:
-            with open("/run/audiopirx-vban/status.json", encoding="utf-8") as f:
-                st = json.load(f)
-            seen = st.get("seen") if st.get("pid") == vb.pid else None
+            for i in range(1, 4):
+                path = f"/run/audiopirx-vban/status{i if i > 1 else ''}.json"
+                with open(path, encoding="utf-8") as f:
+                    st = json.load(f)
+                if st.get("pid") == vb.pid and st.get("pk", 0) > 0:
+                    statuses[i] = st
         except (OSError, ValueError) as e:
-            seen = repr(e)
-        if seen == "St?r?eo":
+            pass
+        if len(statuses) == 3:
             break
         time.sleep(0.1)
-    check(seen == "St?r?eo", f"source VBAN : flux au nom accentué ou avec un guillemet, état lisible ({seen!r})")
+    check(statuses.get(1, {}).get("seen") == "St?r?eo",
+          f"source VBAN 1 : flux au nom accentué ou avec un guillemet, état lisible ({statuses.get(1, {}).get('seen')!r})")
+    check(all(statuses.get(i, {}).get("seen") == f"Stream{i}" and statuses[i].get("rate") == RATE
+              for i in (2, 3)),
+          f"trois flux VBAN indépendants : chacun reçoit son propre nom et son état ({statuses})")
 finally:
     vb.terminate()
     try:

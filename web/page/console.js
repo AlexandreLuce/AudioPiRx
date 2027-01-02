@@ -203,7 +203,7 @@ function zoneCard(z, ids) {
     </div></div>`;
 }
 function buildMix() {
-  const d = DSP, ids = ST.sources.map(x => x.id);
+  const d = DSP, ids = ST.sources.filter(x => x.enabled).map(x => x.id);
   for (let z = 1; z <= NZ; z++) { const c = document.getElementById("mz" + z); if (c) c.remove(); delete ZW[z]; }
   $("#peqCard").insertAdjacentHTML("beforebegin", Array.from({ length: d.zones }, (_, i) => zoneCard(i + 1, ids)).join(""));
   for (let z = 1; z <= d.zones; z++) {
@@ -238,13 +238,18 @@ function buildMix() {
 }
 function renderMix() {
   if (!ST || !DSP || $("#tab-mix").hidden) return;
-  const d = DSP, ids = ST.sources.map(x => x.id), sig = JSON.stringify([d.zones, ids]);
+  const d = DSP, ids = ST.sources.filter(x => x.enabled).map(x => x.id), sig = JSON.stringify([d.zones, ids]);
   if (sig !== mixSig && !dragging) { mixSig = sig; buildMix(); }
   const zs = ST.engine?.zones || [];
   for (let z = 1; z <= d.zones; z++) {
     const c = $("#mz" + z), W = ZW[z], k = `zone${z}_`, zi = zs[z - 1] || {}, vol = d[k + "volume_db"];
     if (!c || !W) continue;
-    c.querySelectorAll("select[data-k]").forEach(el => { if (document.activeElement !== el) el.value = d[el.dataset.k]; });
+    c.querySelectorAll("select[data-k]").forEach(el => {
+      const selected = d[el.dataset.k], isSource = el.dataset.k.endsWith("_source");
+      if (document.activeElement !== el) el.value = d[el.dataset.k];
+      el.title = isSource && selected !== "auto" && selected !== "none" && !ids.includes(selected)
+        ? "Cette source est arrêtée ; réactivez-la dans l’onglet Statut pour la choisir" : "";
+    });
     const now = (id, want) => id ? SRC_LABEL[id] || id : want && want !== "auto" && want !== "none" ? "en attente" : "";
     const playing = { a: zi.source, b: zi.mix, c: zi.mix2 };
     for (const D of DECKS) {
