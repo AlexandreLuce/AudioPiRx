@@ -66,7 +66,12 @@ async function loadPlugins() {
     const [bc, bt] = act ? (st && st.ok === false ? ["bwarn", "à vérifier"] : ["bok", "en marche"]) : on ? (sv.ActiveState === "activating" ? ["bwarn", "démarrage…"] : ["bbad", "en panne"]) : ["bmut", "arrêté"];
     const form = (p.settings || []).map(s => {
       const v = (p.conf || {})[s.key] ?? s.default ?? "";
+      const dynamic = s.choices && Array.isArray(st?.choices?.[s.key]) ? st.choices[s.key] : [];
+      const opts = dynamic.slice();
+      if (dynamic.length && !dynamic.some(([o]) => String(o) === String(v)))
+        opts.unshift([String(v), String(v)]);
       const inp = s.type === "select" ? `<select name="${s.key}">${s.options.map(([o, l]) => `<option value="${esc(o)}" ${String(v) === String(o) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+        : dynamic.length ? `<select name="${s.key}">${opts.map(([o, l]) => `<option value="${esc(o)}" ${String(v) === String(o) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
         : s.type === "bool" ? `<select name="${s.key}"><option value="1" ${yes(v) ? "selected" : ""}>oui</option><option value="0" ${yes(v) ? "" : "selected"}>non</option></select>`
         : `<input name="${s.key}" type="${s.type === "password" ? "password" : s.type === "number" ? "number" : "text"}" value="${esc(v)}" ${s.min !== undefined ? `min="${s.min}"` : ""} ${s.max !== undefined ? `max="${s.max}"` : ""} ${s.step !== undefined ? `step="${s.step}"` : ""}>`;
       return `<label>${esc(s.label)}${inp}${s.help ? `<small class="fhelp">${esc(s.help)}</small>` : ""}</label>`;

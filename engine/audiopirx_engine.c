@@ -1413,7 +1413,7 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                         const char *dac_dev,
                         snd_pcm_format_t fmt, snd_pcm_uframes_t period, snd_pcm_uframes_t buffer, int bus_ok)
 {
-    char buf[22000], eqs[5200], srcs[3000], zones[4400], dacl[400], in0[100], out0[100], xo[1400], bands[256];
+    char buf[22000], eqs[5200], srcs[3000], zones[4600], dacl[400], in0[100], out0[100], xo[1400], bands[256];
     struct timespec ts;
     int i, z, sl = 0, zl = 0, n, nosrc = S->active[0] < 0 && S->mixact[0][0] < 0 && S->mixact[0][1] < 0;
     int stall = nosrc && !st->own, nch = d->cfg.n_out, sact = 0;
@@ -1457,14 +1457,15 @@ static void write_level(srcs_t *S, stats_t *st, const dsp_t *d, const eq_t *eqg,
                        "\"volume_db\":%.1f,\"latency_ms\":%.1f,\"mix\":\"%s\",\"mix_pref\":\"%s\",\"mix2\":\"%s\","
                        "\"mix2_pref\":\"%s\",\"mix_b_on\":%d,\"mix_c_on\":%d,\"mix_a_db\":%.1f,\"mix_b_db\":%.1f,"
                        "\"mix_c_db\":%.1f,\"eq\":%d,\"lim_on\":%d,\"fx\":%d,\"dly\":%d,\"sir\":%d,\"lim\":%.1f,\"held\":%lu,"
-                       "\"sat\":[%lu,%lu],\"in\":[%s],\"mixer\":%s}", z ? "," : "", z + 1, z < S->nz,
+                       "\"sat\":[%lu,%lu],\"in\":[%s],\"peak_out\":%.1f,\"mixer\":%s}", z ? "," : "", z + 1, z < S->nz,
                        act >= 0 ? SRC_NAME[act] : "", S->pref[z] >= 0 ? SRC_NAME[S->pref[z]] : "auto",
                        d->cfg.volume_db[z], act >= 0 ? dac_ms + 1000.0 * S->s[act].fill_avg / rate : 0.0,
                        S->mixact[z][0] >= 0 ? SRC_NAME[S->mixact[z][0]] : "", oc->mix[z][0] >= 0 ? SRC_NAME[oc->mix[z][0]] : "",
                        S->mixact[z][1] >= 0 ? SRC_NAME[S->mixact[z][1]] : "", oc->mix[z][1] >= 0 ? SRC_NAME[oc->mix[z][1]] : "",
                        oc->mixon[z][0], oc->mixon[z][1], oc->lvl[z][0], oc->lvl[z][1], oc->lvl[z][2], oc->eq[z], zone_lim(oc, eqg, z),
                        eqp[z].fx.eact || eqp[z].fx.ract, eqp[z].dly.act, eqp[z].sir.act, lim_db(&eqp[z]), st->held[z],
-                       mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi, zm);
+                       mg[z].sat[0] + eqp[z].sat[0] + d->zclip[z][0], mg[z].sat[1] + eqp[z].sat[1] + d->zclip[z][1], zi,
+                       to_db(fmax(st->out[z].pk[0], st->out[z].pk[1])), zm);
     }
     if (zl < 0 || zl >= (int)sizeof zones || json_meter(dacl, sizeof dacl, &st->dac, nch, fr, 0) < 0
         || json_meter(in0, sizeof in0, &st->in[0], 2, fr, nosrc) < 0 || json_meter(out0, sizeof out0, &st->out[0], 2, fr, stall) < 0
@@ -1568,10 +1569,11 @@ int main(int argc, char **argv)
     static smp_reader_t smr;                         /* sampler : son fil de lecture, seul à ouvrir ses fichiers de sons */
     double *ins[INS_N], *insbuf;                     /* instruments : leur période, commune aux zones ; leur somme */
     stats_t st;
-    bus_t bus;
-    int bus_ok, alloc_ok = 1, opt, i, z, nz_run = 1, gate, ask, held, own;
+    bus_t bus[NZ];
+    int bus_ok[NZ] = { 0 }, alloc_ok = 1, opt, i, z, nz_run = 1, gate, ask, held, own;
     int32_t *zbuf[NZ], *din, *scratch, *outb, *mainb, *mbuf[NMX], *srcbuf[NSRC];
     unsigned char srcdone[NSRC] = { 0 };
+    unsigned char zone_own[NZ] = { 0 };
     double *tap;                        /* plugin « Mixage » : sources A, B, C de la zone, chacune seule */
     void *dacbuf;
     uint32_t rng = 22222;
@@ -1692,9 +1694,20 @@ int main(int argc, char **argv)
     glide_init();
     npoll = (int)dsp_clamp(rint(NSRC * 1000.0 * period / (POLL_MS * (double)rate)), 1.0, NSRC);
     ctl_init(&S);
-    bus_ok = bus_create(&bus, BUS_PATH, rate, 2) == 0;
-    if (!bus_ok)
-        logmsg("Flux audio commun %s non créé : %s (plugins sans son)", BUS_PATH, strerror(errno));
+    for (z = 0; z < NZ; z++) {
+        char path[128];
+        if (z == 0)
+            snprintf(path, sizeof path, "%s", BUS_PATH);
+        else
+            snprintf(path, sizeof path, "%s-zone%d", BUS_PATH, z + 1);
+        bus_ok[z] = bus_create(&bus[z], path, rate, 2) == 0;
+        if (!bus_ok[z]) {
+            if (z == 0)
+                logmsg("Flux audio commun %s non créé : %s (plugins sans son)", path, strerror(errno));
+            else
+                logmsg("Flux audio de la zone %d non créé : %s", z + 1, strerror(errno));
+        }
+    }
     memset(&st, 0, sizeof st);
     dac_hw = snd_pcm_type(dac) == SND_PCM_TYPE_HW;
     st.dacq = (long)buffer - (dac_hw ? (long)period : 0);
@@ -1811,9 +1824,10 @@ int main(int argc, char **argv)
                         logmsg("Zone %d, source %c : %s", z + 1, 'B' + j,
                                mnext[z][j] >= 0 ? SRC_NAME[mnext[z][j]] : "plus de source mélangée");
             }
-            if (bus_ok && S.active[0] < 0 && S.mixact[0][0] < 0 && S.mixact[0][1] < 0
-                && (next[0] >= 0 || mnext[0][0] >= 0 || mnext[0][1] >= 0))
-                bus_discontinuity(&bus);
+            for (z = 0; z < NZ; z++)
+                if (bus_ok[z] && S.active[z] < 0 && S.mixact[z][0] < 0 && S.mixact[z][1] < 0
+                    && (next[z] >= 0 || mnext[z][0] >= 0 || mnext[z][1] >= 0))
+                    bus_discontinuity(&bus[z]);
             for (i = 0; i < NSRC; i++) {                         /* zones de chaque source */
                 src_t *s = &S.s[i];
                 unsigned zones = 0;
@@ -1888,7 +1902,8 @@ int main(int argc, char **argv)
         }
         bm_zone(&st.bm, bands ? bands_zone(&S, &oc, t) : -1);
 
-        /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres ; zone 1 -> flux commun */
+        /* Chaque zone : une période de sa source, égaliseurs et effets, vumètres, et son propre flux audio */
+        memset(zone_own, 0, sizeof zone_own);
         eq_lim_share(eqp, nz_run);                           /* plusieurs zones traitées à 88,2 kHz ou plus : limiteurs allégés */
         for (z = 0; z < nz_run; z++) {
             const int32_t *mx[NMX];
@@ -1953,6 +1968,7 @@ int main(int argc, char **argv)
             eqp[z].sir.ext = oc.eq[z] ? insbuf : NULL;
             chp_sync(&eqp[z].sir, &eqp[z].tgt, rate, ask, held);
             j = eq_process(&eqp[z], zbuf[z], period);
+            zone_own[z] = (unsigned char)j;
             bp &= !j;
             if (z == 0 && j && S.active[0] < 0 && S.mixact[0][0] < 0 && S.mixact[0][1] < 0)
                 st.own = own = 1;                    /* sirène ou traîne, sans source : du son quand même */
@@ -1969,23 +1985,25 @@ int main(int argc, char **argv)
                 din[(i * nz_run + z) * 2 + 1] = zbuf[z][2 * i + 1];
             }
         }
-        if (bus_ok) {
-            if (S.active[0] >= 0 || S.mixact[0][0] >= 0 || S.mixact[0][1] >= 0 || own) {
-                uint32_t pos = bus.h->wpos, left = period, done = 0;
+        for (z = 0; z < NZ; z++) {
+            if (!bus_ok[z])
+                continue;
+            if (z < nz_run && (S.active[z] >= 0 || S.mixact[z][0] >= 0 || S.mixact[z][1] >= 0 || zone_own[z])) {
+                uint32_t pos = bus[z].h->wpos, left = period, done = 0;
                 while (left) {
-                    uint32_t n = bus_contig(&bus, pos), k;
-                    int32_t *dst = bus_slot(&bus, pos);
+                    uint32_t n = bus_contig(&bus[z], pos), k;
+                    int32_t *dst = bus_slot(&bus[z], pos);
                     if (n > left)
                         n = left;
                     for (k = 0; k < n * 2; k++)
-                        dst[k] = zbuf[0][done * 2 + k] & (int32_t)0xFFFFFF00;
+                        dst[k] = zbuf[z][done * 2 + k] & (int32_t)0xFFFFFF00;
                     pos += n;
                     done += n;
                     left -= n;
                 }
-                bus_publish(&bus, period, bus_now_ns(CLOCK_MONOTONIC));
+                bus_publish(&bus[z], period, bus_now_ns(CLOCK_MONOTONIC));
             } else {
-                bus_heartbeat(&bus, BUS_STALL);
+                bus_heartbeat(&bus[z], BUS_STALL);
             }
         }
 
@@ -2037,7 +2055,7 @@ int main(int argc, char **argv)
 
         if (t - t_level >= 50) {
             t_level = t;
-            write_level(&S, &st, &d, &eq_cur, held, eqp, mg, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok);
+            write_level(&S, &st, &d, &eq_cur, held, eqp, mg, &oc, rate, dac_dev, dac_fmt, period, buffer, bus_ok[0]);
         }
     }
 
@@ -2048,8 +2066,9 @@ int main(int argc, char **argv)
             close(S.s[i].proc);
         bus_unmap(&S.s[i].br);
     }
-    if (bus_ok)
-        bus_close(&bus);
+    for (i = 0; i < NZ; i++)
+        if (bus_ok[i])
+            bus_close(&bus[i]);
     unlink(LEVEL_FILE);
     if (!dac_lost) {            /* arrêt demandé : le son descend en 5 ms depuis la dernière trame, puis le DAC se vide */
         long k, n = (long)rate * 5 / 1000 < (long)period ? (long)rate * 5 / 1000 : (long)period;

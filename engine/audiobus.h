@@ -1,10 +1,10 @@
 /*
  * audiobus.h : flux audio commun d'AudioPiRx, en mémoire partagée.
  *
- * Le moteur audio (audiopirx-engine) lit la source choisie, applique les égaliseurs, et écrit le résultat UNE fois
- * dans un anneau en mémoire (fichier /run/audiopirx/audio, tmpfs), avant le volume et le filtre 2 voies. Chaque
- * plugin (analyse, LED WLED…) le lit de son côté, à son rythme : un lecteur lent ou arrêté ne gêne ni le moteur ni
- * les autres. Format identique à celui d'AudioPiTx (même fichier d'en-tête, repris tel quel).
+ * Le moteur écrit la zone 1 dans /run/audiopirx/audio et chaque autre zone dans /run/audiopirx/audio-zoneN,
+ * après les traitements de cette zone et avant la matrice de sortie. Chaque plugin lit son propre anneau :
+ * un lecteur lent ou arrêté ne gêne ni le moteur ni les autres. Le chemin de la zone 1 garde son sens d'origine.
+ * Format identique à celui d'AudioPiTx (même fichier d'en-tête, repris tel quel).
  *
  * Format (petit-boutiste, positions en octets ; même description dans audiopirx_bus.py) :
  *

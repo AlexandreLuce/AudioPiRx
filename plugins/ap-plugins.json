@@ -1,6 +1,6 @@
 {
  "source": "AP-Plugins",
- "commit": "c39bfbe1e4fea68f2cad43c470fad3a900d84e5e",
+ "commit": "4a5390848ca42de70941093d92e2c5c52a6841b2",
  "fichiers": {
   "analyzer/image.svg": "9814207ed1ae753b83ecaecf93a072b862f04f16af35cf66fdb3bb3be2aaed2f",
   "analyzer/main.py": "889245f104d83d925041f44070e2c8797fd17dff5b3b4a04240ea6cee6c8be9a",
@@ -62,7 +62,7 @@
   "sampler/panneau.js": "040d6b64b5268f750986ab336fe7a8b1aa94d15060a409dc605aa18095e66fe9",
   "sampler/plugin.json": "2166a4725ff9bd4cb93716bdd3aa3e30b1b66716eaa13f07f6340096fbbbd7a4",
   "sampler/sampler.h": "1656bb2e4eac4d8fd8942ab5a9528691c974eb524e504fd57324bf7c7e175dda",
-  "sdk/audiopirx_plugin.py": "5fd318202e5f96464e23fd0a470b89be90e0a24ae7f0dfd3bb64ea83bcea9013",
+  "sdk/audiopirx_plugin.py": "5b51bfe3fb8afa73a04ec66f1f77b51a90f766e98eb6f6a23170f28ca359c58e",
   "signal-webhook/image.svg": "04743eafd94bf503e417ead652dbeb309437f81a2f16109c15a8d6e86b641c67",
   "signal-webhook/main.py": "171b76c1d8e55023a8c1e4a03d0926e0df8c616a6fa97aeb56951fe2c3435f72",
   "signal-webhook/plugin.json": "b6af5ed1fecad9cb9875371b0a18dd3b2c81b568bf2d4c1488dd3a11df355150",
@@ -78,6 +78,14 @@
   "synth/synth.h": "541ccf1ccc734e070c7658397507d919263e3e981c62f0e4ac6cf1ecdaf10acc",
   "wled/image.svg": "5eeff3df20765b99688597d1a693af8a978266cdec1b1fc8a3485dcdc0798406",
   "wled/main.py": "2bdc7f8fc860758d960dd14c6d0394e48641bd742c2ab25a6cfa7e7f6cabf892",
-  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d"
- }
+  "wled/plugin.json": "c9212e9ac500ee9b1fb3aed9058a72edfb56180af0f47f08c4a78c6c81ba5f4d",
+  "discord/image.svg": "d1d1761e0d163ffd45f14af8b340d445d3defed3f91c8070d4ff99947488833b",
+  "discord/main.py": "3d4b8247204f39c96e9fb52ab7bef88f62fb04283aede04f068aa5257b85d128",
+  "discord/plugin.json": "6c39b461e1eb13780efa0b90adb8bc0623f9972012d9a0ccfb4a5435742c8942",
+  "discord/requirements.txt": "fcb6ddd5c5c857d44c70ce941dbf599ca43d8339de087a41e528bce0beb188d9"
+ },
+ "non_approuves": [
+  "discord",
+  "sdk"
+ ]
 }

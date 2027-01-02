@@ -19,6 +19,7 @@ os.environ.update(AUDIOPIRX_PLUGIN_DIR=TMP, STATE_DIRECTORY=TMP, RUNTIME_DIRECTO
 sys.path[:0] = [os.path.join(ROOT, "web"), os.path.join(ROOT, "plugins", "sdk"), os.path.join(ROOT, "engine"),
                 os.path.join(ROOT, "plugins", "midi")]
 import audiopirx_plugin as ap  # noqa: E402
+import audiopirx_bus as bus  # noqa: E402
 import audiopirx_plugins as plugins  # noqa: E402
 import audiopirx_web as w  # noqa: E402
 import audiopirx_page as web_page  # noqa: E402
@@ -31,6 +32,51 @@ def check(ok, what):
     print(("ok    " if ok else "ÉCHEC ") + what, flush=True)
     fails += not ok
 
+
+def status_choices():
+    spec = plugins._settings([{"key": "ZONE", "label": "Zone", "type": "text", "choices": True, "default": "1"}])
+    old = plugins.read_from_plugin
+    plugins.read_from_plugin = lambda _path: json.dumps(
+        {"t": time.time(), "choices": {"ZONE": [["1", "Zone 1"], ["2", "Zone 2"], ["bad\n", "invalide"]]}}
+    ).encode()
+    try:
+        st = plugins.read_status("discord")
+    finally:
+        plugins.read_from_plugin = old
+    check(spec[0].get("choices") is True, "manifest : réglage texte à choix dynamiques accepté")
+    check(st and st["choices"] == {"ZONE": [["1", "Zone 1"], ["2", "Zone 2"]]},
+          "état : choix dynamiques transmis après validation")
+
+
+def audio_zone():
+    paths, original = [], bus.Reader
+
+    class Reader:
+        def __init__(self, path, prefill=0.0):
+            paths.append(path)
+
+        def close(self):
+            pass
+
+    bus.Reader = Reader
+    try:
+        first, second = ap.Audio(bits=32), ap.Audio(bits=32, zone=2)
+        check(paths == [ap.BUS, ap.BUS + "-zone2"], "Audio(zone) lit le bus de la zone demandée")
+        first.close()
+        second.close()
+        try:
+            ap.Audio(zone=5)
+        except ValueError:
+            bad = True
+        else:
+            bad = False
+        check(bad, "Audio(zone) refuse une zone hors limites")
+    finally:
+        bus.Reader = original
+
+
+status_choices()
+audio_zone()
 
 EQ = w.eq_clean({})
 CALLS = []                                               # (instant, chemin, corps) des demandes à la page

@@ -456,6 +456,23 @@ try:
     check(same >= len(fr) * 0.98, f"source partagée entre deux zones : mêmes trames sur les deux sorties ({same}/{len(fr)})")
     check(src.get("vban", {}).get("zones") == [1, 2] and z2.get("mix") == "vban",
           f"relevé : source VBAN annoncée dans les deux zones ({src.get('vban', {}).get('zones')})")
+
+    # Chaque lecteur de zone reçoit son propre son traité, sans remplacer le flux historique de la zone 1.
+    settings(zones=2, zone1_source="vban", zone2_source="sendspin", zone1_eq=0, zone2_eq=0)
+    time.sleep(2)
+    r1, r2 = bus.Reader(), bus.Reader("/run/audiopirx/audio-zone2")
+    b1, b2 = r1.read(secs=0.05, timeout=2), r2.read(secs=0.05, timeout=2)
+    s1 = struct.unpack_from("<2i", b1.data) if b1 else (0, 0)
+    s2 = struct.unpack_from("<2i", b2.data) if b2 else (0, 0)
+    check(b1 is not None and b2 is not None and s1[0] != s2[0]
+          and s2 == (B_CONST << 8, -(B_CONST << 8)),
+          f"flux séparés : zone 1 VBAN {s1}, zone 2 Sendspin {s2}")
+    r1.close()
+    r2.close()
+    zone2 = next((z for z in level().get("zones", []) if z.get("zone") == 2), {})
+    expected_peak = 20 * math.log10(B_CONST / (1 << 23))
+    check(abs(zone2.get("peak_out", -140) - expected_peak) <= 0.1,
+          f"zone 2 : crête du son diffusé ({zone2.get('peak_out')} dBFS)")
     settings(zone1_source="vban")
 
     # Limiteur de la zone : son propre interrupteur, traitements de la zone hors service (zone1_eq=0 dans settings)

@@ -25,7 +25,7 @@ Dossiers : ap.STATE_DIR (données conservées, /var/lib/private/audiopirx-plugin
 import _thread, glob, http.client, json, math, os, re, signal, socket, threading, time, urllib.error, urllib.request
 from collections import namedtuple
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 
 PLUGIN_ID = os.environ.get("AUDIOPIRX_PLUGIN_ID", "dev")
 PLUGIN_DIR = os.environ.get("AUDIOPIRX_PLUGIN_DIR") or os.getcwd()
@@ -725,11 +725,15 @@ class Audio:
     l'itération attend : elle renvoie None toutes les `timeout` secondes pour laisser le plugin faire autre chose.
     prefill : secondes de son déjà capturées, fournies d'emblée (préenregistrement)."""
 
-    def __init__(self, timeout=1.0, bits=24, block_ms=10, prefill=0.0):
+    def __init__(self, timeout=1.0, bits=24, block_ms=10, prefill=0.0, zone=1):
+        """Lire le flux traité de la zone sélectionnée (1 à 4)."""
+        if isinstance(zone, bool) or not isinstance(zone, int) or not 1 <= zone <= 4:
+            raise ValueError("zone doit être un entier de 1 à 4")
+        path = BUS if zone == 1 else f"{BUS}-zone{zone}"
         import audiopirx_bus as _bus        # installé avec ce module ; importé ici (plugin essayé hors du Pi)
         self._bus = _bus
         self.timeout, self.bits, self.block_s = timeout, bits if bits in (16, 24, 32) else 24, block_ms / 1000
-        self.reader = _bus.Reader(BUS, prefill=prefill)
+        self.reader = _bus.Reader(path, prefill=prefill)
         self.seq = 0
         self.closed = threading.Event()
 

@@ -74,7 +74,7 @@ APT_ALLOWED = frozenset((
     "python3-numpy", "python3-scipy", "python3-serial", "python3-requests", "python3-aiohttp", "python3-websockets",
     "python3-paho-mqtt", "python3-yaml", "python3-gpiozero", "python3-lgpio", "python3-rpi-lgpio", "python3-smbus2",
     "python3-spidev", "python3-dbus", "python3-gi", "python3-pil", "python3-mutagen", "python3-zeroconf",
-    "libopus0", "libflac12t64", "libsamplerate0", "libsndfile1", "libasound2-plugins", "flac", "sox", "opus-tools",
+    "libopus0", "libflac12t64", "libsamplerate0", "libsndfile1", "libasound2-plugins", "flac", "sox", "opus-tools", "ffmpeg",
     "alsa-utils", "ir-keytable", "lirc", "i2c-tools", "mpg123", "jq", "curl"))
 PENDING_S = 900                     # archive examinée : installable pendant 15 min
 MAX_UNZIPPED = 64 << 20             # contenu décompressé
@@ -336,6 +336,8 @@ def _settings(raw):
         if spec["type"] in ("text", "password", "url"):
             spec["maxlength"] = min(1000, max(1, int(_num(s.get("maxlength", 500 if spec["type"] == "url" else 200),
                                                           f"« maxlength » de {key}"))))
+        if spec["type"] == "text" and s.get("choices") is True:
+            spec["choices"] = True
         if spec["type"] == "select":
             opts = s.get("options")
             if not isinstance(opts, list) or not 1 <= len(opts) <= 50:
@@ -724,9 +726,13 @@ def read_status(pid):
     data = st.get("data") if isinstance(st.get("data"), dict) else {}
     data = {str(k)[:40]: (v[:200] if isinstance(v, str) else v) for k, v in list(data.items())[:20]
             if v is None or isinstance(v, (bool, int, str)) or isinstance(v, float) and math.isfinite(v)}
+    lists = st.get("choices") if isinstance(st.get("choices"), dict) else {}
+    choices = {k: [[c[0], c[1][:120]] for c in v[:50] if isinstance(c, list) and len(c) == 2
+                   and all(isinstance(x, str) for x in c) and 0 < len(c[0]) <= 200 and not CTRL_RX.search(c[0] + c[1])]
+               for k, v in list(lists.items())[:5] if KEY_RX.match(k) and isinstance(v, list)}
     return {"text": str(st.get("text", ""))[:300], "ok": st.get("ok") if st.get("ok") in (True, False, None) else None,
             "items": [[str(i[0])[:60], str(i[1])[:300]] for i in items[:20] if isinstance(i, list) and len(i) == 2],
-            "data": data, "stale": age > STATUS_MAX_AGE}
+            "data": data, "choices": choices, "stale": age > STATUS_MAX_AGE}
 
 
 def _image(pid):

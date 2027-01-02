@@ -686,6 +686,34 @@ try:
                     want = sum(os.path.isfile(os.path.join(ROOT, "plugins", d, "image.svg")) for d in os.listdir(os.path.join(ROOT, "plugins")))
                     check(len(im) == want and all(im) and len(groups) >= 3, f"catalogue ({width} px) : {len(im)} illustrations affichées, "
                           f"{len(groups)} catégories")
+                    fixture = {"id": "choices-test", "name": "Choix de zone", "version": "1.0.0",
+                               "description": "", "category": "stream", "author": "test", "api": [], "dsp": [], "apt": [],
+                               "settings": [{"key": "ZONE", "label": "Zone", "type": "text", "choices": True,
+                                             "default": "2", "help": ""}],
+                               "conf": {"ZONE": "2"}, "status": {"text": "Prêt", "ok": True, "items": [],
+                                                                   "choices": {"ZONE": [["1", "Zone 1"], ["2", "Zone 2"]]}},
+                               "service": {"UnitFileState": "enabled", "ActiveState": "active"}, "actions": [],
+                               "missing_apt": [], "missing": []}
+                    page.evaluate("""async fixture => {
+                      const original = window.fetch;
+                      let inject = true;
+                      window.fetch = async (input, init) => {
+                        const response = await original(input, init);
+                        const url = new URL(typeof input === "string" ? input : input.url, location.href);
+                        if (inject && url.pathname === "/api/plugins") {
+                          inject = false;
+                          const data = await response.json();
+                          data.plugins.push(fixture);
+                          return new Response(JSON.stringify(data), {headers: {"Content-Type": "application/json"}});
+                        }
+                        return response;
+                      };
+                      try { await loadPlugins(); } finally { window.fetch = original; }
+                    }""", fixture)
+                    options = page.locator('#pl-choices-test select[name="ZONE"] option').evaluate_all(
+                        "(xs) => xs.map(x => [x.value, x.textContent, x.selected])")
+                    check(options == [["1", "Zone 1", False], ["2", "Zone 2", True]],
+                          f"réglage plugin : choix d'état transmis au menu ({options})")
                 if width == 1280:
                     a = page.evaluate(A11Y, f"#tab-{tab}")
                     for k, what in (("noname", "éléments actifs nommés"), ("badslider", "curseurs avec bornes et valeur"),
